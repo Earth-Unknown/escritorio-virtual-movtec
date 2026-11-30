@@ -84,6 +84,39 @@ export interface OfficeUiState {
   zoneId: string;
   overview: boolean;
   daily: DailyConfig;
+  myTeam: TeamId;
+  music: MusicState | null;
+  /** quem trocou a foto de cada TV (sem a imagem, pra comparar rápido) */
+  tvInfo: Record<string, { by: string; updatedAt: number }>;
+}
+
+/** Foto da TV de uma sala (imagem pequena em JPEG). */
+export interface TvState {
+  zoneId: string;
+  img: string;
+  updatedAt: number;
+  by: string;
+}
+
+/** Traço no quadro branco (pontos de 0 a 1000). */
+export interface Stroke {
+  id: string;
+  c: string;
+  w: number;
+  p: number[];
+}
+export interface BoardState {
+  strokes: Stroke[];
+  clearedAt: number;
+}
+
+/** Música da Sala de Lazer (YouTube), igual pra todo mundo. */
+export interface MusicState {
+  videoId: string | null;
+  title: string;
+  startedAt: number;
+  by: string;
+  updatedAt: number;
 }
 
 export interface DailyConfig {
@@ -109,7 +142,7 @@ export interface ChatMessage {
 
 export interface Toast {
   id: string;
-  kind: "wave" | "dm" | "knock" | "info";
+  kind: "wave" | "dm" | "knock" | "info" | "enter";
   fromId: string;
   title: string;
   body?: string;

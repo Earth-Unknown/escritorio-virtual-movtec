@@ -1,7 +1,7 @@
 import { TEAMS, type TeamId } from "../config";
 import {
   ACC_COLORS, BEARDS, GLASSES, HAIR_COLORS, HAIR_STYLES, HATS, PANTS, SHIRTS, SKINS, TOPS, randomLook,
-} from "../office/sprite";
+} from "../office/look";
 import type { Look, Profile } from "../office/types";
 import { AvatarCanvas } from "./AvatarCanvas";
 

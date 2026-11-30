@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { TEAMS } from "../config";
-import { normalizeLook, randomLook } from "../office/sprite";
+import { normalizeLook, randomLook } from "../office/look";
 import type { MediaSession, Profile } from "../office/types";
 import { AvatarEditor } from "./AvatarEditor";
 

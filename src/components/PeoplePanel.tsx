@@ -1,5 +1,5 @@
 import { teamName } from "../config";
-import { STATUS_COLORS, STATUS_LABELS } from "../office/sprite";
+import { STATUS_COLORS, STATUS_LABELS } from "../office/look";
 import type { PersonInfo } from "../office/types";
 import { AvatarCanvas } from "./AvatarCanvas";
 

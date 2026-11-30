@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { STATUS_COLORS, STATUS_LABELS } from "../office/sprite";
+import { STATUS_COLORS, STATUS_LABELS } from "../office/look";
 import type { Status } from "../office/types";
 
 const HELP: Record<Status, string> = {

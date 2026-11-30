@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OfficeEngine } from "../office/engine";
-import { DEFAULT_DAILY } from "../config";
-import { STATUS_COLORS, STATUS_LABELS } from "../office/sprite";
+import { DEFAULT_DAILY, TEAMS } from "../config";
+import { BOARDS, zoneById } from "../office/world";
+import { MusicModal, LazerPlayer } from "./Music";
+import { TvModal } from "./TvModal";
+import { WhiteboardModal } from "./WhiteboardModal";
+import { STATUS_COLORS, STATUS_LABELS } from "../office/look";
 import type { AvatarClick, ChatMessage, KnockPrompt, MediaSession, OfficeUiState, Profile, Toast } from "../office/types";
 import { AvatarEditor } from "./AvatarEditor";
 import { saveProfile } from "./Login";
@@ -14,12 +18,18 @@ const INITIAL_UI: OfficeUiState = {
   online: 1, reconnecting: false, people: [], zone: "", inPrivate: false,
   status: "disponivel", muted: false, hasMic: true, needTap: false,
   zoneId: "", overview: false, daily: { ...DEFAULT_DAILY, updatedAt: 0 },
+  myTeam: TEAMS[0].id, music: null, tvInfo: {},
 };
 
 type Panel = "people" | "chat" | null;
 
 export function Office({ session }: { session: MediaSession }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const [tvOpen, setTvOpen] = useState<string | null>(null);
+  const [boardOpen, setBoardOpen] = useState<string | null>(null);
+  const [, setBoardVersion] = useState(0);
+  const [musicOpen, setMusicOpen] = useState(false);
   const engineRef = useRef<OfficeEngine | null>(null);
   const [ui, setUi] = useState<OfficeUiState>(INITIAL_UI);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -42,9 +52,9 @@ export function Office({ session }: { session: MediaSession }) {
   const dismiss = useCallback((id: string) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const engine = new OfficeEngine(canvas, session, {
+    const canvas = canvasRef.current, overlay = overlayRef.current;
+    if (!canvas || !overlay) return;
+    const engine = new OfficeEngine(canvas, overlay, session, {
       onUi: setUi,
       onChat: (msgs) => {
         setMessages(msgs);
@@ -57,6 +67,9 @@ export function Office({ session }: { session: MediaSession }) {
         setTimeout(() => dismiss(t.id), t.kind === "knock" ? 30000 : 9000);
       },
       onKnockPrompt: setKnock,
+      onScreen: (id) => (id === "lazer" ? setMusicOpen(true) : setTvOpen(id)),
+      onBoard: setBoardOpen,
+      onBoardChange: () => setBoardVersion((v) => v + 1),
       onAvatarClick: setMenu,
       onDailyClick: () => {
         // telão: abre o Meet se tiver link, senão abre o editor
@@ -110,6 +123,7 @@ export function Office({ session }: { session: MediaSession }) {
       <div className="main">
         <div className="stage">
           <canvas ref={canvasRef} />
+          <div className="overlay" ref={overlayRef} />
           <div className="hint" style={{ opacity: showHint ? 1 : 0 }}>
             Toque no mapa para andar · numa cadeira para sentar · numa pessoa para acenar
           </div>
@@ -137,6 +151,11 @@ export function Office({ session }: { session: MediaSession }) {
                   <div className="toast-actions">
                     <button className="primary" onClick={() => { engine()?.answerKnock(t, true); dismiss(t.id); }}>✅ Pode entrar</button>
                     <button onClick={() => { engine()?.answerKnock(t, false); dismiss(t.id); }}>Agora não</button>
+                  </div>
+                )}
+                {t.kind === "enter" && (
+                  <div className="toast-actions">
+                    <button className="primary" onClick={() => { engine()?.wave(t.fromId); dismiss(t.id); }}>👋 Acenar</button>
                   </div>
                 )}
                 {(t.kind === "wave" || t.kind === "dm") && (
@@ -223,6 +242,43 @@ export function Office({ session }: { session: MediaSession }) {
           </aside>
         )}
       </div>
+
+      {ui.zoneId === "lazer" && ui.music?.videoId && (
+        <LazerPlayer music={ui.music} onChange={() => setMusicOpen(true)} />
+      )}
+      {ui.zoneId === "lazer" && !ui.music?.videoId && !knock && (
+        <div className="daily-card lazer-card">
+          <div className="daily-info"><b>🎵 Sala de Lazer</b><span className="muted-text">Coloque uma música pra galera</span></div>
+          <button className="primary" onClick={() => setMusicOpen(true)}>Colocar música</button>
+        </div>
+      )}
+      {musicOpen && (
+        <MusicModal
+          music={ui.music}
+          onPlay={(u) => !!engine()?.setMusic(u)}
+          onStop={() => engine()?.stopMusic()}
+          onClose={() => setMusicOpen(false)}
+        />
+      )}
+      {tvOpen && (
+        <TvModal
+          zoneName={zoneById(tvOpen)?.name ?? ""}
+          img={engine()?.tvImage(tvOpen) ?? null}
+          by={ui.tvInfo[tvOpen]?.by}
+          canEdit={!!engine()?.canEditTv(tvOpen)}
+          onSave={(img) => engine()?.setTv(tvOpen, img)}
+          onClose={() => setTvOpen(null)}
+        />
+      )}
+      {boardOpen && (
+        <WhiteboardModal
+          name={BOARDS.find((b) => b.id === boardOpen)?.name ?? "Quadro"}
+          strokes={engine()?.board(boardOpen).strokes ?? []}
+          onStroke={(s) => engine()?.addStroke(boardOpen, s)}
+          onClear={() => engine()?.clearBoard(boardOpen)}
+          onClose={() => setBoardOpen(null)}
+        />
+      )}
 
       {editLook && (
         <div className="modal-bg" onClick={() => setEditLook(null)}>

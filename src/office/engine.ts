@@ -3,17 +3,17 @@ import {
   ACCESS_TTL_MS, DEFAULT_DAILY, ICE_SERVERS, ROOM, SUPABASE_KEY, SUPABASE_URL, TEAMS, isMasterTeam, teamName,
   type TeamId,
 } from "../config";
-import { renderStaticMap } from "./art";
-import { drawAvatarFull, normalizeLook } from "./sprite";
+import { OfficeScene, type AvatarState } from "../three/scene";
+import { normalizeLook } from "./look";
 import type {
-  Avatar, AvatarClick, ChatMessage, ChatPayload, ChatScope, DailyConfig, Dir, KnockPayload, KnockPrompt,
-  KnockReplyPayload, MediaSession, OfficeUiState, PersonInfo, Point, PosPayload, PresenceMeta, Profile,
-  RemoteAvatar, SignalData, Status, Toast, WavePayload,
+  Avatar, AvatarClick, BoardState, ChatMessage, ChatPayload, ChatScope, DailyConfig, Dir, KnockPayload,
+  KnockPrompt, KnockReplyPayload, MediaSession, MusicState, OfficeUiState, PersonInfo, Point, PosPayload,
+  PresenceMeta, Profile, RemoteAvatar, SignalData, Status, Stroke, Toast, TvState, WavePayload,
 } from "./types";
 import { VoiceMesh, audioLevel } from "./voice";
 import {
-  DAILY_SCREEN, SPAWN, SPEED, TILE, WORLD_H, WORLD_W, audibility, findPath, isBlocked, isNear, seatAt, zoneAt,
-  zoneById, zoneOfTile, type Zone,
+  BOARDS, SCREENS, SPAWN, SPEED, TILE, audibility, findPath, isBlocked, isNear, seatAt, zoneAt, zoneById,
+  zoneOfTile, type Zone,
 } from "./world";
 
 const SPEAKING_LEVEL = 0.04;
@@ -21,13 +21,24 @@ const SEND_EVERY_MS = 120;
 const VOICE_TICK_MS = 150;
 const BUBBLE_MS = 6000;
 const WAVE_MS = 3500;
+const ZOOM_MIN = 0.5, ZOOM_MAX = 2.5;
 const POS_KEY = "movtec-pos";
 const CHAT_KEY = "movtec-chat";
 const DAILY_KEY = "movtec-daily";
-const ZOOM_MIN = 0.5, ZOOM_MAX = 2.5;
+const TVS_KEY = "movtec-tvs";
+const BOARDS_KEY = "movtec-boards";
+const MUSIC_KEY = "movtec-music";
+const MAX_STROKES = 300;
 
 /** Só aceita links https (evita javascript: e afins). */
 export const isSafeUrl = (u: string) => /^https:\/\/[^\s]+$/i.test(u);
+
+/** Pega o ID de um link do YouTube (watch, youtu.be, shorts, embed). */
+export function youtubeId(url: string): string | null {
+  const m = url.trim().match(/(?:youtu\.be\/|v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/);
+  if (m) return m[1];
+  return /^[A-Za-z0-9_-]{11}$/.test(url.trim()) ? url.trim() : null;
+}
 
 export interface EngineCallbacks {
   onUi: (s: OfficeUiState) => void;
@@ -36,11 +47,29 @@ export interface EngineCallbacks {
   onAvatarClick: (c: AvatarClick | null) => void;
   onDailyClick: () => void;
   onKnockPrompt: (k: KnockPrompt | null) => void;
+  /** tocou na TV de uma sala de equipe ou na TV da Sala de Lazer */
+  onScreen: (id: string) => void;
+  /** tocou num quadro branco */
+  onBoard: (id: string) => void;
+  /** o quadro mudou (para atualizar a tela de desenho aberta) */
+  onBoardChange: (id: string) => void;
+}
+
+function load<T>(key: string, fallback: T): T {
+  try {
+    const v = localStorage.getItem(key);
+    return v ? (JSON.parse(v) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+function save(key: string, value: unknown) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* cheio ou privado */ }
 }
 
 /**
- * Motor do escritório: mapa, movimento, tempo real (Supabase), voz (WebRTC), chat e aceno.
- * O React só cria/destrói o motor e mostra o que ele emite.
+ * Motor do escritório: movimento, tempo real (Supabase), voz (WebRTC), regras das salas,
+ * chat, aceno, Daily, TVs, quadros e música. O desenho 3D fica no OfficeScene.
  */
 export class OfficeEngine {
   readonly myId = crypto.randomUUID();
@@ -55,37 +84,44 @@ export class OfficeEngine {
   private needTap = false;
   private chat: ChatMessage[] = [];
   private pendingPos = new Map<string, PosPayload>();
+  private presenceIds: string[] = [];
+
+  // estado compartilhado
   private daily: DailyConfig = { ...DEFAULT_DAILY, updatedAt: 0 };
-  private userZoom = 1;
-  private overview = false;
-  private pointers = new Map<number, { x: number; y: number }>();
-  private pinchDist = 0;
-  private mapRes = 0;
-  private mapResTimer = 0;
-  /** salas liberadas pra mim: zoneId -> expira em (ms) */
+  private tvs: Record<string, TvState> = {};
+  private boards: Record<string, BoardState> = {};
+  private music: MusicState | null = null;
+  private images = new Map<string, HTMLImageElement>();
+
+  // salas
   private grants = new Map<string, number>();
   private knock: KnockPrompt | null = null;
   private knockRequestId = "";
   private lastKnockPromptAt = 0;
+  private lastZoneOf = new Map<string, string>();
+  private lastEnterToast = new Map<string, number>();
 
-  private ctx: CanvasRenderingContext2D;
-  private staticMap: HTMLCanvasElement;
-  private view = { scale: 1, ox: 0, oy: 0 };
+  // câmera e entrada
+  private scene: OfficeScene;
+  private userZoom = 1;
+  private overview = false;
+  private pointers = new Map<number, { x: number; y: number }>();
+  private pinchDist = 0;
   private path: Point[] = [];
   private keys = new Set<string>();
-  private click: (Point & { t: number }) | null = null;
   private lastFrame = performance.now();
   private lastSent = 0;
   private lastPosKey = "";
   private raf = 0;
   private voiceTimer = 0;
+  private titleTimer = 0;
   private lastUi = "";
   private localAnalyser: AnalyserNode | null = null;
   private resizeObserver: ResizeObserver;
-  private titleTimer = 0;
 
   constructor(
     private canvas: HTMLCanvasElement,
+    overlay: HTMLDivElement,
     private session: MediaSession,
     private cb: EngineCallbacks,
   ) {
@@ -110,25 +146,23 @@ export class OfficeEngine {
       onNeedTap: () => { this.needTap = true; },
     });
 
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Canvas 2D indisponível");
-    this.ctx = ctx;
-    this.staticMap = renderStaticMap(2);
-    this.mapRes = 2;
+    this.scene = new OfficeScene(canvas, overlay);
+    if (import.meta.env.MODE === "test") (window as unknown as { __engine: OfficeEngine }).__engine = this; // só nos testes
     this.sb = createClient(SUPABASE_URL, SUPABASE_KEY);
-    this.resizeObserver = new ResizeObserver(() => this.resize());
-    try {
-      this.chat = (JSON.parse(localStorage.getItem(CHAT_KEY) ?? "[]") as ChatMessage[]).slice(-100);
-    } catch { this.chat = []; }
-    try {
-      const d = JSON.parse(localStorage.getItem(DAILY_KEY) ?? "null") as DailyConfig | null;
-      if (d && typeof d.title === "string" && (!d.url || isSafeUrl(d.url))) this.daily = d;
-    } catch { /* ignora */ }
+    this.resizeObserver = new ResizeObserver(() => this.scene.resize());
+
+    // estado salvo neste aparelho
+    this.chat = load<ChatMessage[]>(CHAT_KEY, []).slice(-100);
+    const d = load<DailyConfig | null>(DAILY_KEY, null);
+    if (d && typeof d.title === "string" && (!d.url || isSafeUrl(d.url))) this.daily = d;
+    this.tvs = load<Record<string, TvState>>(TVS_KEY, {});
+    this.boards = load<Record<string, BoardState>>(BOARDS_KEY, {});
+    this.music = load<MusicState | null>(MUSIC_KEY, null);
   }
 
   // ================================================================ ciclo de vida
   start() {
-    this.resize();
+    this.scene.resize();
     this.resizeObserver.observe(this.canvas);
     this.canvas.addEventListener("pointerdown", this.onPointerDown);
     this.canvas.addEventListener("pointermove", this.onPointerMove);
@@ -141,16 +175,20 @@ export class OfficeEngine {
     document.addEventListener("visibilitychange", this.onVisibility);
     this.connect();
     this.cb.onChat([...this.chat]);
+    this.redrawAllScreens();
     this.raf = requestAnimationFrame(this.loop);
     // voz e interface num timer (continua com a aba em segundo plano)
-    this.voiceTimer = window.setInterval(() => { this.updateVoice(); this.emitUi(); }, VOICE_TICK_MS);
+    this.voiceTimer = window.setInterval(() => {
+      this.updateVoice();
+      this.checkEntries();
+      this.emitUi();
+    }, VOICE_TICK_MS);
   }
 
   stop() {
     cancelAnimationFrame(this.raf);
     clearInterval(this.voiceTimer);
     clearInterval(this.titleTimer);
-    clearTimeout(this.mapResTimer);
     this.resizeObserver.disconnect();
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
     this.canvas.removeEventListener("pointermove", this.onPointerMove);
@@ -162,6 +200,7 @@ export class OfficeEngine {
     window.removeEventListener("pointerdown", this.unlockAudio, true);
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.voice.closeAll();
+    this.scene.dispose();
     if (this.channel) void this.sb.removeChannel(this.channel);
     this.session.stream?.getTracks().forEach((t) => t.stop());
   }
@@ -186,7 +225,15 @@ export class OfficeEngine {
     this.needTap = false;
   };
 
-  /** Anda até perto da pessoa. */
+  updateProfile(p: Profile) {
+    this.me.name = p.name.trim().slice(0, 20) || this.me.name;
+    this.me.look = normalizeLook(p.look);
+    this.me.team = p.team;
+    void this.trackPresence();
+    this.redrawAllScreens();
+    this.emitUi();
+  }
+
   goTo(id: string) {
     const o = this.others.get(id);
     if (!o?.hasPos) return;
@@ -219,17 +266,106 @@ export class OfficeEngine {
     if (scope !== "dm") this.me.bubble = { text: clean, until: performance.now() + BUBBLE_MS };
   }
 
-  // ---------------- perfil (trocar visual sem sair)
-  updateProfile(p: Profile) {
-    this.me.name = p.name.trim().slice(0, 20) || this.me.name;
-    this.me.look = normalizeLook(p.look);
-    this.me.team = p.team;
-    void this.trackPresence();
+  // ---------------- zoom
+  zoomBy(f: number) {
+    this.overview = false;
+    this.userZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, this.userZoom * f));
+    this.emitUi();
+  }
+  setOverview(on: boolean) {
+    this.overview = on;
     this.emitUi();
   }
 
-  // ---------------- salas de equipe
-  /** Posso entrar nessa área? */
+  // ---------------- Daily
+  setDaily(d: { title: string; time: string; url: string }) {
+    const url = d.url.trim();
+    if (url && !isSafeUrl(url)) return false;
+    this.daily = {
+      title: d.title.trim().slice(0, 60) || DEFAULT_DAILY.title, time: d.time.trim().slice(0, 40),
+      url: url.slice(0, 300), updatedAt: Date.now(), updatedBy: this.me.name,
+    };
+    save(DAILY_KEY, this.daily);
+    this.broadcast("daily", this.daily);
+    this.drawDaily();
+    this.emitUi();
+    return true;
+  }
+
+  // ---------------- TV da equipe
+  canEditTv(zoneId: string) {
+    const z = zoneById(zoneId);
+    return !!z?.team && (z.team === this.me.team || isMasterTeam(this.me.team));
+  }
+  tvImage(zoneId: string) {
+    return this.tvs[zoneId]?.img ?? null;
+  }
+  setTv(zoneId: string, img: string) {
+    if (!this.canEditTv(zoneId) || !img.startsWith("data:image/jpeg;base64,") || img.length > 200_000) return;
+    const tv: TvState = { zoneId, img, updatedAt: Date.now(), by: this.me.name };
+    this.applyTv(tv);
+    this.broadcast("tv", tv);
+  }
+  private applyTv(tv: TvState) {
+    if ((this.tvs[tv.zoneId]?.updatedAt ?? 0) >= tv.updatedAt) return;
+    this.tvs[tv.zoneId] = tv;
+    save(TVS_KEY, this.tvs);
+    this.drawTv(tv.zoneId);
+    this.emitUi();
+  }
+
+  // ---------------- quadro branco
+  board(id: string): BoardState {
+    return this.boards[id] ?? { strokes: [], clearedAt: 0 };
+  }
+  addStroke(boardId: string, stroke: Stroke) {
+    if (!BOARDS.some((b) => b.id === boardId)) return;
+    const s: Stroke = { ...stroke, p: stroke.p.slice(0, 400).map((n) => Math.round(n)) };
+    this.applyStroke(boardId, s);
+    this.broadcast("board-stroke", { boardId, stroke: s });
+  }
+  clearBoard(boardId: string) {
+    const at = Date.now();
+    this.boards[boardId] = { strokes: [], clearedAt: at };
+    this.afterBoard(boardId);
+    this.broadcast("board-clear", { boardId, at });
+  }
+  private applyStroke(boardId: string, s: Stroke) {
+    const b = this.board(boardId);
+    if (b.strokes.some((x) => x.id === s.id)) return;
+    this.boards[boardId] = { ...b, strokes: [...b.strokes, s].slice(-MAX_STROKES) };
+    this.afterBoard(boardId);
+  }
+  private afterBoard(boardId: string) {
+    save(BOARDS_KEY, this.boards);
+    this.drawBoard(boardId);
+    this.cb.onBoardChange(boardId);
+  }
+
+  // ---------------- música da Sala de Lazer
+  setMusic(urlOrId: string): boolean {
+    const id = youtubeId(urlOrId);
+    if (!id) return false;
+    const m: MusicState = { videoId: id, title: "", startedAt: Date.now(), by: this.me.name, updatedAt: Date.now() };
+    this.applyMusic(m);
+    this.broadcast("music", m);
+    return true;
+  }
+  stopMusic() {
+    const m: MusicState = { videoId: null, title: "", startedAt: 0, by: this.me.name, updatedAt: Date.now() };
+    this.applyMusic(m);
+    this.broadcast("music", m);
+  }
+  private applyMusic(m: MusicState) {
+    if ((this.music?.updatedAt ?? 0) >= m.updatedAt) return;
+    if (m.videoId && !/^[A-Za-z0-9_-]{11}$/.test(m.videoId)) return;
+    this.music = m;
+    save(MUSIC_KEY, m);
+    this.drawLazer();
+    this.emitUi();
+  }
+
+  // ================================================================ salas de equipe
   canEnter(z: Zone): boolean {
     if (!z.team) return true;
     if (isMasterTeam(this.me.team) || z.team === this.me.team) return true;
@@ -246,8 +382,6 @@ export class OfficeEngine {
     this.knock = null;
     this.cb.onKnockPrompt(null);
   }
-
-  /** Bate na porta: pede a quem está dentro da sala ou é da equipe dela. */
   requestEntry() {
     if (!this.knock) return;
     const z = zoneById(this.knock.zoneId);
@@ -266,47 +400,10 @@ export class OfficeEngine {
     this.knock = { ...this.knock, state: "waiting" };
     this.cb.onKnockPrompt(this.knock);
   }
-
-  /** Responder um pedido de entrada. */
   answerKnock(t: Toast, ok: boolean) {
     if (!t.requestId || !t.zoneId) return;
     const reply: KnockReplyPayload = { requestId: t.requestId, to: t.fromId, zoneId: t.zoneId, ok, byName: this.me.name };
     this.broadcast("knock-reply", reply);
-  }
-
-  // ---------------- zoom
-  zoomBy(f: number) {
-    this.overview = false;
-    this.userZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, this.userZoom * f));
-    this.emitUi();
-  }
-  setOverview(on: boolean) {
-    this.overview = on;
-    this.emitUi();
-  }
-
-  // ---------------- Daily
-  setDaily(d: { title: string; time: string; url: string }) {
-    const url = d.url.trim();
-    if (url && !isSafeUrl(url)) return false;
-    this.daily = {
-      title: d.title.trim().slice(0, 60) || DEFAULT_DAILY.title,
-      time: d.time.trim().slice(0, 40),
-      url: url.slice(0, 300),
-      updatedAt: Date.now(),
-      updatedBy: this.me.name,
-    };
-    this.saveDaily();
-    this.broadcast("daily", this.daily);
-    this.emitUi();
-    return true;
-  }
-  private saveDaily() {
-    try { localStorage.setItem(DAILY_KEY, JSON.stringify(this.daily)); } catch { /* ignora */ }
-  }
-
-  personName(id: string) {
-    return id === this.myId ? this.me.name : this.others.get(id)?.name ?? "";
   }
 
   // ================================================================ tempo real
@@ -315,20 +412,21 @@ export class OfficeEngine {
       config: { presence: { key: this.myId }, broadcast: { self: false } },
     });
     this.channel = channel;
+    const on = (event: string, fn: (payload: unknown) => void) =>
+      channel.on("broadcast", { event }, ({ payload }) => {
+        try { fn(payload); } catch (e) { console.warn(e); }
+      });
 
     channel.on("presence", { event: "sync" }, () => {
       const state = channel.presenceState<PresenceMeta>();
       const ids = new Set(Object.keys(state));
+      this.presenceIds = [...ids].sort();
       for (const id of ids) {
         if (id === this.myId) continue;
         const meta = cleanMeta(state[id][0]);
-        if (!meta) continue; // versão antiga ou dado inválido: ignora
+        if (!meta) continue; // versão antiga ou dado inválido
         const o = this.others.get(id) ?? this.newRemote(id, meta);
-        o.name = meta.name;
-        o.look = meta.look;
-        o.team = meta.team;
-        o.status = meta.status;
-        o.muted = meta.muted;
+        Object.assign(o, { name: meta.name, look: meta.look, team: meta.team, status: meta.status, muted: meta.muted });
         this.others.set(id, o);
         const pending = this.pendingPos.get(id);
         if (pending) { this.applyPos(o, pending); this.pendingPos.delete(id); }
@@ -338,26 +436,34 @@ export class OfficeEngine {
         if (!ids.has(id)) {
           this.others.delete(id);
           this.voice.close(id);
+          this.lastZoneOf.delete(id);
         }
       }
       this.online = ids.size;
     });
 
-    channel.on("broadcast", { event: "pos" }, ({ payload }) => {
+    on("pos", (payload) => {
       const p = payload as PosPayload;
       if (typeof p?.id !== "string" || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
       if (!["down", "up", "left", "right"].includes(p.d)) p.d = "down";
       const o = this.others.get(p.id);
       if (o) this.applyPos(o, p);
-      else this.pendingPos.set(p.id, p); // presença ainda não chegou
+      else this.pendingPos.set(p.id, p);
     });
 
-    channel.on("broadcast", { event: "hello" }, () => {
+    on("hello", (payload) => {
+      const from = (payload as { id?: string })?.id ?? "";
       this.sendPos(true);
+      // só uma pessoa (a de menor id, fora quem chegou) manda o estado compartilhado
+      const leader = this.presenceIds.find((id) => id !== from);
+      if (leader !== this.myId) return;
       if (this.daily.updatedAt > 0) this.broadcast("daily", this.daily);
+      if (this.music) this.broadcast("music", this.music);
+      for (const tv of Object.values(this.tvs)) this.broadcast("tv", tv);
+      for (const [boardId, b] of Object.entries(this.boards)) this.broadcast("board-sync", { boardId, ...b });
     });
 
-    channel.on("broadcast", { event: "daily" }, ({ payload }) => {
+    on("daily", (payload) => {
       const d = payload as DailyConfig;
       if (typeof d?.title !== "string" || typeof d.updatedAt !== "number") return;
       if (d.url && !isSafeUrl(d.url)) return;
@@ -366,16 +472,56 @@ export class OfficeEngine {
         title: d.title.slice(0, 60), time: String(d.time ?? "").slice(0, 40), url: (d.url ?? "").slice(0, 300),
         updatedAt: d.updatedAt, updatedBy: d.updatedBy ? String(d.updatedBy).slice(0, 40) : undefined,
       };
-      this.saveDaily();
+      save(DAILY_KEY, this.daily);
+      this.drawDaily();
       this.emitUi();
     });
 
-    channel.on("broadcast", { event: "signal" }, ({ payload }) => {
+    on("tv", (payload) => {
+      const tv = payload as TvState;
+      if (!SCREENS.some((s) => s.id === tv?.zoneId && s.kind === "team")) return;
+      if (typeof tv.img !== "string" || !tv.img.startsWith("data:image/jpeg;base64,") || tv.img.length > 200_000) return;
+      this.applyTv({ zoneId: tv.zoneId, img: tv.img, updatedAt: Number(tv.updatedAt) || 0, by: String(tv.by ?? "").slice(0, 20) });
+    });
+
+    on("board-stroke", (payload) => {
+      const { boardId, stroke } = payload as { boardId: string; stroke: Stroke };
+      if (!BOARDS.some((b) => b.id === boardId) || !validStroke(stroke)) return;
+      this.applyStroke(boardId, stroke);
+    });
+    on("board-clear", (payload) => {
+      const { boardId, at } = payload as { boardId: string; at: number };
+      if (!BOARDS.some((b) => b.id === boardId) || at <= this.board(boardId).clearedAt) return;
+      this.boards[boardId] = { strokes: [], clearedAt: at };
+      this.afterBoard(boardId);
+    });
+    on("board-sync", (payload) => {
+      const { boardId, strokes, clearedAt } = payload as { boardId: string } & BoardState;
+      if (!BOARDS.some((b) => b.id === boardId) || !Array.isArray(strokes)) return;
+      const mine = this.board(boardId);
+      if (clearedAt < mine.clearedAt) return;
+      const known = new Set(mine.strokes.map((s) => s.id));
+      const merged = clearedAt > mine.clearedAt ? [] : [...mine.strokes];
+      for (const s of strokes) if (validStroke(s) && !known.has(s.id)) merged.push(s);
+      this.boards[boardId] = { strokes: merged.slice(-MAX_STROKES), clearedAt: Math.max(clearedAt, mine.clearedAt) };
+      this.afterBoard(boardId);
+    });
+
+    on("music", (payload) => {
+      const m = payload as MusicState;
+      if (typeof m?.updatedAt !== "number") return;
+      this.applyMusic({
+        videoId: m.videoId ?? null, title: String(m.title ?? "").slice(0, 80), startedAt: Number(m.startedAt) || 0,
+        by: String(m.by ?? "").slice(0, 20), updatedAt: m.updatedAt,
+      });
+    });
+
+    on("signal", (payload) => {
       const { from, to, data } = payload as { from: string; to: string; data: SignalData };
       if (to === this.myId) void this.voice.handleSignal(from, data);
     });
 
-    channel.on("broadcast", { event: "wave" }, ({ payload }) => {
+    on("wave", (payload) => {
       const w = payload as WavePayload;
       const from = this.others.get(w.from);
       if (from) from.waveUntil = performance.now() + WAVE_MS;
@@ -384,19 +530,19 @@ export class OfficeEngine {
       }
     });
 
-    channel.on("broadcast", { event: "knock" }, ({ payload }) => {
+    on("knock", (payload) => {
       const k = payload as KnockPayload;
       const z = zoneById(k?.zoneId);
       if (!z?.team || k.from === this.myId) return;
       const inside = zoneAt(this.me).id === z.id;
-      if (!inside && this.me.team !== z.team) return; // não sou quem libera essa sala
+      if (!inside && this.me.team !== z.team) return;
       this.notify({
         id: k.requestId, kind: "knock", fromId: k.from, requestId: k.requestId, zoneId: z.id,
         title: `🚪 ${String(k.fromName).slice(0, 20)} quer entrar em ${z.name}`,
       });
     });
 
-    channel.on("broadcast", { event: "knock-reply" }, ({ payload }) => {
+    on("knock-reply", (payload) => {
       const r = payload as KnockReplyPayload;
       if (r?.to !== this.myId || r.requestId !== this.knockRequestId) return;
       const z = zoneById(r.zoneId);
@@ -415,7 +561,7 @@ export class OfficeEngine {
       }
     });
 
-    channel.on("broadcast", { event: "chat" }, ({ payload }) => {
+    on("chat", (payload) => {
       const m = payload as ChatPayload;
       if (m.scope !== "all" && !m.to.includes(this.myId)) return;
       this.addChat({ ...m, mine: false });
@@ -473,13 +619,12 @@ export class OfficeEngine {
     void this.channel.send({ type: "broadcast", event, payload });
   }
 
-  /** Envia posição só quando muda (no máx. ~8x/s). Sem "heartbeat" para economizar mensagens. */
   private sendPos(force: boolean) {
     const now = performance.now();
     const key = `${Math.round(this.me.x)},${Math.round(this.me.y)},${this.me.dir},${this.me.sitting}`;
     if (!force && (key === this.lastPosKey || now - this.lastSent < SEND_EVERY_MS)) return;
     if (!this.subscribed) return;
-    if (key !== this.lastPosKey && !this.me.moving) this.savePosition();
+    if (key !== this.lastPosKey && !this.me.moving) save(POS_KEY, { x: this.me.x, y: this.me.y });
     this.lastSent = now;
     this.lastPosKey = key;
     const payload: PosPayload = { id: this.myId, x: Math.round(this.me.x), y: Math.round(this.me.y), d: this.me.dir };
@@ -489,7 +634,7 @@ export class OfficeEngine {
 
   private addChat(m: ChatMessage) {
     this.chat = [...this.chat, m].slice(-100);
-    try { localStorage.setItem(CHAT_KEY, JSON.stringify(this.chat)); } catch { /* cheio/privado */ }
+    save(CHAT_KEY, this.chat);
     this.cb.onChat(this.chat);
   }
 
@@ -531,37 +676,46 @@ export class OfficeEngine {
     } catch { /* sem áudio */ }
   }
 
+  /** "Fulano entrou na sala" para quem já está dentro. */
+  private checkEntries() {
+    const mine = zoneAt(this.me);
+    for (const [id, o] of this.others) {
+      if (!o.hasPos) continue;
+      const z = zoneAt({ x: o.tx, y: o.ty }).id;
+      const prev = this.lastZoneOf.get(id);
+      this.lastZoneOf.set(id, z);
+      if (prev === undefined || prev === z || z !== mine.id || mine.id === "corredor") continue;
+      const last = this.lastEnterToast.get(id) ?? 0;
+      if (Date.now() - last < 20_000) continue;
+      this.lastEnterToast.set(id, Date.now());
+      this.cb.onToast({ id: crypto.randomUUID(), kind: "enter", fromId: id, title: `👋 ${o.name} entrou em ${mine.name}` });
+    }
+  }
+
   // ================================================================ posição salva
   private savedPosition(): Point {
-    try {
-      const p = JSON.parse(localStorage.getItem(POS_KEY) ?? "null") as Point | null;
-      if (p && !isBlocked(p.x, p.y) && this.canEnter(zoneAt(p))) return p;
-    } catch { /* ignora */ }
-    // primeira vez: um ponto livre aleatório no corredor (pra ninguém nascer em cima do outro)
+    const p = load<Point | null>(POS_KEY, null);
+    if (p && Number.isFinite(p.x) && !isBlocked(p.x, p.y) && this.canEnter(zoneAt(p))) return p;
     for (let i = 0; i < 30; i++) {
-      const p = { x: SPAWN.x + (Math.random() - 0.5) * 12 * TILE, y: SPAWN.y + (Math.random() - 0.5) * 2 * TILE };
-      if (!isBlocked(p.x, p.y)) return p;
+      const q = { x: SPAWN.x + (Math.random() - 0.5) * 16 * TILE, y: SPAWN.y + (Math.random() - 0.5) * 2 * TILE };
+      if (!isBlocked(q.x, q.y)) return q;
     }
     return { ...SPAWN };
-  }
-  private savePosition() {
-    try { localStorage.setItem(POS_KEY, JSON.stringify({ x: this.me.x, y: this.me.y })); } catch { /* ignora */ }
   }
 
   // ================================================================ entrada
   private onKeyDown = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement | null;
-    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
     this.keys.add(e.key.toLowerCase());
     if (e.key.startsWith("Arrow")) e.preventDefault();
   };
   private onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.key.toLowerCase());
 
   private onPointerDown = (e: PointerEvent) => {
-    if (e.isPrimary) this.pointers.clear(); // novo toque: esquece dedos que ficaram presos
+    if (e.isPrimary) this.pointers.clear();
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this.pointers.size === 2) {
-      // começou pinça: não anda
       const [a, b] = [...this.pointers.values()];
       this.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
       this.path = [];
@@ -570,42 +724,24 @@ export class OfficeEngine {
     if (this.pointers.size > 2) return;
     const rect = this.canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
-    const w = { x: (sx - this.view.ox) / this.view.scale, y: (sy - this.view.oy) / this.view.scale };
-
-    // tocou no telão da Daily?
-    if (w.y >= 0 && w.y <= TILE && w.x >= DAILY_SCREEN.x * TILE && w.x <= (DAILY_SCREEN.x + DAILY_SCREEN.w) * TILE) {
-      this.cb.onDailyClick();
+    const pick = this.scene.pick(sx, sy);
+    if (!pick) return;
+    if (pick.kind === "avatar") {
+      if (pick.id !== this.myId) this.cb.onAvatarClick({ id: pick.id, sx, sy });
       return;
-    }
-
-    // tocou em alguém? abre o menu da pessoa
-    for (const [id, o] of this.others) {
-      if (!o.hasPos) continue;
-      if (Math.abs(w.x - o.x) < 15 && w.y > o.y - 46 && w.y < o.y + 6) {
-        this.cb.onAvatarClick({ id, sx, sy });
-        return;
-      }
     }
     this.cb.onAvatarClick(null);
-    this.walkTo(w, false);
-    this.click = { ...w, t: performance.now() };
-  };
-
-  /** Anda até um ponto. Se for numa sala sem permissão, vai até a porta e oferece "pedir pra entrar". */
-  private walkTo(target: Point, stopBeside: boolean) {
-    const z = zoneAt(target);
-    if (!this.canEnter(z) && z.door && zoneAt(this.me).id !== z.id) {
-      this.path = findPath(this.me, z.door.outside, this.allowedTile);
-      this.me.sitting = false;
-      this.promptKnock(z);
+    if (pick.kind === "screen") {
+      if (pick.id === "daily") this.cb.onDailyClick();
+      else this.cb.onScreen(pick.id);
       return;
     }
-    const path = findPath(this.me, target, this.allowedTile);
-    if (stopBeside && path.length > 1) path.pop(); // para do lado, não em cima
-    this.path = path;
-    if (path.length) this.me.sitting = false;
-    else if (!stopBeside) this.trySit(); // tocou na própria cadeira
-  }
+    if (pick.kind === "board") {
+      this.cb.onBoard(pick.id);
+      return;
+    }
+    this.walkTo({ x: pick.x, y: pick.y }, false);
+  };
 
   private onPointerMove = (e: PointerEvent) => {
     if (!this.pointers.has(e.pointerId)) return;
@@ -630,7 +766,30 @@ export class OfficeEngine {
     this.zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12);
   };
 
-  /** Se parou em cima de uma cadeira, senta. */
+  /** Anda até um ponto. Se for numa sala sem permissão, vai até a porta e oferece "pedir pra entrar". */
+  private walkTo(target: Point, stopBeside: boolean) {
+    const z = zoneAt(target);
+    if (!this.canEnter(z) && z.door && zoneAt(this.me).id !== z.id) {
+      this.path = findPath(this.me, z.door.outside, this.allowedTile);
+      this.me.sitting = false;
+      this.promptKnock(z);
+      return;
+    }
+    const path = findPath(this.me, target, this.allowedTile);
+    if (stopBeside && path.length > 1) path.pop();
+    this.path = path;
+    if (path.length) this.me.sitting = false;
+    else if (!stopBeside) this.trySit();
+  }
+
+  /** Usado nos testes automáticos. */
+  debugWalk(x: number, y: number) {
+    this.walkTo({ x, y }, false);
+  }
+  debugState() {
+    return { me: { ...this.me }, zone: zoneAt(this.me).id, others: [...this.others.values()].map((o) => ({ name: o.name, x: o.tx, y: o.ty, sitting: o.sitting })), music: this.music, tvs: Object.keys(this.tvs), boards: Object.fromEntries(Object.entries(this.boards).map(([k, v]) => [k, v.strokes.length])) };
+  }
+
   private trySit() {
     const seat = seatAt(this.me);
     if (!seat) return;
@@ -643,19 +802,30 @@ export class OfficeEngine {
 
   // ================================================================ loop
   private loop = (t: number) => {
-    // agenda o próximo quadro antes: um erro num quadro nunca trava o escritório
     this.raf = requestAnimationFrame(this.loop);
-    const dt = Math.min(0.05, (t - this.lastFrame) / 1000);
+    const dt = Math.min(0.1, (t - this.lastFrame) / 1000);
     this.lastFrame = t;
     try {
       this.step(dt);
       this.sendPos(false);
-      this.computeView();
-      this.draw(t);
+      this.scene.setCamera(this.me, this.userZoom, this.overview);
+      this.scene.render(this.avatarStates(), t, dt);
     } catch (e) {
       console.error(e);
     }
   };
+
+  private avatarStates(): AvatarState[] {
+    const list: AvatarState[] = [];
+    const push = (a: Avatar, isMe: boolean) =>
+      list.push({
+        id: a.id, x: a.x, y: a.y, dir: a.dir, sitting: a.sitting, moving: a.moving, look: a.look, name: a.name,
+        status: a.status, muted: a.muted, speaking: a.speaking, bubble: a.bubble, waveUntil: a.waveUntil, isMe,
+      });
+    push(this.me, true);
+    for (const o of this.others.values()) if (o.hasPos) push(o, false);
+    return list;
+  }
 
   private step(dt: number) {
     const k = this.keys, me = this.me;
@@ -666,18 +836,16 @@ export class OfficeEngine {
     if (vx || vy) {
       this.path = [];
       if (me.sitting) {
-        // levanta e sai da cadeira para a frente
         me.sitting = false;
         me.y -= 6;
       }
       const n = Math.hypot(vx, vy);
       vx = (vx / n) * SPEED * dt;
       vy = (vy / n) * SPEED * dt;
-      const before2 = { x: me.x, y: me.y };
+      const b2 = { x: me.x, y: me.y };
       if (!isBlocked(me.x + vx, me.y, this.allowedTile)) me.x += vx;
       if (!isBlocked(me.x, me.y + vy, this.allowedTile)) me.y += vy;
-      if (me.x === before2.x && me.y === before2.y) {
-        // travou numa porta de sala sem permissão?
+      if (me.x === b2.x && me.y === b2.y) {
         const ahead = zoneAt({ x: me.x + Math.sign(vx) * 20, y: me.y + Math.sign(vy) * 20 });
         if (!this.canEnter(ahead) && performance.now() - this.lastKnockPromptAt > 1500) {
           this.lastKnockPromptAt = performance.now();
@@ -707,6 +875,7 @@ export class OfficeEngine {
       if (!o.hasPos) continue;
       const dx = o.tx - o.x, dy = o.ty - o.y;
       o.moving = !o.sitting && Math.abs(dx) + Math.abs(dy) > 1;
+      if (o.moving) o.dir = dirOf(dx, dy, o.dir);
       o.x += dx * ease;
       o.y += dy * ease;
     }
@@ -716,102 +885,118 @@ export class OfficeEngine {
     for (const [id, o] of this.others) {
       const volume = o.hasPos ? audibility(this.me, { x: o.tx, y: o.ty, status: o.status }) : 0;
       this.voice.setProximity(id, volume, this.me.muted);
-      o.speaking = volume > 0 && this.voice.level(id) > SPEAKING_LEVEL;
+      o.speaking = volume > 0 && this.voice.level(id) > 0.02;
     }
     this.me.speaking = !this.me.muted && this.me.status === "disponivel" && audioLevel(this.localAnalyser) > SPEAKING_LEVEL;
   }
 
-  private resize() {
-    const r = this.canvas.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    this.canvas.width = Math.round(r.width * dpr);
-    this.canvas.height = Math.round(r.height * dpr);
+  // ================================================================ telas (TVs e quadros)
+  private redrawAllScreens() {
+    this.drawDaily();
+    this.drawLazer();
+    for (const s of SCREENS) if (s.kind === "team") this.drawTv(s.id);
+    for (const b of BOARDS) this.drawBoard(b.id);
   }
 
-  /** Câmera segue o bonequinho (como no Gather). */
-  private computeView() {
-    const r = this.canvas.getBoundingClientRect();
-    if (this.overview) {
-      // escritório inteiro numa tela só
-      const s = Math.min(r.width / WORLD_W, r.height / WORLD_H) * 0.98;
-      this.view = { scale: s, ox: (r.width - WORLD_W * s) / 2, oy: (r.height - WORLD_H * s) / 2 };
-      this.ensureMapRes(s);
-      return;
-    }
-    const base = Math.max(0.85, Math.min(2.2, Math.min(r.width / (22 * TILE), r.height / (14 * TILE))));
-    const scale = base * this.userZoom;
-    this.ensureMapRes(scale);
-    const vw = r.width / scale, vh = r.height / scale;
-    const cx = WORLD_W <= vw ? WORLD_W / 2 : Math.max(vw / 2, Math.min(WORLD_W - vw / 2, this.me.x));
-    const cy = WORLD_H <= vh ? WORLD_H / 2 : Math.max(vh / 2, Math.min(WORLD_H - vh / 2, this.me.y - 16));
-    this.view = { scale, ox: r.width / 2 - cx * scale, oy: r.height / 2 - cy * scale };
+  private image(src: string, cors: boolean, onload: () => void): HTMLImageElement | null {
+    const cached = this.images.get(src);
+    if (cached) return cached.complete && cached.naturalWidth ? cached : null;
+    const img = new Image();
+    if (cors) img.crossOrigin = "anonymous";
+    img.onload = onload;
+    img.src = src;
+    this.images.set(src, img);
+    return null;
   }
 
-  private draw(t: number) {
-    const ctx = this.ctx, dpr = window.devicePixelRatio || 1, { scale, ox, oy } = this.view;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = "#1c1a2b";
-    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(this.staticMap, 0, 0, WORLD_W, WORLD_H);
-    this.drawDailyScreen(ctx, t);
-
-    if (this.click && t - this.click.t < 600) {
-      ctx.strokeStyle = "#7c5cff";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(this.click.x, this.click.y, 6 + (t - this.click.t) / 50, 3 + (t - this.click.t) / 100, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    const frameOf = (a: Avatar) => (a.moving ? 1 + (Math.floor(t / 140) % 2) : 0);
-    const list: [Avatar, boolean][] = [...this.others.values()].filter((o) => o.hasPos).map((o) => [o, false]);
-    list.push([this.me, true]);
-    list.sort((a, b) => a[0].y - b[0].y);
-    for (const [a, isMe] of list) drawAvatarFull(ctx, a, frameOf(a), isMe, t);
+  private drawDaily() {
+    const d = this.daily;
+    this.scene.drawScreen("daily", (ctx, w, h) => {
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, "#1e1b4b");
+      g.addColorStop(1, "#4c1d95");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `800 ${Math.round(h * 0.2)}px system-ui, sans-serif`;
+      ctx.fillText(`🎥 ${d.title}`, w / 2, h * 0.42);
+      ctx.font = `600 ${Math.round(h * 0.11)}px system-ui, sans-serif`;
+      ctx.fillStyle = "#c4b5fd";
+      if (d.time) ctx.fillText(d.time, w / 2, h * 0.6);
+      ctx.fillStyle = d.url ? "#86efac" : "#ddd6fe";
+      ctx.font = `600 ${Math.round(h * 0.1)}px system-ui, sans-serif`;
+      ctx.fillText(d.url ? "▶ toque aqui para entrar no Meet" : "toque aqui para adicionar o link do Meet", w / 2, h * 0.82);
+    });
   }
 
-  /** Redesenha o mapa na resolução da tela (nítido em qualquer zoom), com um pequeno atraso. */
-  private ensureMapRes(scale: number) {
-    const dpr = window.devicePixelRatio || 1;
-    const want = Math.max(1, Math.min(4, Math.ceil(scale * dpr * 2) / 2));
-    if (want === this.mapRes || this.mapResTimer) return;
-    this.mapResTimer = window.setTimeout(() => {
-      this.mapResTimer = 0;
-      this.staticMap = renderStaticMap(want);
-      this.mapRes = want;
-    }, 200);
+  private drawTv(zoneId: string) {
+    const tv = this.tvs[zoneId];
+    const name = zoneById(zoneId)?.name ?? "";
+    const img = tv ? this.image(tv.img, false, () => this.drawTv(zoneId)) : null;
+    this.scene.drawScreen(zoneId, (ctx, w, h) => {
+      ctx.fillStyle = "#111827";
+      ctx.fillRect(0, 0, w, h);
+      if (img) {
+        const s = Math.max(w / img.width, h / img.height);
+        ctx.drawImage(img, (w - img.width * s) / 2, (h - img.height * s) / 2, img.width * s, img.height * s);
+        return;
+      }
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, "#0f172a");
+      g.addColorStop(1, "#1e3a8a");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `800 ${Math.round(h * 0.16)}px system-ui, sans-serif`;
+      ctx.fillText(name, w / 2, h * 0.45);
+      ctx.fillStyle = "#93c5fd";
+      ctx.font = `600 ${Math.round(h * 0.09)}px system-ui, sans-serif`;
+      ctx.fillText("📷 toque para colocar a foto da equipe", w / 2, h * 0.68);
+    });
   }
 
-  /** Texto ao vivo no telão da sala de reunião. */
-  private drawDailyScreen(ctx: CanvasRenderingContext2D, t: number) {
-    const x = DAILY_SCREEN.x * TILE + 5, w = DAILY_SCREEN.w * TILE - 10, y = 4, h = TILE - 9;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x, y, w, h);
-    ctx.clip();
-    ctx.fillStyle = "#2a2350";
-    ctx.fillRect(x, y, w, h);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "700 9px system-ui, sans-serif";
-    ctx.fillText(`🎥 ${this.daily.title}${this.daily.time ? " · " + this.daily.time : ""}`, x + w / 2, y + 7);
-    ctx.font = "600 7px system-ui, sans-serif";
-    const blink = Math.floor(t / 700) % 2 === 0;
-    ctx.fillStyle = this.daily.url ? (blink ? "#8ef0b4" : "#5bd18c") : "#b9b2e6";
-    ctx.fillText(this.daily.url ? "toque aqui para entrar no Meet" : "toque aqui para adicionar o link", x + w / 2, y + 17);
-    ctx.restore();
+  private drawLazer() {
+    const m = this.music;
+    const thumb = m?.videoId ? this.image(`https://i.ytimg.com/vi/${m.videoId}/hqdefault.jpg`, true, () => this.drawLazer()) : null;
+    this.scene.drawScreen("lazer", (ctx, w, h) => {
+      ctx.fillStyle = "#0b0b12";
+      ctx.fillRect(0, 0, w, h);
+      if (thumb) {
+        const s = Math.max(w / thumb.width, h / thumb.height);
+        ctx.drawImage(thumb, (w - thumb.width * s) / 2, (h - thumb.height * s) / 2, thumb.width * s, thumb.height * s);
+      } else {
+        const g = ctx.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, "#7c3aed");
+        g.addColorStop(1, "#db2777");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+      }
+      ctx.fillStyle = "#00000088";
+      ctx.fillRect(0, h * 0.72, w, h * 0.28);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `700 ${Math.round(h * 0.1)}px system-ui, sans-serif`;
+      ctx.fillText(
+        m?.videoId ? `🎵 Tocando · colocado por ${m.by}` : "🎵 Toque aqui pra colocar uma música do YouTube",
+        w / 2, h * 0.89,
+      );
+    });
   }
 
+  private drawBoard(id: string) {
+    const b = this.board(id);
+    this.scene.drawScreen("board:" + id, (ctx, w, h) => drawBoardOn(ctx, w, h, b.strokes));
+  }
+
+  // ================================================================ interface
   private emitUi() {
     const meZone = zoneAt(this.me);
     const people: PersonInfo[] = [
       {
-        id: this.myId, name: this.me.name, look: this.me.look, team: this.me.team, status: this.me.status, muted: this.me.muted,
-        zone: meZone.name, inPrivate: !!meZone.private, nearby: false, voice: null, isMe: true,
+        id: this.myId, name: this.me.name, look: this.me.look, team: this.me.team, status: this.me.status,
+        muted: this.me.muted, zone: meZone.name, inPrivate: !!meZone.private, nearby: false, voice: null, isMe: true,
       },
     ];
     for (const [id, o] of this.others) {
@@ -824,11 +1009,14 @@ export class OfficeEngine {
         voice: this.voice.state(id), isMe: false,
       });
     }
+    const tvInfo: OfficeUiState["tvInfo"] = {};
+    for (const [k, v] of Object.entries(this.tvs)) tvInfo[k] = { by: v.by, updatedAt: v.updatedAt };
     const ui: OfficeUiState = {
       online: this.online, reconnecting: this.reconnecting, people,
       zone: meZone.name, inPrivate: !!meZone.private, status: this.me.status,
       muted: this.me.muted, hasMic: !!this.session.stream, needTap: this.needTap,
-      zoneId: meZone.id, overview: this.overview, daily: this.daily,
+      zoneId: meZone.id, overview: this.overview, daily: this.daily, myTeam: this.me.team,
+      music: this.music, tvInfo,
     };
     const key = JSON.stringify(ui);
     if (key !== this.lastUi) {
@@ -836,6 +1024,32 @@ export class OfficeEngine {
       this.cb.onUi(ui);
     }
   }
+}
+
+/** Desenha os traços (0–1000) num canvas de qualquer tamanho. */
+export function drawBoardOn(ctx: CanvasRenderingContext2D, w: number, h: number, strokes: Stroke[]) {
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const s of strokes) {
+    ctx.strokeStyle = s.c;
+    ctx.lineWidth = Math.max(1, (s.w * w) / 1000);
+    ctx.beginPath();
+    for (let i = 0; i + 1 < s.p.length; i += 2) {
+      const x = (s.p[i] / 1000) * w, y = (s.p[i + 1] / 1000) * h;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    if (s.p.length === 2) ctx.lineTo((s.p[0] / 1000) * w + 0.1, (s.p[1] / 1000) * h);
+    ctx.stroke();
+  }
+}
+
+function validStroke(s: unknown): s is Stroke {
+  const x = s as Stroke;
+  return !!x && typeof x.id === "string" && /^#[0-9a-f]{6}$/i.test(x.c) && Number.isFinite(x.w) && x.w > 0 && x.w < 60 &&
+    Array.isArray(x.p) && x.p.length <= 400 && x.p.every((n) => Number.isFinite(n));
 }
 
 const LOOK_KEYS = ["skin", "hair", "hairColor", "shirt", "pants"] as const;

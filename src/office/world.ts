@@ -2,7 +2,7 @@ import type { TeamId } from "../config";
 import type { Point, Status } from "./types";
 
 export const TILE = 32;
-export const COLS = 44;
+export const COLS = 54;
 export const ROWS = 28;
 export const WORLD_W = COLS * TILE;
 export const WORLD_H = ROWS * TILE;
@@ -15,6 +15,31 @@ export const HEAR_MAX = 4.5 * TILE;
 
 /** Telão da Sala da Daily (mostra a Daily; tocar nele abre o Meet). Em tiles, na parede de cima. */
 export const DAILY_SCREEN = { x: 32, w: 7 };
+
+/** TVs nas paredes: da Daily, de cada equipe (foto) e da Sala de Lazer (YouTube). Em tiles. */
+export interface WallScreen {
+  id: string; // "daily" | zoneId da equipe | "lazer"
+  kind: "daily" | "team" | "lazer";
+  x: number; // tile inicial
+  w: number; // largura em tiles
+  wallRow: number; // linha da parede (a TV fica na face sul dela)
+}
+export const SCREENS: WallScreen[] = [
+  { id: "daily", kind: "daily", x: 32, w: 7, wallRow: 0 },
+  { id: "chefes", kind: "team", x: 3, w: 3, wallRow: 0 },
+  { id: "processos", kind: "team", x: 15, w: 2.5, wallRow: 0 },
+  { id: "dev", kind: "team", x: 21, w: 3, wallRow: 0 },
+  { id: "helpdesk", kind: "team", x: 5, w: 3, wallRow: 15 },
+  { id: "infra", kind: "team", x: 12.5, w: 3, wallRow: 15 },
+  { id: "marketing", kind: "team", x: 25.5, w: 2.5, wallRow: 15 },
+  { id: "lazer", kind: "lazer", x: 45, w: 7, wallRow: 0 },
+];
+
+/** Quadros brancos colaborativos (na face sul da parede). */
+export const BOARDS = [
+  { id: "daily", x: 28.5, w: 3, wallRow: 0, name: "Quadro da Daily" },
+  { id: "processos", x: 10.5, w: 4, wallRow: 0, name: "Quadro de Processos" },
+];
 
 export const SPAWN: Point = { x: 22 * TILE, y: 13.5 * TILE };
 
@@ -62,6 +87,11 @@ wallV(24, 15, 26);
 wallV(33, 15, 26);
 wallH(15, 1, 42, [5, 6, 17, 18, 28, 29, 37, 38, 39]);
 
+// Sala de Lazer (direita, altura toda) — porta na ponta do corredor
+fill(44, 1, 52, 26, "purple");
+wallV(43, 1, 26);
+for (const y of [12, 13, 14]) FLOOR[y][43] = "wood";
+
 // ------------------------------------------------------------------ áreas
 export interface Zone {
   id: string;
@@ -92,7 +122,30 @@ export const ZONES: Zone[] = [
   { id: "infra", name: "Infra", team: "infra", x0: 12, y0: 16, x1: 23, y1: 26, private: true, door: door(17, 14, 16) },
   { id: "marketing", name: "Marketing", team: "marketing", x0: 25, y0: 16, x1: 32, y1: 26, private: true, door: door(28, 14, 16) },
   { id: "copa", name: "Copa", x0: 34, y0: 16, x1: 42, y1: 26, door: door(37.5, 14, 16) },
+  { id: "lazer", name: "Sala de Lazer", x0: 44, y0: 1, x1: 52, y1: 26 },
 ];
+
+/** "Cada mesa é um espaço": quem está dentro conversa só entre si (como no Spot). */
+export interface DeskSpace {
+  id: string;
+  name: string;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+export const SPACES: DeskSpace[] = [
+  { id: "m-chefes", name: "Mesa dos Chefes", x0: 1, y0: 2, x1: 8, y1: 4 },
+  { id: "m-processos", name: "Mesa de Processos", x0: 10, y0: 2, x1: 17, y1: 4 },
+  { id: "m-dev", name: "Time de Dev", x0: 19, y0: 2, x1: 26, y1: 4 },
+  { id: "m-helpdesk", name: "Mesa do HelpDesk", x0: 1, y0: 17, x1: 9, y1: 23 },
+  { id: "m-infra", name: "Mesa de Infra", x0: 12, y0: 17, x1: 19, y1: 23 },
+  { id: "m-marketing", name: "Mesa de Marketing", x0: 25, y0: 17, x1: 32, y1: 19 },
+];
+export function spaceAt(p: Point): DeskSpace | null {
+  const tx = Math.floor(p.x / TILE), ty = Math.floor(p.y / TILE);
+  return SPACES.find((s) => tx >= s.x0 && tx <= s.x1 && ty >= s.y0 && ty <= s.y1) ?? null;
+}
 const CORRIDOR: Zone = { id: "corredor", name: "Corredor", x0: 0, y0: 0, x1: 0, y1: 0 };
 
 export function zoneOfTile(tx: number, ty: number): Zone {
@@ -105,7 +158,7 @@ export const zoneById = (id: string) => ZONES.find((z) => z.id === id);
 export type FurnKind =
   | "desk" | "chair" | "plant" | "bigPlant" | "shelf" | "sofa" | "coffeeTable" | "meetingTable"
   | "counter" | "fridge" | "cafeTable" | "cooler" | "tv" | "whiteboard" | "rug" | "lamp" | "cabinet"
-  | "server" | "beanbag" | "poster";
+  | "server" | "beanbag" | "poster" | "pingpong" | "arcade";
 
 export interface Furn {
   kind: FurnKind;
@@ -140,7 +193,6 @@ desk(2, 3, "#7c5cff", "dual");
 desk(6, 3, "#2ecc8f", "laptop");
 add("shelf", 1, 1, 2, 1);
 add("shelf", 7, 1, 2, 1);
-add("lamp", 5, 1);
 add("sofa", 3, 8, 3, 1, true, { color: "#8fa8d8" });
 add("bigPlant", 1, 9);
 add("bigPlant", 8, 9);
@@ -148,7 +200,6 @@ add("bigPlant", 8, 9);
 // Processos — 2
 desk(11, 3, "#f59e0b", "dual");
 desk(15, 3, "#3b82f6", "laptop");
-add("whiteboard", 11, 0, 5, 1, false);
 add("shelf", 16, 8, 2, 1);
 add("bigPlant", 10, 9);
 add("plant", 17, 1);
@@ -169,7 +220,6 @@ for (const x of [32, 34, 36, 38]) {
 }
 chair(30, 4, "right");
 chair(40, 4, "left");
-add("tv", DAILY_SCREEN.x, 0, DAILY_SCREEN.w, 1, false);
 add("bigPlant", 28, 1);
 add("bigPlant", 42, 1);
 add("plant", 28, 10);
@@ -185,7 +235,6 @@ add("shelf", 9, 16, 2, 1);
 add("plant", 1, 16);
 add("bigPlant", 10, 26);
 add("plant", 1, 26);
-add("poster", 2, 15, 2, 1, false, { color: "#22c55e" });
 
 // Infra — 4
 desk(13, 18, "#64748b", "dual");
@@ -204,7 +253,6 @@ desk(30, 18, "#f59e0b", "dual");
 add("beanbag", 26, 23, 1, 1, true, { color: "#f472b6" });
 add("beanbag", 31, 23, 1, 1, true, { color: "#facc15" });
 add("coffeeTable", 28, 23, 2, 1);
-add("poster", 30, 15, 2, 1, false, { color: "#ec4899" });
 add("plant", 32, 16);
 add("plant", 25, 16);
 add("bigPlant", 32, 26);
@@ -222,6 +270,25 @@ for (const [tx, ty] of [[35, 20], [39, 20], [35, 24], [39, 24]]) {
 }
 add("plant", 34, 26);
 add("bigPlant", 42, 26);
+
+// Sala de Lazer — sofás de frente pro telão, pufes, pingue-pongue
+add("rug", 45, 3, 7, 7, false, { color: "#5b5fb8" });
+add("sofa", 45, 7, 3, 1, true, { color: "#f0a27a", facing: "up" });
+add("sofa", 49, 7, 3, 1, true, { color: "#f0a27a", facing: "up" });
+add("coffeeTable", 47, 5, 3, 1);
+add("beanbag", 45, 4, 1, 1, true, { color: "#3b82f6" });
+add("beanbag", 51, 4, 1, 1, true, { color: "#ec4899" });
+add("beanbag", 45, 10, 1, 1, true, { color: "#22c55e" });
+add("beanbag", 51, 10, 1, 1, true, { color: "#facc15" });
+add("pingpong", 46, 16, 4, 2);
+add("arcade", 52, 13);
+add("arcade", 52, 15);
+add("bigPlant", 44, 1);
+add("bigPlant", 52, 1);
+add("bigPlant", 44, 26);
+add("bigPlant", 52, 26);
+add("plant", 44, 21);
+add("sofa", 46, 22, 4, 1, true, { color: "#8fa8d8", facing: "up" });
 
 // ------------------------------------------------------------------ assentos
 export interface Seat extends Point {
@@ -316,6 +383,12 @@ interface Hearer extends Point {
  * Salas fechadas: só quem está dentro, e todos se ouvem. Focado/ausente: sem voz (menos na Daily).
  */
 export function audibility(a: Hearer, b: Hearer): number {
+  // espaço de mesa: só quem está no mesmo espaço
+  const sa = spaceAt(a), sb = spaceAt(b);
+  if (sa || sb) {
+    if (!sa || !sb || sa.id !== sb.id) return 0;
+    return a.status === "disponivel" && b.status === "disponivel" ? 1 : 0;
+  }
   const za = zoneAt(a), zb = zoneAt(b);
   if (za.private || zb.private) {
     if (!(za.private && za.id === zb.id)) return 0;
