@@ -959,49 +959,80 @@ export class OfficeEngine {
     this.drawMural();
   }
 
-  /** Mural de cortiça com cartõezinhos (links e recados). */
+  /** Mural de cortiça: título em faixa de madeira e cartões com pino, nome e endereço. */
   private drawMural() {
-    const items = this.mural.items.slice(-12);
+    const all = this.mural.items;
+    const MAX = 6;
+    const items = all.slice(-MAX).reverse(); // mais novos primeiro
     for (const m of MURALS) {
       this.scene.drawScreen("mural:" + m.id, (ctx, w, h) => {
-        ctx.fillStyle = "#c89b67";
+        // cortiça
+        ctx.fillStyle = "#c99a62";
         ctx.fillRect(0, 0, w, h);
-        for (let i = 0; i < 900; i++) {
-          ctx.fillStyle = i % 2 ? "#b8885a" : "#d6ab79";
-          ctx.fillRect((i * 97) % w, (i * 53) % h, 2, 2);
+        for (let i = 0; i < 2600; i++) {
+          ctx.fillStyle = ["#b8864f", "#d8ad78", "#bf8f58"][i % 3];
+          ctx.fillRect((i * 131) % w, (i * 71 + (i >> 3)) % h, 3, 3);
         }
-        ctx.textAlign = "left";
-        ctx.fillStyle = "#3b2414";
-        ctx.font = `800 ${Math.round(h * 0.09)}px system-ui, sans-serif`;
-        ctx.fillText("📌 Links e recados da equipe", w * 0.04, h * 0.11);
+        // faixa do título
+        const head = h * 0.17;
+        ctx.fillStyle = "#5b3420";
+        ctx.fillRect(0, 0, w, head);
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = `800 ${Math.round(head * 0.5)}px system-ui, sans-serif`;
+        ctx.fillText(`📌 ${m.name}`, w / 2, head / 2 + 2);
+
         if (!items.length) {
-          ctx.font = `600 ${Math.round(h * 0.07)}px system-ui, sans-serif`;
-          ctx.fillText("Toque aqui pra cadastrar um link", w * 0.04, h * 0.5);
+          ctx.fillStyle = "#fef3c7";
+          const bw = w * 0.7, bh = h * 0.4;
+          ctx.fillRect((w - bw) / 2, head + (h - head - bh) / 2, bw, bh);
+          ctx.fillStyle = "#3b2414";
+          ctx.font = `700 ${Math.round(h * 0.07)}px system-ui, sans-serif`;
+          ctx.fillText("Toque aqui pra pregar", w / 2, head + (h - head) / 2 - h * 0.04);
+          ctx.fillText("o primeiro link 🔗", w / 2, head + (h - head) / 2 + h * 0.05);
           return;
         }
-        const cols = 3, rows = 4, pad = w * 0.025;
-        const cw = (w - pad * (cols + 1)) / cols, ch = (h * 0.82 - pad * (rows + 1)) / rows;
+        const cols = 2, rows = 3, pad = w * 0.035;
+        const cw = (w - pad * (cols + 1)) / cols;
+        const ch = (h - head - pad * (rows + 1)) / rows;
         items.forEach((it, i) => {
           const c = i % cols, r = Math.floor(i / cols);
-          const x = pad + c * (cw + pad), y = h * 0.16 + pad + r * (ch + pad);
+          const x = pad + c * (cw + pad), y = head + pad + r * (ch + pad);
           ctx.save();
           ctx.translate(x + cw / 2, y + ch / 2);
-          ctx.rotate(((i * 37) % 7 - 3) * 0.008);
-          ctx.fillStyle = "#00000033";
-          ctx.fillRect(-cw / 2 + 2, -ch / 2 + 3, cw, ch);
+          ctx.rotate((((i * 37) % 7) - 3) * 0.01);
+          ctx.fillStyle = "#00000040";
+          ctx.fillRect(-cw / 2 + 5, -ch / 2 + 6, cw, ch);
           ctx.fillStyle = it.color;
           ctx.fillRect(-cw / 2, -ch / 2, cw, ch);
-          ctx.fillStyle = "#ef4444";
+          // pino
+          ctx.fillStyle = "#dc2626";
           ctx.beginPath();
-          ctx.arc(0, -ch / 2 + 5, 4, 0, Math.PI * 2);
+          ctx.arc(0, -ch / 2 + ch * 0.1, ch * 0.07, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = "#1f2130";
-          ctx.font = `700 ${Math.round(ch * 0.3)}px system-ui, sans-serif`;
+          ctx.fillStyle = "#ffffff88";
+          ctx.beginPath();
+          ctx.arc(-ch * 0.02, -ch / 2 + ch * 0.08, ch * 0.025, 0, Math.PI * 2);
+          ctx.fill();
+          // texto
           ctx.textAlign = "center";
-          const label = (it.url ? "🔗 " : "") + it.title;
-          ctx.fillText(label.length > 18 ? label.slice(0, 17) + "…" : label, 0, ch * 0.12, cw - 6);
+          ctx.fillStyle = "#1f2130";
+          ctx.font = `800 ${Math.round(ch * 0.24)}px system-ui, sans-serif`;
+          const label = (it.url ? "🔗 " : "📝 ") + it.title;
+          ctx.fillText(label.length > 20 ? label.slice(0, 19) + "…" : label, 0, ch * 0.02, cw * 0.92);
+          ctx.font = `600 ${Math.round(ch * 0.15)}px system-ui, sans-serif`;
+          ctx.fillStyle = "#475569";
+          const sub = it.url ? it.url.replace(/^https?:\/\//, "").replace(/\/$/, "") : `por ${it.by}`;
+          ctx.fillText(sub.length > 26 ? sub.slice(0, 25) + "…" : sub, 0, ch * 0.3, cw * 0.92);
           ctx.restore();
         });
+        if (all.length > MAX) {
+          ctx.fillStyle = "#5b3420";
+          ctx.font = `700 ${Math.round(h * 0.05)}px system-ui, sans-serif`;
+          ctx.textAlign = "right";
+          ctx.fillText(`+${all.length - MAX} no mural 📌`, w - pad, h - pad * 0.4);
+        }
       });
     }
   }

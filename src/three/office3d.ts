@@ -271,8 +271,8 @@ function buildFurniture(f: Furn, g: THREE.Group) {
 }
 
 // ------------------------------------------------------------------ telas dinâmicas
-function makeScreen(id: string, kind: DynScreen["kind"], x: number, w: number, wallRow: number, h: number, y: number): DynScreen {
-  const pxW = 512, pxH = Math.round((512 * h) / w);
+function makeScreen(id: string, kind: DynScreen["kind"], x: number, w: number, wallRow: number, h: number, y: number, pxW = 512): DynScreen {
+  const pxH = Math.round((pxW * h) / w);
   const canvas = document.createElement("canvas");
   canvas.width = pxW;
   canvas.height = pxH;
@@ -395,10 +395,24 @@ export function buildOffice(): OfficeBuild {
     screens.set("board:" + b.id, scr);
   }
 
+  // mural de pé: quadro de cortiça com moldura de madeira, pés e bandeja
   for (const m of MURALS) {
-    const h = m.w * 0.55, y = 0.3 + h / 2;
-    const scr = makeScreen("mural:" + m.id, "mural", m.x, m.w, m.wallRow, h, y);
-    mount(group, scr, m.x + m.w / 2, y, wallFaceZ(m.wallRow), m.w, h, 0.32, mat("#8b5a3c"));
+    const h = m.w * 0.62, y = 0.42 + h / 2, cx = m.x + m.w / 2;
+    const scr = makeScreen("mural:" + m.id, "mural", m.x, m.w, 0, h, y, 1024);
+    const holder = new THREE.Group();
+    holder.position.set(cx, 0, m.z);
+    holder.rotation.x = -0.12;
+    const wood = mat("#7a4a2b"), woodLight = mat("#9a6439");
+    holder.add(box(m.w + 0.16, h + 0.16, 0.07, wood, 0, y, -0.03));
+    holder.add(box(m.w + 0.22, 0.06, 0.12, woodLight, 0, y + h / 2 + 0.08, 0));
+    holder.add(box(m.w * 0.85, 0.04, 0.12, woodLight, 0, y - h / 2 - 0.07, 0.04));
+    for (const dx of [-m.w / 2 + 0.12, m.w / 2 - 0.12]) {
+      holder.add(box(0.07, y - h / 2 + 0.05, 0.07, wood, dx, (y - h / 2) / 2, -0.03));
+      holder.add(box(0.12, 0.04, 0.5, wood, dx, 0.02, -0.03));
+    }
+    scr.mesh.position.set(0, y, 0.012);
+    holder.add(scr.mesh);
+    group.add(holder);
     screens.set("mural:" + m.id, scr);
   }
 

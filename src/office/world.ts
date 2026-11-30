@@ -41,8 +41,8 @@ export const BOARDS = [
   { id: "processos", x: 10.5, w: 4, wallRow: 0, name: "Quadro de Processos" },
 ];
 
-/** Mural de cortiça com os links e recados da equipe (na parede do HelpDesk). */
-export const MURALS = [{ id: "mural", x: 1.2, w: 3.5, wallRow: 15 }];
+/** Mural de cortiça de pé (links e recados), no lado direito da Sala do HelpDesk. Em tiles. */
+export const MURALS = [{ id: "mural", x: 8.2, w: 2.6, z: 20.45, name: "Mural do HelpDesk" }];
 
 export const SPAWN: Point = { x: 22 * TILE, y: 13.5 * TILE };
 
@@ -235,6 +235,7 @@ desk(2, 18, "#22c55e", "headset");
 desk(6, 18, "#14b8a6", "headset");
 desk(4, 22, "#3b82f6", "headset");
 add("shelf", 8, 25, 2, 1);
+add("poster", 8, 20, 3, 1, true); // pés do mural (só colisão; o mural é desenhado à parte)
 add("plant", 1, 16);
 add("bigPlant", 10, 26);
 add("plant", 1, 26);
