@@ -253,7 +253,8 @@ export class OfficeEngine {
       const ids = new Set(Object.keys(state));
       for (const id of ids) {
         if (id === this.myId) continue;
-        const meta = state[id][0];
+        const meta = cleanMeta(state[id][0]);
+        if (!meta) continue; // versão antiga ou dado inválido: ignora
         const o = this.others.get(id) ?? this.newRemote(id, meta);
         o.name = meta.name;
         o.look = meta.look;
@@ -275,6 +276,8 @@ export class OfficeEngine {
 
     channel.on("broadcast", { event: "pos" }, ({ payload }) => {
       const p = payload as PosPayload;
+      if (typeof p?.id !== "string" || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+      if (!["down", "up", "left", "right"].includes(p.d)) p.d = "down";
       const o = this.others.get(p.id);
       if (o) this.applyPos(o, p);
       else this.pendingPos.set(p.id, p); // presença ainda não chegou
@@ -453,6 +456,7 @@ export class OfficeEngine {
   private onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.key.toLowerCase());
 
   private onPointerDown = (e: PointerEvent) => {
+    if (e.isPrimary) this.pointers.clear(); // novo toque: esquece dedos que ficaram presos
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this.pointers.size === 2) {
       // começou pinça: não anda
@@ -523,13 +527,18 @@ export class OfficeEngine {
 
   // ================================================================ loop
   private loop = (t: number) => {
+    // agenda o próximo quadro antes: um erro num quadro nunca trava o escritório
+    this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(0.05, (t - this.lastFrame) / 1000);
     this.lastFrame = t;
-    this.step(dt);
-    this.sendPos(false);
-    this.computeView();
-    this.draw(t);
-    this.raf = requestAnimationFrame(this.loop);
+    try {
+      this.step(dt);
+      this.sendPos(false);
+      this.computeView();
+      this.draw(t);
+    } catch (e) {
+      console.error(e);
+    }
   };
 
   private step(dt: number) {
@@ -687,6 +696,22 @@ export class OfficeEngine {
       this.cb.onUi(ui);
     }
   }
+}
+
+const LOOK_KEYS = ["skin", "hair", "hairColor", "shirt", "pants"] as const;
+const STATUSES: Status[] = ["disponivel", "focado", "ausente"];
+
+/** Confere a presença recebida; devolve null se vier de versão antiga ou inválida. */
+function cleanMeta(m: unknown): PresenceMeta | null {
+  const meta = m as Partial<PresenceMeta> | null;
+  if (!meta || typeof meta.name !== "string" || !meta.look || typeof meta.look !== "object") return null;
+  for (const k of LOOK_KEYS) if (!Number.isInteger(meta.look[k])) return null;
+  return {
+    name: meta.name.slice(0, 20),
+    look: meta.look,
+    status: STATUSES.includes(meta.status as Status) ? (meta.status as Status) : "disponivel",
+    muted: !!meta.muted,
+  };
 }
 
 function dirOf(dx: number, dy: number, prev: Dir): Dir {

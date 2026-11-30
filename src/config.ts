@@ -2,7 +2,8 @@
 export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL ?? "https://cbaommdaoaqmxurkkeho.supabase.co";
 export const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_KEY ?? "sb_publishable_QoiKxNqLqbQTubDPLlvipg_Zm21ymx8";
 
-export const ROOM = "escritorio-movtec";
+/** Mude o sufixo quando o formato das mensagens mudar, pra versões antigas não se misturarem. */
+export const ROOM = "escritorio-movtec-v3";
 
 /** Nomes das áreas do mapa — troque aqui para os nomes reais das equipes. */
 export const AREA_NAMES = {
