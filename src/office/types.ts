@@ -88,6 +88,7 @@ export interface OfficeUiState {
   music: MusicState | null;
   /** quem trocou a foto de cada TV (sem a imagem, pra comparar rápido) */
   tvInfo: Record<string, { by: string; updatedAt: number }>;
+  mural: MuralItem[];
 }
 
 /** Foto da TV de uma sala (imagem pequena em JPEG). */
@@ -108,6 +109,21 @@ export interface Stroke {
 export interface BoardState {
   strokes: Stroke[];
   clearedAt: number;
+}
+
+/** Cartão do mural: link (com url) ou recado (sem url). */
+export interface MuralItem {
+  id: string;
+  title: string;
+  url: string;
+  color: string;
+  by: string;
+  ts: number;
+}
+export interface MuralState {
+  items: MuralItem[];
+  /** ids apagados (para não voltarem quando alguém sincronizar) */
+  deleted: string[];
 }
 
 /** Música da Sala de Lazer (YouTube), igual pra todo mundo. */

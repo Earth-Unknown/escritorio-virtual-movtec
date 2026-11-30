@@ -26,6 +26,7 @@ export type Pick =
   | { kind: "avatar"; id: string }
   | { kind: "screen"; id: string }
   | { kind: "board"; id: string }
+  | { kind: "mural"; id: string }
   | { kind: "floor"; x: number; y: number };
 
 /** Inclinação da câmera (graus acima do horizonte). */
@@ -217,8 +218,10 @@ export class OfficeScene {
     // TVs e quadros
     const scrHits = this.raycaster.intersectObjects([...this.office.screens.values()].map((s) => s.mesh), false);
     if (scrHits.length) {
-      const pk = scrHits[0].object.userData.pick as { kind: "screen" | "board"; id: string };
-      return pk.kind === "board" ? { kind: "board", id: pk.id.replace("board:", "") } : { kind: "screen", id: pk.id };
+      const pk = scrHits[0].object.userData.pick as { kind: "screen" | "board" | "mural"; id: string };
+      if (pk.kind === "board") return { kind: "board", id: pk.id.replace("board:", "") };
+      if (pk.kind === "mural") return { kind: "mural", id: pk.id.replace("mural:", "") };
+      return { kind: "screen", id: pk.id };
     }
     // ponto no chão (ou em cima de um móvel, usando o x/z de onde bateu)
     const hits = this.raycaster.intersectObjects(this.office.solids, false);

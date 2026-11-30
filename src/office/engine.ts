@@ -7,12 +7,12 @@ import { OfficeScene, type AvatarState } from "../three/scene";
 import { normalizeLook } from "./look";
 import type {
   Avatar, AvatarClick, BoardState, ChatMessage, ChatPayload, ChatScope, DailyConfig, Dir, KnockPayload,
-  KnockPrompt, KnockReplyPayload, MediaSession, MusicState, OfficeUiState, PersonInfo, Point, PosPayload,
+  KnockPrompt, KnockReplyPayload, MediaSession, MuralItem, MuralState, MusicState, OfficeUiState, PersonInfo, Point, PosPayload,
   PresenceMeta, Profile, RemoteAvatar, SignalData, Status, Stroke, Toast, TvState, WavePayload,
 } from "./types";
 import { VoiceMesh, audioLevel } from "./voice";
 import {
-  BOARDS, SCREENS, SPAWN, SPEED, TILE, audibility, findPath, isBlocked, isNear, seatAt, zoneAt, zoneById,
+  BOARDS, MURALS, SCREENS, SPAWN, SPEED, TILE, audibility, findPath, isBlocked, isNear, seatAt, zoneAt, zoneById,
   zoneOfTile, type Zone,
 } from "./world";
 
@@ -28,6 +28,8 @@ const DAILY_KEY = "movtec-daily";
 const TVS_KEY = "movtec-tvs";
 const BOARDS_KEY = "movtec-boards";
 const MUSIC_KEY = "movtec-music";
+const MURAL_KEY = "movtec-mural";
+export const MURAL_COLORS = ["#fde68a", "#bbf7d0", "#bfdbfe", "#fbcfe8", "#ddd6fe", "#fed7aa"];
 const MAX_STROKES = 300;
 
 /** Só aceita links https (evita javascript: e afins). */
@@ -53,6 +55,8 @@ export interface EngineCallbacks {
   onBoard: (id: string) => void;
   /** o quadro mudou (para atualizar a tela de desenho aberta) */
   onBoardChange: (id: string) => void;
+  /** tocou no mural de links */
+  onMural: () => void;
 }
 
 function load<T>(key: string, fallback: T): T {
@@ -91,6 +95,7 @@ export class OfficeEngine {
   private tvs: Record<string, TvState> = {};
   private boards: Record<string, BoardState> = {};
   private music: MusicState | null = null;
+  private mural: MuralState = { items: [], deleted: [] };
   private images = new Map<string, HTMLImageElement>();
 
   // salas
@@ -158,6 +163,8 @@ export class OfficeEngine {
     this.tvs = load<Record<string, TvState>>(TVS_KEY, {});
     this.boards = load<Record<string, BoardState>>(BOARDS_KEY, {});
     this.music = load<MusicState | null>(MUSIC_KEY, null);
+    const mu = load<MuralState | null>(MURAL_KEY, null);
+    if (mu && Array.isArray(mu.items)) this.mural = { items: mu.items.filter(validMural), deleted: Array.isArray(mu.deleted) ? mu.deleted : [] };
   }
 
   // ================================================================ ciclo de vida
@@ -342,6 +349,38 @@ export class OfficeEngine {
     this.cb.onBoardChange(boardId);
   }
 
+  // ---------------- mural de links
+  addMural(title: string, url: string, color: string) {
+    const t = title.trim().slice(0, 60);
+    const u = url.trim();
+    if (!t || (u && !isSafeUrl(u))) return false;
+    const item: MuralItem = {
+      id: crypto.randomUUID(), title: t, url: u.slice(0, 400),
+      color: MURAL_COLORS.includes(color) ? color : MURAL_COLORS[0], by: this.me.name, ts: Date.now(),
+    };
+    this.applyMuralAdd(item);
+    this.broadcast("mural-add", item);
+    return true;
+  }
+  removeMural(id: string) {
+    this.applyMuralDel(id);
+    this.broadcast("mural-del", { id });
+  }
+  private applyMuralAdd(item: MuralItem) {
+    if (this.mural.deleted.includes(item.id) || this.mural.items.some((i) => i.id === item.id)) return;
+    this.mural = { ...this.mural, items: [...this.mural.items, item].sort((a, b) => a.ts - b.ts).slice(-80) };
+    this.afterMural();
+  }
+  private applyMuralDel(id: string) {
+    this.mural = { items: this.mural.items.filter((i) => i.id !== id), deleted: [...this.mural.deleted, id].slice(-300) };
+    this.afterMural();
+  }
+  private afterMural() {
+    save(MURAL_KEY, this.mural);
+    this.drawMural();
+    this.emitUi();
+  }
+
   // ---------------- música da Sala de Lazer
   setMusic(urlOrId: string): boolean {
     const id = youtubeId(urlOrId);
@@ -461,6 +500,7 @@ export class OfficeEngine {
       if (this.music) this.broadcast("music", this.music);
       for (const tv of Object.values(this.tvs)) this.broadcast("tv", tv);
       for (const [boardId, b] of Object.entries(this.boards)) this.broadcast("board-sync", { boardId, ...b });
+      if (this.mural.items.length || this.mural.deleted.length) this.broadcast("mural-sync", this.mural);
     });
 
     on("daily", (payload) => {
@@ -505,6 +545,22 @@ export class OfficeEngine {
       for (const s of strokes) if (validStroke(s) && !known.has(s.id)) merged.push(s);
       this.boards[boardId] = { strokes: merged.slice(-MAX_STROKES), clearedAt: Math.max(clearedAt, mine.clearedAt) };
       this.afterBoard(boardId);
+    });
+
+    on("mural-add", (payload) => {
+      if (validMural(payload)) this.applyMuralAdd(payload);
+    });
+    on("mural-del", (payload) => {
+      const id = (payload as { id?: string })?.id;
+      if (typeof id === "string") this.applyMuralDel(id);
+    });
+    on("mural-sync", (payload) => {
+      const m = payload as MuralState;
+      if (!Array.isArray(m?.items)) return;
+      for (const id of Array.isArray(m.deleted) ? m.deleted : []) {
+        if (typeof id === "string" && !this.mural.deleted.includes(id)) this.applyMuralDel(id);
+      }
+      for (const it of m.items) if (validMural(it)) this.applyMuralAdd(it);
     });
 
     on("music", (payload) => {
@@ -740,6 +796,10 @@ export class OfficeEngine {
       this.cb.onBoard(pick.id);
       return;
     }
+    if (pick.kind === "mural") {
+      this.cb.onMural();
+      return;
+    }
     this.walkTo({ x: pick.x, y: pick.y }, false);
   };
 
@@ -896,6 +956,54 @@ export class OfficeEngine {
     this.drawLazer();
     for (const s of SCREENS) if (s.kind === "team") this.drawTv(s.id);
     for (const b of BOARDS) this.drawBoard(b.id);
+    this.drawMural();
+  }
+
+  /** Mural de cortiça com cartõezinhos (links e recados). */
+  private drawMural() {
+    const items = this.mural.items.slice(-12);
+    for (const m of MURALS) {
+      this.scene.drawScreen("mural:" + m.id, (ctx, w, h) => {
+        ctx.fillStyle = "#c89b67";
+        ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 900; i++) {
+          ctx.fillStyle = i % 2 ? "#b8885a" : "#d6ab79";
+          ctx.fillRect((i * 97) % w, (i * 53) % h, 2, 2);
+        }
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#3b2414";
+        ctx.font = `800 ${Math.round(h * 0.09)}px system-ui, sans-serif`;
+        ctx.fillText("📌 Links e recados da equipe", w * 0.04, h * 0.11);
+        if (!items.length) {
+          ctx.font = `600 ${Math.round(h * 0.07)}px system-ui, sans-serif`;
+          ctx.fillText("Toque aqui pra cadastrar um link", w * 0.04, h * 0.5);
+          return;
+        }
+        const cols = 3, rows = 4, pad = w * 0.025;
+        const cw = (w - pad * (cols + 1)) / cols, ch = (h * 0.82 - pad * (rows + 1)) / rows;
+        items.forEach((it, i) => {
+          const c = i % cols, r = Math.floor(i / cols);
+          const x = pad + c * (cw + pad), y = h * 0.16 + pad + r * (ch + pad);
+          ctx.save();
+          ctx.translate(x + cw / 2, y + ch / 2);
+          ctx.rotate(((i * 37) % 7 - 3) * 0.008);
+          ctx.fillStyle = "#00000033";
+          ctx.fillRect(-cw / 2 + 2, -ch / 2 + 3, cw, ch);
+          ctx.fillStyle = it.color;
+          ctx.fillRect(-cw / 2, -ch / 2, cw, ch);
+          ctx.fillStyle = "#ef4444";
+          ctx.beginPath();
+          ctx.arc(0, -ch / 2 + 5, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#1f2130";
+          ctx.font = `700 ${Math.round(ch * 0.3)}px system-ui, sans-serif`;
+          ctx.textAlign = "center";
+          const label = (it.url ? "🔗 " : "") + it.title;
+          ctx.fillText(label.length > 18 ? label.slice(0, 17) + "…" : label, 0, ch * 0.12, cw - 6);
+          ctx.restore();
+        });
+      });
+    }
   }
 
   private image(src: string, cors: boolean, onload: () => void): HTMLImageElement | null {
@@ -1016,7 +1124,7 @@ export class OfficeEngine {
       zone: meZone.name, inPrivate: !!meZone.private, status: this.me.status,
       muted: this.me.muted, hasMic: !!this.session.stream, needTap: this.needTap,
       zoneId: meZone.id, overview: this.overview, daily: this.daily, myTeam: this.me.team,
-      music: this.music, tvInfo,
+      music: this.music, tvInfo, mural: this.mural.items,
     };
     const key = JSON.stringify(ui);
     if (key !== this.lastUi) {
@@ -1044,6 +1152,13 @@ export function drawBoardOn(ctx: CanvasRenderingContext2D, w: number, h: number,
     if (s.p.length === 2) ctx.lineTo((s.p[0] / 1000) * w + 0.1, (s.p[1] / 1000) * h);
     ctx.stroke();
   }
+}
+
+function validMural(x: unknown): x is MuralItem {
+  const m = x as MuralItem;
+  return !!m && typeof m.id === "string" && typeof m.title === "string" && m.title.length <= 60 &&
+    typeof m.url === "string" && (m.url === "" || (isSafeUrl(m.url) && m.url.length <= 400)) &&
+    typeof m.color === "string" && /^#[0-9a-f]{6}$/i.test(m.color) && typeof m.by === "string" && Number.isFinite(m.ts);
 }
 
 function validStroke(s: unknown): s is Stroke {

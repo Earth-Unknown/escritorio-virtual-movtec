@@ -6,13 +6,13 @@ import {
   texMat, tileTex, wallPlane, woodTex,
 } from "./kit";
 import {
-  BOARDS, COLS, FLOOR, FURNITURE, ROWS, SCREENS, SPACES, ZONES, type Floor, type Furn,
+  BOARDS, COLS, FLOOR, FURNITURE, MURALS, ROWS, SCREENS, SPACES, ZONES, type Floor, type Furn,
 } from "../office/world";
 
 /** Tela dinâmica (TV ou quadro) desenhada num canvas. */
 export interface DynScreen {
   id: string;
-  kind: "daily" | "team" | "lazer" | "board";
+  kind: "daily" | "team" | "lazer" | "board" | "mural";
   canvas: HTMLCanvasElement;
   tex: THREE.CanvasTexture;
   mesh: THREE.Mesh;
@@ -282,8 +282,22 @@ function makeScreen(id: string, kind: DynScreen["kind"], x: number, w: number, w
   const material = new THREE.MeshBasicMaterial({ map: tex });
   const z = wallFaceZ(wallRow) + 0.03;
   const mesh = wallPlane(w, h, material, x + w / 2, y, z);
-  mesh.userData.pick = { kind: kind === "board" ? "board" : "screen", id };
+  mesh.userData.pick = { kind: kind === "board" ? "board" : kind === "mural" ? "mural" : "screen", id };
   return { id, kind, canvas, tex, mesh };
+}
+
+/**
+ * Prende tela + moldura na parede. Nas paredes baixas (salas de baixo) a tela fica maior,
+ * passa um pouco do topo da parede e inclina pra câmera, pra ser legível no celular.
+ */
+function mount(group: THREE.Group, scr: DynScreen, cx: number, y: number, fz: number, w: number, h: number, tilt: number, frame: THREE.Material) {
+  const holder = new THREE.Group();
+  holder.position.set(cx, y, fz + 0.02);
+  holder.rotation.x = -tilt;
+  holder.add(box(w + 0.1, h + 0.1, 0.05, frame, 0, 0, -0.02));
+  scr.mesh.position.set(0, 0, 0.01);
+  holder.add(scr.mesh);
+  group.add(holder);
 }
 
 // ------------------------------------------------------------------ montagem
@@ -365,11 +379,10 @@ export function buildOffice(): OfficeBuild {
   for (const s of SCREENS) {
     const onNorth = s.wallRow === 0;
     const w = s.w * 0.96;
-    const h = s.kind === "team" ? (onNorth ? 1.15 : 0.82) : 1.75;
-    const y = s.kind === "team" ? (onNorth ? 1.35 : 0.72) : 1.3;
-    group.add(box(w + 0.1, h + 0.1, 0.04, frameMat, s.x + w / 2, y, wallFaceZ(s.wallRow) + 0.01));
+    const h = s.kind === "team" ? (onNorth ? 1.15 : w * 0.5625) : 1.75;
+    const y = s.kind === "team" ? (onNorth ? 1.35 : 0.35 + h / 2) : 1.3;
     const scr = makeScreen(s.id, s.kind, s.x, w, s.wallRow, h, y);
-    group.add(scr.mesh);
+    mount(group, scr, s.x + w / 2, y, wallFaceZ(s.wallRow), w, h, onNorth ? 0 : 0.32, frameMat);
     screens.set(s.id, scr);
   }
   for (const b of BOARDS) {
@@ -380,6 +393,13 @@ export function buildOffice(): OfficeBuild {
     const scr = makeScreen("board:" + b.id, "board", b.x, b.w, b.wallRow, h, y);
     group.add(scr.mesh);
     screens.set("board:" + b.id, scr);
+  }
+
+  for (const m of MURALS) {
+    const h = m.w * 0.55, y = 0.3 + h / 2;
+    const scr = makeScreen("mural:" + m.id, "mural", m.x, m.w, m.wallRow, h, y);
+    mount(group, scr, m.x + m.w / 2, y, wallFaceZ(m.wallRow), m.w, h, 0.32, mat("#8b5a3c"));
+    screens.set("mural:" + m.id, scr);
   }
 
   const labels: OfficeBuild["labels"] = [

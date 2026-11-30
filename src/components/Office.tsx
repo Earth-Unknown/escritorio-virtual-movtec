@@ -3,6 +3,7 @@ import { OfficeEngine } from "../office/engine";
 import { DEFAULT_DAILY, TEAMS } from "../config";
 import { BOARDS, zoneById } from "../office/world";
 import { MusicModal, LazerPlayer } from "./Music";
+import { MuralPanel } from "./MuralPanel";
 import { TvModal } from "./TvModal";
 import { WhiteboardModal } from "./WhiteboardModal";
 import { STATUS_COLORS, STATUS_LABELS } from "../office/look";
@@ -18,7 +19,7 @@ const INITIAL_UI: OfficeUiState = {
   online: 1, reconnecting: false, people: [], zone: "", inPrivate: false,
   status: "disponivel", muted: false, hasMic: true, needTap: false,
   zoneId: "", overview: false, daily: { ...DEFAULT_DAILY, updatedAt: 0 },
-  myTeam: TEAMS[0].id, music: null, tvInfo: {},
+  myTeam: TEAMS[0].id, music: null, tvInfo: {}, mural: [],
 };
 
 type Panel = "people" | "chat" | null;
@@ -30,6 +31,7 @@ export function Office({ session }: { session: MediaSession }) {
   const [boardOpen, setBoardOpen] = useState<string | null>(null);
   const [, setBoardVersion] = useState(0);
   const [musicOpen, setMusicOpen] = useState(false);
+  const [muralOpen, setMuralOpen] = useState(false);
   const engineRef = useRef<OfficeEngine | null>(null);
   const [ui, setUi] = useState<OfficeUiState>(INITIAL_UI);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -70,6 +72,7 @@ export function Office({ session }: { session: MediaSession }) {
       onScreen: (id) => (id === "lazer" ? setMusicOpen(true) : setTvOpen(id)),
       onBoard: setBoardOpen,
       onBoardChange: () => setBoardVersion((v) => v + 1),
+      onMural: () => setMuralOpen(true),
       onAvatarClick: setMenu,
       onDailyClick: () => {
         // telão: abre o Meet se tiver link, senão abre o editor
@@ -117,6 +120,9 @@ export function Office({ session }: { session: MediaSession }) {
             🎥 <span className="hide-sm">{ui.daily.title}</span> +
           </button>
         )}
+        <button className="mural-btn" onClick={() => setMuralOpen(true)} title="Links e recados da equipe">
+          📌 <span className="hide-sm">Links</span>{ui.mural.length > 0 && <small>{ui.mural.length}</small>}
+        </button>
         <div className="online">{ui.reconnecting ? "reconectando…" : `${ui.online} online`}</div>
       </header>
 
@@ -258,6 +264,14 @@ export function Office({ session }: { session: MediaSession }) {
           onPlay={(u) => !!engine()?.setMusic(u)}
           onStop={() => engine()?.stopMusic()}
           onClose={() => setMusicOpen(false)}
+        />
+      )}
+      {muralOpen && (
+        <MuralPanel
+          items={ui.mural}
+          onAdd={(t, u, c) => !!engine()?.addMural(t, u, c)}
+          onRemove={(id) => engine()?.removeMural(id)}
+          onClose={() => setMuralOpen(false)}
         />
       )}
       {tvOpen && (

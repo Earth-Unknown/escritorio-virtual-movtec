@@ -29,9 +29,9 @@ export const SCREENS: WallScreen[] = [
   { id: "chefes", kind: "team", x: 3, w: 3, wallRow: 0 },
   { id: "processos", kind: "team", x: 15, w: 2.5, wallRow: 0 },
   { id: "dev", kind: "team", x: 21, w: 3, wallRow: 0 },
-  { id: "helpdesk", kind: "team", x: 5, w: 3, wallRow: 15 },
+  { id: "helpdesk", kind: "team", x: 7.2, w: 3, wallRow: 15 },
   { id: "infra", kind: "team", x: 12.5, w: 3, wallRow: 15 },
-  { id: "marketing", kind: "team", x: 25.5, w: 2.5, wallRow: 15 },
+  { id: "marketing", kind: "team", x: 30, w: 2.6, wallRow: 15 },
   { id: "lazer", kind: "lazer", x: 45, w: 7, wallRow: 0 },
 ];
 
@@ -40,6 +40,9 @@ export const BOARDS = [
   { id: "daily", x: 28.5, w: 3, wallRow: 0, name: "Quadro da Daily" },
   { id: "processos", x: 10.5, w: 4, wallRow: 0, name: "Quadro de Processos" },
 ];
+
+/** Mural de cortiça com os links e recados da equipe (na parede do HelpDesk). */
+export const MURALS = [{ id: "mural", x: 1.2, w: 3.5, wallRow: 15 }];
 
 export const SPAWN: Point = { x: 22 * TILE, y: 13.5 * TILE };
 
@@ -231,7 +234,7 @@ add("lamp", 29, 8);
 desk(2, 18, "#22c55e", "headset");
 desk(6, 18, "#14b8a6", "headset");
 desk(4, 22, "#3b82f6", "headset");
-add("shelf", 9, 16, 2, 1);
+add("shelf", 8, 25, 2, 1);
 add("plant", 1, 16);
 add("bigPlant", 10, 26);
 add("plant", 1, 26);
@@ -253,7 +256,6 @@ desk(30, 18, "#f59e0b", "dual");
 add("beanbag", 26, 23, 1, 1, true, { color: "#f472b6" });
 add("beanbag", 31, 23, 1, 1, true, { color: "#facc15" });
 add("coffeeTable", 28, 23, 2, 1);
-add("plant", 32, 16);
 add("plant", 25, 16);
 add("bigPlant", 32, 26);
 
