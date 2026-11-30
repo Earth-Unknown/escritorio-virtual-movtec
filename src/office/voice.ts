@@ -99,18 +99,7 @@ export class VoiceMesh {
     }
     p.el.srcObject = stream;
     p.el.play().catch(() => this.opts.onNeedTap());
-
-    const ctx = this.opts.audioCtx;
-    if (ctx && !p.analyser) {
-      try {
-        // WebAudio só para detectar quem está falando
-        p.analyser = ctx.createAnalyser();
-        p.analyser.fftSize = 512;
-        ctx.createMediaStreamSource(stream).connect(p.analyser);
-      } catch {
-        p.analyser = null;
-      }
-    }
+    // Obs.: não ligamos o áudio remoto no WebAudio — no iPhone/Safari isso pode deixar o som mudo.
   }
 
   async handleSignal(from: string, { description, candidate }: SignalData) {
@@ -149,8 +138,17 @@ export class VoiceMesh {
     }
   }
 
+  /** Nível de fala de quem está do outro lado, lido direto da conexão (sem mexer no áudio). */
   level(id: string) {
-    return audioLevel(this.peers.get(id)?.analyser ?? null);
+    const p = this.peers.get(id);
+    if (!p) return 0;
+    try {
+      const rec = p.pc.getReceivers().find((r) => r.track?.kind === "audio");
+      const src = rec?.getSynchronizationSources?.()[0];
+      return src?.audioLevel ?? 0;
+    } catch {
+      return 0;
+    }
   }
 
   state(id: string): VoiceState {

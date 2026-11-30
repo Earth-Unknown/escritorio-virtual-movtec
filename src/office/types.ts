@@ -1,3 +1,5 @@
+import type { TeamId } from "../config";
+
 export type Dir = "down" | "up" | "left" | "right";
 export type Status = "disponivel" | "focado" | "ausente";
 
@@ -7,11 +9,22 @@ export interface Look {
   hairColor: number;
   shirt: number;
   pants: number;
+  /** roupa: camiseta, moletom, social, jaqueta */
+  top: number;
+  /** óculos: nenhum, grau, escuro, redondo */
+  glasses: number;
+  /** cabeça: nada, headset, boné, gorro, laço */
+  hat: number;
+  /** cor do adereço */
+  accColor: number;
+  /** rosto: nada, barba, bigode */
+  beard: number;
 }
 
 export interface Profile {
   name: string;
   look: Look;
+  team: TeamId;
 }
 
 export interface Point {
@@ -23,6 +36,7 @@ export interface Avatar extends Point {
   id: string;
   name: string;
   look: Look;
+  team: TeamId;
   status: Status;
   muted: boolean;
   speaking: boolean;
@@ -46,6 +60,7 @@ export interface PersonInfo {
   id: string;
   name: string;
   look: Look;
+  team: TeamId;
   status: Status;
   muted: boolean;
   zone: string;
@@ -94,10 +109,35 @@ export interface ChatMessage {
 
 export interface Toast {
   id: string;
-  kind: "wave" | "dm";
+  kind: "wave" | "dm" | "knock" | "info";
   fromId: string;
   title: string;
   body?: string;
+  /** pedido de entrada (kind "knock") */
+  requestId?: string;
+  zoneId?: string;
+}
+
+/** Aviso "essa sala é de outra equipe — pedir pra entrar?" */
+export interface KnockPrompt {
+  zoneId: string;
+  zoneName: string;
+  teamName: string;
+  state: "ask" | "waiting" | "nobody";
+}
+
+export interface KnockPayload {
+  requestId: string;
+  from: string;
+  fromName: string;
+  zoneId: string;
+}
+export interface KnockReplyPayload {
+  requestId: string;
+  to: string;
+  zoneId: string;
+  ok: boolean;
+  byName: string;
 }
 
 export interface AvatarClick {
@@ -123,6 +163,7 @@ export interface PosPayload {
 export interface PresenceMeta {
   name: string;
   look: Look;
+  team: TeamId;
   status: Status;
   muted: boolean;
 }

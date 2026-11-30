@@ -426,3 +426,14 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .error { color: var(--bad); font-size: 12px; }
 .small-note { font-size: 11px; margin-top: 4px; }
+
+/* ---------- editor de visual / bater na porta ---------- */
+.editor { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.editor .creator { margin-bottom: 0; }
+.options.wide { width: 100%; }
+.editor select { width: 100%; }
+.wide-modal { max-width: 520px; max-height: 92vh; overflow-y: auto; }
+.knock-card { border-color: #f59e0b88; }
+.toast.knock { border-left: 5px solid #f59e0b; }
+.toast.info { padding-bottom: 12px; }
+.voice-warn { color: #fbbf24; }

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { OfficeEngine } from "../office/engine";
 import { DEFAULT_DAILY } from "../config";
 import { STATUS_COLORS, STATUS_LABELS } from "../office/sprite";
-import type { AvatarClick, ChatMessage, MediaSession, OfficeUiState, Toast } from "../office/types";
+import type { AvatarClick, ChatMessage, KnockPrompt, MediaSession, OfficeUiState, Profile, Toast } from "../office/types";
+import { AvatarEditor } from "./AvatarEditor";
+import { saveProfile } from "./Login";
 import { ChatPanel, type ChatTarget } from "./ChatPanel";
 import { DailyEditor } from "./DailyEditor";
 import { PeoplePanel } from "./PeoplePanel";
@@ -28,6 +30,9 @@ export function Office({ session }: { session: MediaSession }) {
   const [unread, setUnread] = useState(0);
   const [showHint, setShowHint] = useState(true);
   const [editDaily, setEditDaily] = useState(false);
+  const [knock, setKnock] = useState<KnockPrompt | null>(null);
+  const [editLook, setEditLook] = useState<Profile | null>(null);
+  const profileRef = useRef<Profile>(session.profile);
   const dailyUrlRef = useRef("");
   dailyUrlRef.current = ui.daily.url;
   const panelRef = useRef<Panel>(null);
@@ -48,9 +53,10 @@ export function Office({ session }: { session: MediaSession }) {
         if (panelRef.current !== "chat") setUnread((u) => u + fresh);
       },
       onToast: (t) => {
-        setToasts((list) => [...list.slice(-3), t]);
-        setTimeout(() => dismiss(t.id), 9000);
+        setToasts((list) => [...list.filter((x) => x.id !== t.id).slice(-3), t]);
+        setTimeout(() => dismiss(t.id), t.kind === "knock" ? 30000 : 9000);
       },
+      onKnockPrompt: setKnock,
       onAvatarClick: setMenu,
       onDailyClick: () => {
         // telão: abre o Meet se tiver link, senão abre o editor
@@ -123,20 +129,44 @@ export function Office({ session }: { session: MediaSession }) {
 
           <div className="toasts">
             {toasts.map((t) => (
-              <div key={t.id} className="toast">
+              <div key={t.id} className={`toast ${t.kind}`}>
                 <button className="x" onClick={() => dismiss(t.id)}>×</button>
                 <div className="toast-title">{t.title}</div>
                 {t.body && <div className="toast-body">{t.body}</div>}
-                <div className="toast-actions">
-                  <button className="primary" onClick={() => { engine()?.goTo(t.fromId); dismiss(t.id); }}>🚶 Ir até lá</button>
-                  {t.kind === "dm" && <button onClick={() => { messageTo(t.fromId); dismiss(t.id); }}>Responder</button>}
-                  {t.kind === "wave" && <button onClick={() => { engine()?.wave(t.fromId); dismiss(t.id); }}>👋 Acenar de volta</button>}
-                </div>
+                {t.kind === "knock" && (
+                  <div className="toast-actions">
+                    <button className="primary" onClick={() => { engine()?.answerKnock(t, true); dismiss(t.id); }}>✅ Pode entrar</button>
+                    <button onClick={() => { engine()?.answerKnock(t, false); dismiss(t.id); }}>Agora não</button>
+                  </div>
+                )}
+                {(t.kind === "wave" || t.kind === "dm") && (
+                  <div className="toast-actions">
+                    <button className="primary" onClick={() => { engine()?.goTo(t.fromId); dismiss(t.id); }}>🚶 Ir até lá</button>
+                    {t.kind === "dm" && <button onClick={() => { messageTo(t.fromId); dismiss(t.id); }}>Responder</button>}
+                    {t.kind === "wave" && <button onClick={() => { engine()?.wave(t.fromId); dismiss(t.id); }}>👋 Acenar de volta</button>}
+                  </div>
+                )}
               </div>
             ))}
           </div>
 
-          {ui.zoneId === "reuniao" && (
+          {knock && (
+            <div className="daily-card knock-card">
+              <div className="daily-info">
+                <b>🔒 {knock.zoneName}</b>
+                <span className="muted-text">
+                  {knock.state === "waiting" ? "Aguardando alguém liberar…"
+                    : knock.state === "nobody" ? `Ninguém de ${knock.teamName} está online pra liberar`
+                    : `Sala da equipe ${knock.teamName}`}
+                </span>
+              </div>
+              {knock.state === "ask" && <button className="primary" onClick={() => engine()?.requestEntry()}>🚪 Pedir pra entrar</button>}
+              {knock.state === "nobody" && <button onClick={() => engine()?.requestEntry()}>Tentar de novo</button>}
+              <button className="ghost" onClick={() => engine()?.closeKnock()} title="Fechar">×</button>
+            </div>
+          )}
+
+          {ui.zoneId === "daily" && !knock && (
             <div className="daily-card">
               <div className="daily-info">
                 <b>🎥 {ui.daily.title}</b>
@@ -194,6 +224,31 @@ export function Office({ session }: { session: MediaSession }) {
         )}
       </div>
 
+      {editLook && (
+        <div className="modal-bg" onClick={() => setEditLook(null)}>
+          <div className="modal wide-modal" onClick={(e) => e.stopPropagation()}>
+            <h3>👕 Meu visual</h3>
+            <AvatarEditor profile={editLook} onChange={setEditLook} />
+            <div className="modal-actions">
+              <button onClick={() => setEditLook(null)}>Cancelar</button>
+              <button
+                className="primary"
+                disabled={!editLook.name.trim()}
+                onClick={() => {
+                  const p = { ...editLook, name: editLook.name.trim() };
+                  profileRef.current = p;
+                  saveProfile(p);
+                  engine()?.updateProfile(p);
+                  setEditLook(null);
+                }}
+              >
+                Salvar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {editDaily && (
         <DailyEditor daily={ui.daily} onSave={(d) => engine()?.setDaily(d)} onClose={() => setEditDaily(false)} />
       )}
@@ -214,6 +269,7 @@ export function Office({ session }: { session: MediaSession }) {
         <button className={ui.muted || !ui.hasMic ? "off" : ""} onClick={() => engine()?.toggleMute()} disabled={!ui.hasMic} title="Microfone">
           {ui.muted || !ui.hasMic ? "🔇" : "🎙️"}
         </button>
+        <button onClick={() => setEditLook({ ...profileRef.current })} title="Mudar meu visual">👕</button>
         <button className={panel === "people" ? "active" : ""} onClick={() => openPanel("people")} title="Pessoas">
           👥 {ui.people.length || 1}
         </button>

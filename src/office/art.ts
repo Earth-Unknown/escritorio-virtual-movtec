@@ -1,7 +1,5 @@
 import { COLS, FLOOR, FURNITURE, ROWS, TILE, WORLD_H, WORLD_W, ZONES, type Furn } from "./world";
 
-/** Escala do mapa pré-renderizado (2 = nítido em telas retina). */
-export const MAP_RES = 2;
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -35,10 +33,22 @@ function drawFloorTile(ctx: Ctx, tx: number, ty: number) {
       }
       break;
     }
-    case "carpet": {
-      r(ctx, x, y, TILE, TILE, "#a3a8b5");
+    case "carpet":
+    case "carpetBlue":
+    case "carpetGreen": {
+      const [a, b] = f === "carpet" ? ["#a3a8b5", "#9ca1ae"] : f === "carpetBlue" ? ["#8fa6c9", "#879ec2"] : ["#9fbfa6", "#97b89e"];
+      r(ctx, x, y, TILE, TILE, a);
       for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++)
-        if ((i + j) % 2 === 0) r(ctx, x + i * 8, y + j * 8, 8, 8, "#9ca1ae");
+        if ((i + j) % 2 === 0) r(ctx, x + i * 8, y + j * 8, 8, 8, b);
+      break;
+    }
+    case "darkWood": {
+      r(ctx, x, y, TILE, TILE, "#b88a5e");
+      for (let i = 0; i < 4; i++) {
+        r(ctx, x, y + i * 8 + 7, TILE, 1, "#a77a50");
+        const seam = ((tx * 5 + ty * 3 + i * 7) % 4) * 8 + 2;
+        r(ctx, x + seam, y + i * 8, 1, 7, "#a97c52");
+      }
       break;
     }
     case "purple": {
@@ -91,27 +101,72 @@ function drawChair(ctx: Ctx, cx: number, cy: number, facing: Furn["facing"]) {
   }
 }
 
+/** Tela com "conteúdo" (linhas de código / janelas) — fica nítida porque o mapa é desenhado na resolução da tela. */
+function screen(ctx: Ctx, x: number, y: number, w: number, h: number, accent: string) {
+  r(ctx, x, y, w, h, "#0f172a");
+  r(ctx, x, y, w, 2, accent);
+  const cols = ["#7dd3fc", "#f9a8d4", "#fde68a", "#86efac", "#c4b5fd"];
+  for (let i = 0; i < Math.floor((h - 4) / 2.5); i++) {
+    const lw = 3 + ((i * 7 + w) % (w - 6));
+    r(ctx, x + 2 + (i % 3), y + 4 + i * 2.5, Math.min(lw, w - 4), 1, cols[i % cols.length]);
+  }
+}
+
+function laptop(ctx: Ctx, cx: number, by: number, accent: string, flip = false) {
+  // flip = notebook virado pra quem senta do lado de cima (sala de reunião)
+  if (!flip) {
+    rr(ctx, cx - 13, by - 18, 26, 17, 2, "#3f4454");
+    screen(ctx, cx - 11, by - 16, 22, 13, accent);
+    r(ctx, cx - 15, by - 1, 30, 7, "#c9cdd8");
+    for (let k = 0; k < 3; k++) for (let j = 0; j < 7; j++) r(ctx, cx - 13 + j * 4, by + k * 2, 3, 1, "#9aa1b3");
+  } else {
+    r(ctx, cx - 15, by - 6, 30, 7, "#c9cdd8");
+    for (let k = 0; k < 3; k++) for (let j = 0; j < 7; j++) r(ctx, cx - 13 + j * 4, by - 5 + k * 2, 3, 1, "#9aa1b3");
+    rr(ctx, cx - 13, by + 1, 26, 6, 2, "#3f4454");
+    r(ctx, cx - 4, by + 3, 8, 2, accent);
+  }
+}
+
 function drawDesk(ctx: Ctx, f: Furn) {
-  const x = f.x * TILE, y = f.y * TILE, w = f.w * TILE;
-  // tampo e pés
-  r(ctx, x + 2, y + 22, 3, 10, "#9aa0b4");
-  r(ctx, x + w - 5, y + 22, 3, 10, "#9aa0b4");
-  rr(ctx, x + 1, y + 6, w - 2, 18, 3, "#fafbff");
+  const x = f.x * TILE, y = f.y * TILE, w = f.w * TILE, accent = f.color ?? "#3b9cff";
+  // pés e tampo
+  r(ctx, x + 3, y + 22, 3, 10, "#8b93a7");
+  r(ctx, x + w - 6, y + 22, 3, 10, "#8b93a7");
+  rr(ctx, x + 1, y + 4, w - 2, 20, 3, "#fafbff");
   r(ctx, x + 1, y + 21, w - 2, 3, "#d6d9e6");
-  // monitor
-  const mx = x + w / 2 - 13;
-  r(ctx, mx + 11, y + 4, 4, 6, "#2b2d3a");
-  rr(ctx, mx, y - 8, 26, 14, 2, "#2b2d3a");
-  r(ctx, mx + 2, y - 6, 22, 10, f.color ?? "#3b9cff");
-  r(ctx, mx + 4, y - 4, 10, 2, "#ffffff99");
-  r(ctx, mx + 4, y - 1, 14, 1, "#ffffff66");
-  // teclado, mouse e caneca
-  r(ctx, x + w / 2 - 10, y + 12, 20, 5, "#c9ccd8");
-  r(ctx, x + w / 2 + 13, y + 13, 4, 5, "#c9ccd8");
-  rr(ctx, x + 6, y + 10, 7, 8, 2, "#ffffff");
-  r(ctx, x + 7, y + 11, 5, 2, "#7a4b2a");
-  // plantinha/objeto à direita
-  circle(ctx, x + w - 9, y + 11, 4, "#45b36b");
+
+  if (f.variant === "laptop") {
+    laptop(ctx, x + w / 2, y + 14, accent);
+    // caderno e caneta
+    r(ctx, x + w - 17, y + 8, 12, 14, "#fef3c7");
+    r(ctx, x + w - 17, y + 8, 2, 14, "#f59e0b");
+    r(ctx, x + w - 13, y + 11, 6, 1, "#94a3b8");
+    r(ctx, x + w - 13, y + 14, 6, 1, "#94a3b8");
+  } else {
+    const two = f.variant === "dual";
+    const mons = two ? [x + w / 2 - 25, x + w / 2 + 1] : [x + w / 2 - 12];
+    for (const mx of mons) {
+      r(ctx, mx + 10, y + 2, 4, 6, "#2b2d3a"); // pé
+      rr(ctx, mx, y - 12, 24, 16, 2, "#2b2d3a");
+      screen(ctx, mx + 2, y - 10, 20, 12, accent);
+    }
+    // teclado com teclas
+    r(ctx, x + w / 2 - 12, y + 11, 24, 7, "#d5d8e2");
+    for (let k = 0; k < 3; k++) for (let j = 0; j < 6; j++) r(ctx, x + w / 2 - 11 + j * 4, y + 12 + k * 2, 3, 1, "#a3aabb");
+    rr(ctx, x + w / 2 + 15, y + 12, 5, 7, 2, "#d5d8e2"); // mouse
+    if (f.variant === "headset") {
+      ctx.strokeStyle = "#1f2130";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x + 11, y + 15, 6, Math.PI, 0);
+      ctx.stroke();
+      rr(ctx, x + 4, y + 13, 4, 7, 2, accent);
+      rr(ctx, x + 14, y + 13, 4, 7, 2, accent);
+    }
+  }
+  // caneca
+  rr(ctx, x + 4, y + (f.variant === "headset" ? 5 : 10), 7, 8, 2, "#ffffff");
+  r(ctx, x + 5, y + (f.variant === "headset" ? 6 : 11), 5, 2, "#7a4b2a");
 }
 
 function drawPlant(ctx: Ctx, f: Furn, big: boolean) {
@@ -187,9 +242,6 @@ function drawFurniture(ctx: Ctx, f: Furn) {
     case "sofa":
       drawSofa(ctx, f, false);
       break;
-    case "sofaUp":
-      drawSofa(ctx, f, true);
-      break;
     case "coffeeTable":
       rr(ctx, x + 4, y + 6, w - 8, h - 10, 8, "#b9875a");
       rr(ctx, x + 6, y + 6, w - 12, h - 14, 6, "#cf9c6b");
@@ -200,23 +252,14 @@ function drawFurniture(ctx: Ctx, f: Furn) {
       rr(ctx, x, y + 4, w, h - 4, 14, "#a0714a");
       rr(ctx, x + 4, y + 6, w - 8, h - 12, 12, "#c18f61");
       for (let i = 0; i < 4; i++) {
-        r(ctx, x + 20 + i * 64, y + 12, 18, 12, "#2b2d3a");
-        r(ctx, x + 22 + i * 64, y + 14, 14, 8, "#8fb5ff");
-        r(ctx, x + 20 + i * 64, y + h - 24, 18, 12, "#2b2d3a");
-        r(ctx, x + 22 + i * 64, y + h - 22, 14, 8, "#ffd38f");
+        const cx = x + (i + 0.5) * (w / 4);
+        laptop(ctx, cx, y + 16, "#7c5cff", true); // virado pra quem senta em cima
+        laptop(ctx, cx, y + h - 12, "#22c55e");
       }
-      break;
-    case "pingpong":
-      r(ctx, x + 6, y + h - 6, 4, 6, "#555");
-      r(ctx, x + w - 10, y + h - 6, 4, 6, "#555");
-      rr(ctx, x, y, w, h - 6, 3, "#2f9e6b");
-      r(ctx, x + 2, y + 2, w - 4, 2, "#fff");
-      r(ctx, x + 2, y + h - 10, w - 4, 2, "#fff");
-      r(ctx, x + w / 2 - 1, y, 2, h - 6, "#f3f4f6");
-      r(ctx, x + 2, y + (h - 6) / 2 - 1, w - 4, 2, "#ffffff88");
-      rr(ctx, x + 16, y + 10, 8, 10, 4, "#ef4444");
-      rr(ctx, x + w - 26, y + h - 24, 8, 10, 4, "#111827");
-      circle(ctx, x + w / 2 + 18, y + 18, 3, "#fff");
+      // jarra de água e copos
+      rr(ctx, x + w / 2 - 4, y + h / 2 - 8, 8, 12, 3, "#bfe3ff");
+      circle(ctx, x + w / 2 + 10, y + h / 2, 3, "#ffffff");
+      circle(ctx, x + w / 2 - 10, y + h / 2, 3, "#ffffff");
       break;
     case "beanbag":
       circle(ctx, x + 16, y + 18, 13, f.color ?? "#3b82f6");
@@ -240,12 +283,6 @@ function drawFurniture(ctx: Ctx, f: Furn) {
       r(ctx, x + 2, y - 4, TILE - 4, 2, "#b9c0d0");
       r(ctx, x + TILE - 9, y - 16, 2, 8, "#9aa3b8");
       r(ctx, x + TILE - 9, y + 2, 2, 10, "#9aa3b8");
-      break;
-    case "roundTable":
-      circle(ctx, x + w / 2, y + h / 2, w / 2 - 6, "#b9875a");
-      circle(ctx, x + w / 2, y + h / 2 - 2, w / 2 - 8, "#d4a271");
-      rr(ctx, x + w / 2 - 6, y + h / 2 - 8, 8, 9, 2, "#fff");
-      circle(ctx, x + w / 2 + 8, y + h / 2 + 2, 5, "#f59e0b");
       break;
     case "cooler":
       r(ctx, x + 8, y + 4, 16, 26, "#e5e7eb");
@@ -276,6 +313,33 @@ function drawFurniture(ctx: Ctx, f: Furn) {
       r(ctx, x + 64, y + 10, 20, 12, "#fde68a");
       r(ctx, x + 90, y + 10, 20, 12, "#bbf7d0");
       break;
+    case "cafeTable":
+      r(ctx, x + 6, y + h - 6, 3, 6, "#6b4a35");
+      r(ctx, x + w - 9, y + h - 6, 3, 6, "#6b4a35");
+      rr(ctx, x + 2, y + 2, w - 4, h - 6, 5, "#c99a6b");
+      rr(ctx, x + 4, y + 3, w - 8, h - 10, 4, "#d9ad7f");
+      rr(ctx, x + 10, y + 8, 7, 7, 2, "#fff"); // xícara
+      r(ctx, x + 11, y + 9, 5, 2, "#7a4b2a");
+      circle(ctx, x + w - 16, y + 12, 5, "#f8fafc"); // prato
+      circle(ctx, x + w - 16, y + 12, 3, "#f59e0b");
+      break;
+    case "server":
+      for (let i = 0; i < f.w; i++) {
+        const sx = x + i * TILE + 2;
+        r(ctx, sx, y - 22, TILE - 4, TILE + 20, "#1f2430");
+        r(ctx, sx + 2, y - 20, TILE - 8, TILE + 16, "#2b3242");
+        for (let k = 0; k < 6; k++) {
+          r(ctx, sx + 4, y - 18 + k * 8, TILE - 12, 5, "#394155");
+          r(ctx, sx + 6, y - 16 + k * 8, 2, 2, k % 2 ? "#22c55e" : "#38bdf8");
+          r(ctx, sx + 10, y - 16 + k * 8, 2, 2, k === 3 ? "#f59e0b" : "#22c55e");
+        }
+      }
+      break;
+    case "poster":
+      r(ctx, x + 6, y + 6, w - 12, TILE - 12, "#ffffff");
+      r(ctx, x + 9, y + 9, w - 18, 8, f.color ?? "#7c5cff");
+      r(ctx, x + 9, y + 19, w - 26, 2, "#94a3b8");
+      break;
     case "lamp":
       r(ctx, x + 15, y + 6, 2, 22, "#555");
       rr(ctx, x + 7, y - 6, 18, 14, 6, "#f8d27a");
@@ -289,8 +353,8 @@ function drawZoneLabels(ctx: Ctx) {
   ctx.textBaseline = "middle";
   for (const z of ZONES) {
     const cx = ((z.x0 + z.x1 + 1) / 2) * TILE;
-    const cy = z.id === "reuniao" || z.id === "gestao" ? (z.y1 + 0.5) * TILE : (z.y0 + 0.25) * TILE;
-    const text = (z.private ? "🔒 " : "") + z.name;
+    const cy = (z.y1 + 0.35) * TILE; // embaixo da sala, longe das portas de baixo
+    const text = (z.team ? "🔒 " : z.id === "daily" ? "🎥 " : "") + z.name;
     const w = ctx.measureText(text).width + 18;
     rr(ctx, cx - w / 2, cy - 11, w, 22, 11, "#ffffffd0");
     ctx.fillStyle = "#4b5068";
@@ -299,12 +363,12 @@ function drawZoneLabels(ctx: Ctx) {
 }
 
 /** Desenha o mapa inteiro (chão, paredes, móveis, nomes das áreas) num canvas fora da tela. */
-export function renderStaticMap(): HTMLCanvasElement {
+export function renderStaticMap(res = 2): HTMLCanvasElement {
   const c = document.createElement("canvas");
-  c.width = WORLD_W * MAP_RES;
-  c.height = WORLD_H * MAP_RES;
+  c.width = Math.round(WORLD_W * res);
+  c.height = Math.round(WORLD_H * res);
   const ctx = c.getContext("2d")!;
-  ctx.scale(MAP_RES, MAP_RES);
+  ctx.scale(res, res);
   for (let ty = 0; ty < ROWS; ty++) for (let tx = 0; tx < COLS; tx++) drawFloorTile(ctx, tx, ty);
   // móveis de trás pra frente (y menor primeiro), tapetes antes de tudo
   const sorted = [...FURNITURE].sort((a, b) =>

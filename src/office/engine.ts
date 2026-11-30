@@ -1,14 +1,19 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
-import { DEFAULT_DAILY, ICE_SERVERS, ROOM, SUPABASE_KEY, SUPABASE_URL } from "../config";
-import { MAP_RES, renderStaticMap } from "./art";
-import { drawAvatarFull } from "./sprite";
+import {
+  ACCESS_TTL_MS, DEFAULT_DAILY, ICE_SERVERS, ROOM, SUPABASE_KEY, SUPABASE_URL, TEAMS, isMasterTeam, teamName,
+  type TeamId,
+} from "../config";
+import { renderStaticMap } from "./art";
+import { drawAvatarFull, normalizeLook } from "./sprite";
 import type {
-  Avatar, AvatarClick, ChatMessage, ChatPayload, ChatScope, DailyConfig, Dir, MediaSession, OfficeUiState,
-  PersonInfo, Point, PosPayload, PresenceMeta, RemoteAvatar, SignalData, Status, Toast, WavePayload,
+  Avatar, AvatarClick, ChatMessage, ChatPayload, ChatScope, DailyConfig, Dir, KnockPayload, KnockPrompt,
+  KnockReplyPayload, MediaSession, OfficeUiState, PersonInfo, Point, PosPayload, PresenceMeta, Profile,
+  RemoteAvatar, SignalData, Status, Toast, WavePayload,
 } from "./types";
 import { VoiceMesh, audioLevel } from "./voice";
 import {
   DAILY_SCREEN, SPAWN, SPEED, TILE, WORLD_H, WORLD_W, audibility, findPath, isBlocked, isNear, seatAt, zoneAt,
+  zoneById, zoneOfTile, type Zone,
 } from "./world";
 
 const SPEAKING_LEVEL = 0.04;
@@ -30,6 +35,7 @@ export interface EngineCallbacks {
   onToast: (t: Toast) => void;
   onAvatarClick: (c: AvatarClick | null) => void;
   onDailyClick: () => void;
+  onKnockPrompt: (k: KnockPrompt | null) => void;
 }
 
 /**
@@ -54,6 +60,13 @@ export class OfficeEngine {
   private overview = false;
   private pointers = new Map<number, { x: number; y: number }>();
   private pinchDist = 0;
+  private mapRes = 0;
+  private mapResTimer = 0;
+  /** salas liberadas pra mim: zoneId -> expira em (ms) */
+  private grants = new Map<string, number>();
+  private knock: KnockPrompt | null = null;
+  private knockRequestId = "";
+  private lastKnockPromptAt = 0;
 
   private ctx: CanvasRenderingContext2D;
   private staticMap: HTMLCanvasElement;
@@ -79,10 +92,11 @@ export class OfficeEngine {
     const { profile, stream, audioCtx } = session;
     const localTrack = stream?.getAudioTracks()[0] ?? null;
     this.me = {
-      id: this.myId, name: profile.name, look: profile.look, status: "disponivel",
+      id: this.myId, name: profile.name, look: normalizeLook(profile.look), team: profile.team, status: "disponivel",
       muted: !localTrack, speaking: false, dir: "down", moving: false, bubble: null, waveUntil: 0,
-      sitting: false, ...this.savedPosition(),
+      sitting: false, x: 0, y: 0,
     };
+    Object.assign(this.me, this.savedPosition());
 
     if (audioCtx && stream) {
       this.localAnalyser = audioCtx.createAnalyser();
@@ -99,7 +113,8 @@ export class OfficeEngine {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Canvas 2D indisponível");
     this.ctx = ctx;
-    this.staticMap = renderStaticMap();
+    this.staticMap = renderStaticMap(2);
+    this.mapRes = 2;
     this.sb = createClient(SUPABASE_URL, SUPABASE_KEY);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     try {
@@ -135,6 +150,7 @@ export class OfficeEngine {
     cancelAnimationFrame(this.raf);
     clearInterval(this.voiceTimer);
     clearInterval(this.titleTimer);
+    clearTimeout(this.mapResTimer);
     this.resizeObserver.disconnect();
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
     this.canvas.removeEventListener("pointermove", this.onPointerMove);
@@ -174,10 +190,7 @@ export class OfficeEngine {
   goTo(id: string) {
     const o = this.others.get(id);
     if (!o?.hasPos) return;
-    const path = findPath(this.me, { x: o.tx, y: o.ty });
-    if (path.length > 1) path.pop(); // para do lado, não em cima
-    this.path = path;
-    this.me.sitting = false;
+    this.walkTo({ x: o.tx, y: o.ty }, true);
     this.cb.onAvatarClick(null);
   }
 
@@ -204,6 +217,61 @@ export class OfficeEngine {
     this.broadcast("chat", payload);
     this.addChat({ ...payload, mine: true });
     if (scope !== "dm") this.me.bubble = { text: clean, until: performance.now() + BUBBLE_MS };
+  }
+
+  // ---------------- perfil (trocar visual sem sair)
+  updateProfile(p: Profile) {
+    this.me.name = p.name.trim().slice(0, 20) || this.me.name;
+    this.me.look = normalizeLook(p.look);
+    this.me.team = p.team;
+    void this.trackPresence();
+    this.emitUi();
+  }
+
+  // ---------------- salas de equipe
+  /** Posso entrar nessa área? */
+  canEnter(z: Zone): boolean {
+    if (!z.team) return true;
+    if (isMasterTeam(this.me.team) || z.team === this.me.team) return true;
+    return (this.grants.get(z.id) ?? 0) > Date.now();
+  }
+  private allowedTile = (tx: number, ty: number) => this.canEnter(zoneOfTile(tx, ty));
+
+  private promptKnock(z: Zone) {
+    if (this.knock?.zoneId === z.id && this.knock.state === "waiting") return;
+    this.knock = { zoneId: z.id, zoneName: z.name, teamName: teamName(z.team ?? ""), state: "ask" };
+    this.cb.onKnockPrompt(this.knock);
+  }
+  closeKnock() {
+    this.knock = null;
+    this.cb.onKnockPrompt(null);
+  }
+
+  /** Bate na porta: pede a quem está dentro da sala ou é da equipe dela. */
+  requestEntry() {
+    if (!this.knock) return;
+    const z = zoneById(this.knock.zoneId);
+    if (!z) return;
+    const approvers = [...this.others.values()].filter(
+      (o) => o.team === z.team || (o.hasPos && zoneAt({ x: o.tx, y: o.ty }).id === z.id),
+    );
+    if (!approvers.length) {
+      this.knock = { ...this.knock, state: "nobody" };
+      this.cb.onKnockPrompt(this.knock);
+      return;
+    }
+    this.knockRequestId = crypto.randomUUID();
+    const payload: KnockPayload = { requestId: this.knockRequestId, from: this.myId, fromName: this.me.name, zoneId: z.id };
+    this.broadcast("knock", payload);
+    this.knock = { ...this.knock, state: "waiting" };
+    this.cb.onKnockPrompt(this.knock);
+  }
+
+  /** Responder um pedido de entrada. */
+  answerKnock(t: Toast, ok: boolean) {
+    if (!t.requestId || !t.zoneId) return;
+    const reply: KnockReplyPayload = { requestId: t.requestId, to: t.fromId, zoneId: t.zoneId, ok, byName: this.me.name };
+    this.broadcast("knock-reply", reply);
   }
 
   // ---------------- zoom
@@ -258,6 +326,7 @@ export class OfficeEngine {
         const o = this.others.get(id) ?? this.newRemote(id, meta);
         o.name = meta.name;
         o.look = meta.look;
+        o.team = meta.team;
         o.status = meta.status;
         o.muted = meta.muted;
         this.others.set(id, o);
@@ -315,6 +384,37 @@ export class OfficeEngine {
       }
     });
 
+    channel.on("broadcast", { event: "knock" }, ({ payload }) => {
+      const k = payload as KnockPayload;
+      const z = zoneById(k?.zoneId);
+      if (!z?.team || k.from === this.myId) return;
+      const inside = zoneAt(this.me).id === z.id;
+      if (!inside && this.me.team !== z.team) return; // não sou quem libera essa sala
+      this.notify({
+        id: k.requestId, kind: "knock", fromId: k.from, requestId: k.requestId, zoneId: z.id,
+        title: `🚪 ${String(k.fromName).slice(0, 20)} quer entrar em ${z.name}`,
+      });
+    });
+
+    channel.on("broadcast", { event: "knock-reply" }, ({ payload }) => {
+      const r = payload as KnockReplyPayload;
+      if (r?.to !== this.myId || r.requestId !== this.knockRequestId) return;
+      const z = zoneById(r.zoneId);
+      if (!z) return;
+      const by = String(r.byName).slice(0, 20);
+      if (r.ok) {
+        this.knockRequestId = "";
+        this.grants.set(z.id, Date.now() + ACCESS_TTL_MS);
+        this.closeKnock();
+        this.cb.onToast({ id: crypto.randomUUID(), kind: "info", fromId: "", title: `✅ ${by} liberou ${z.name}` });
+        if (z.door) this.walkTo(z.door.inside, false);
+      } else if (this.knock) {
+        this.knock = { ...this.knock, state: "ask" };
+        this.cb.onKnockPrompt(this.knock);
+        this.cb.onToast({ id: crypto.randomUUID(), kind: "info", fromId: "", title: `${by} pediu pra esperar um pouco` });
+      }
+    });
+
     channel.on("broadcast", { event: "chat" }, ({ payload }) => {
       const m = payload as ChatPayload;
       if (m.scope !== "all" && !m.to.includes(this.myId)) return;
@@ -355,14 +455,16 @@ export class OfficeEngine {
 
   private newRemote(id: string, meta: PresenceMeta): RemoteAvatar {
     return {
-      id, name: meta.name, look: meta.look, status: meta.status, muted: meta.muted,
+      id, name: meta.name, look: meta.look, team: meta.team, status: meta.status, muted: meta.muted,
       x: 0, y: 0, tx: 0, ty: 0, hasPos: false, speaking: false, dir: "down", moving: false,
       bubble: null, waveUntil: 0, sitting: false,
     };
   }
 
   private trackPresence() {
-    const meta: PresenceMeta = { name: this.me.name, look: this.me.look, status: this.me.status, muted: this.me.muted };
+    const meta: PresenceMeta = {
+      name: this.me.name, look: this.me.look, team: this.me.team, status: this.me.status, muted: this.me.muted,
+    };
     return this.channel?.track(meta);
   }
 
@@ -433,7 +535,7 @@ export class OfficeEngine {
   private savedPosition(): Point {
     try {
       const p = JSON.parse(localStorage.getItem(POS_KEY) ?? "null") as Point | null;
-      if (p && !isBlocked(p.x, p.y)) return p;
+      if (p && !isBlocked(p.x, p.y) && this.canEnter(zoneAt(p))) return p;
     } catch { /* ignora */ }
     // primeira vez: um ponto livre aleatório no corredor (pra ninguém nascer em cima do outro)
     for (let i = 0; i < 30; i++) {
@@ -485,11 +587,25 @@ export class OfficeEngine {
       }
     }
     this.cb.onAvatarClick(null);
-    this.path = findPath(this.me, w);
-    if (this.path.length) this.me.sitting = false;
-    else this.trySit(); // tocou na própria cadeira
+    this.walkTo(w, false);
     this.click = { ...w, t: performance.now() };
   };
+
+  /** Anda até um ponto. Se for numa sala sem permissão, vai até a porta e oferece "pedir pra entrar". */
+  private walkTo(target: Point, stopBeside: boolean) {
+    const z = zoneAt(target);
+    if (!this.canEnter(z) && z.door && zoneAt(this.me).id !== z.id) {
+      this.path = findPath(this.me, z.door.outside, this.allowedTile);
+      this.me.sitting = false;
+      this.promptKnock(z);
+      return;
+    }
+    const path = findPath(this.me, target, this.allowedTile);
+    if (stopBeside && path.length > 1) path.pop(); // para do lado, não em cima
+    this.path = path;
+    if (path.length) this.me.sitting = false;
+    else if (!stopBeside) this.trySit(); // tocou na própria cadeira
+  }
 
   private onPointerMove = (e: PointerEvent) => {
     if (!this.pointers.has(e.pointerId)) return;
@@ -557,8 +673,17 @@ export class OfficeEngine {
       const n = Math.hypot(vx, vy);
       vx = (vx / n) * SPEED * dt;
       vy = (vy / n) * SPEED * dt;
-      if (!isBlocked(me.x + vx, me.y)) me.x += vx;
-      if (!isBlocked(me.x, me.y + vy)) me.y += vy;
+      const before2 = { x: me.x, y: me.y };
+      if (!isBlocked(me.x + vx, me.y, this.allowedTile)) me.x += vx;
+      if (!isBlocked(me.x, me.y + vy, this.allowedTile)) me.y += vy;
+      if (me.x === before2.x && me.y === before2.y) {
+        // travou numa porta de sala sem permissão?
+        const ahead = zoneAt({ x: me.x + Math.sign(vx) * 20, y: me.y + Math.sign(vy) * 20 });
+        if (!this.canEnter(ahead) && performance.now() - this.lastKnockPromptAt > 1500) {
+          this.lastKnockPromptAt = performance.now();
+          this.promptKnock(ahead);
+        }
+      }
     } else if (this.path.length) {
       const target = this.path[0];
       const dx = target.x - me.x, dy = target.y - me.y;
@@ -610,10 +735,12 @@ export class OfficeEngine {
       // escritório inteiro numa tela só
       const s = Math.min(r.width / WORLD_W, r.height / WORLD_H) * 0.98;
       this.view = { scale: s, ox: (r.width - WORLD_W * s) / 2, oy: (r.height - WORLD_H * s) / 2 };
+      this.ensureMapRes(s);
       return;
     }
     const base = Math.max(0.85, Math.min(2.2, Math.min(r.width / (22 * TILE), r.height / (14 * TILE))));
     const scale = base * this.userZoom;
+    this.ensureMapRes(scale);
     const vw = r.width / scale, vh = r.height / scale;
     const cx = WORLD_W <= vw ? WORLD_W / 2 : Math.max(vw / 2, Math.min(WORLD_W - vw / 2, this.me.x));
     const cy = WORLD_H <= vh ? WORLD_H / 2 : Math.max(vh / 2, Math.min(WORLD_H - vh / 2, this.me.y - 16));
@@ -626,7 +753,8 @@ export class OfficeEngine {
     ctx.fillStyle = "#1c1a2b";
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy);
-    ctx.imageSmoothingEnabled = scale * dpr < MAP_RES;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     ctx.drawImage(this.staticMap, 0, 0, WORLD_W, WORLD_H);
     this.drawDailyScreen(ctx, t);
 
@@ -643,6 +771,18 @@ export class OfficeEngine {
     list.push([this.me, true]);
     list.sort((a, b) => a[0].y - b[0].y);
     for (const [a, isMe] of list) drawAvatarFull(ctx, a, frameOf(a), isMe, t);
+  }
+
+  /** Redesenha o mapa na resolução da tela (nítido em qualquer zoom), com um pequeno atraso. */
+  private ensureMapRes(scale: number) {
+    const dpr = window.devicePixelRatio || 1;
+    const want = Math.max(1, Math.min(4, Math.ceil(scale * dpr * 2) / 2));
+    if (want === this.mapRes || this.mapResTimer) return;
+    this.mapResTimer = window.setTimeout(() => {
+      this.mapResTimer = 0;
+      this.staticMap = renderStaticMap(want);
+      this.mapRes = want;
+    }, 200);
   }
 
   /** Texto ao vivo no telão da sala de reunião. */
@@ -670,7 +810,7 @@ export class OfficeEngine {
     const meZone = zoneAt(this.me);
     const people: PersonInfo[] = [
       {
-        id: this.myId, name: this.me.name, look: this.me.look, status: this.me.status, muted: this.me.muted,
+        id: this.myId, name: this.me.name, look: this.me.look, team: this.me.team, status: this.me.status, muted: this.me.muted,
         zone: meZone.name, inPrivate: !!meZone.private, nearby: false, voice: null, isMe: true,
       },
     ];
@@ -678,7 +818,7 @@ export class OfficeEngine {
       const pos = { x: o.tx, y: o.ty };
       const z = o.hasPos ? zoneAt(pos) : null;
       people.push({
-        id, name: o.name, look: o.look, status: o.status, muted: o.muted,
+        id, name: o.name, look: o.look, team: o.team, status: o.status, muted: o.muted,
         zone: z?.name ?? "…", inPrivate: !!z?.private,
         nearby: o.hasPos && audibility(this.me, { ...pos, status: o.status }) > 0,
         voice: this.voice.state(id), isMe: false,
@@ -700,6 +840,7 @@ export class OfficeEngine {
 
 const LOOK_KEYS = ["skin", "hair", "hairColor", "shirt", "pants"] as const;
 const STATUSES: Status[] = ["disponivel", "focado", "ausente"];
+const TEAM_IDS = TEAMS.map((t) => t.id) as string[];
 
 /** Confere a presença recebida; devolve null se vier de versão antiga ou inválida. */
 function cleanMeta(m: unknown): PresenceMeta | null {
@@ -708,7 +849,8 @@ function cleanMeta(m: unknown): PresenceMeta | null {
   for (const k of LOOK_KEYS) if (!Number.isInteger(meta.look[k])) return null;
   return {
     name: meta.name.slice(0, 20),
-    look: meta.look,
+    look: normalizeLook(meta.look),
+    team: (TEAM_IDS.includes(meta.team as string) ? meta.team : "helpdesk") as TeamId,
     status: STATUSES.includes(meta.status as Status) ? (meta.status as Status) : "disponivel",
     muted: !!meta.muted,
   };

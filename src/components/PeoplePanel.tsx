@@ -1,3 +1,4 @@
+import { teamName } from "../config";
 import { STATUS_COLORS, STATUS_LABELS } from "../office/sprite";
 import type { PersonInfo } from "../office/types";
 import { AvatarCanvas } from "./AvatarCanvas";
@@ -25,8 +26,11 @@ export function PeoplePanel({ people, onWave, onGoTo, onMessage }: Props) {
               {p.name}{p.isMe && " (você)"}{p.muted && " 🔇"}
             </div>
             <div className="person-sub">
-              {STATUS_LABELS[p.status]} · {p.inPrivate ? "🔒 " : ""}{p.zone}
+              {teamName(p.team)} · {STATUS_LABELS[p.status]} · {p.zone}
               {p.nearby && <b> · 🔊 perto</b>}
+              {!p.isMe && p.voice && p.voice !== "connected" && (
+                <span className="voice-warn"> · voz: {p.voice === "failed" ? "falhou" : p.voice === "conectando" || p.voice === "new" || p.voice === "connecting" ? "conectando…" : p.voice}</span>
+              )}
             </div>
           </div>
           {!p.isMe && (
