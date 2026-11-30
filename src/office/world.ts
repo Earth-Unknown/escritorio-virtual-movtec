@@ -177,6 +177,10 @@ export interface Furn {
   color?: string;
   facing?: "down" | "up" | "left" | "right";
   variant?: "dual" | "laptop" | "headset";
+  /** id da mesa (só mesas) */
+  id?: string;
+  /** cadeira que pertence a uma mesa (desenhada junto com a mesa, pode ser trocada na Lojinha) */
+  deskId?: string;
 }
 
 export const FURNITURE: Furn[] = [];
@@ -185,8 +189,9 @@ const add = (kind: FurnKind, x: number, y: number, w = 1, h = 1, solid = true, e
 
 /** Mesa de trabalho (2 tiles) com cadeira embaixo. */
 function desk(x: number, y: number, color: string, variant: Furn["variant"] = "dual") {
-  add("desk", x, y, 2, 1, true, { color, variant });
-  add("chair", x, y + 1, 2, 1, false, { facing: "up" });
+  const id = `mesa-${x}-${y}`;
+  add("desk", x, y, 2, 1, true, { color, variant, id });
+  add("chair", x, y + 1, 2, 1, false, { facing: "up", deskId: id });
 }
 const chair = (x: number, y: number, facing: Furn["facing"]) => add("chair", x, y, 1, 1, false, { facing });
 
@@ -297,6 +302,26 @@ add("bigPlant", 44, 26);
 add("bigPlant", 52, 26);
 add("plant", 44, 21);
 add("sofa", 46, 22, 4, 1, true, { color: "#8fa8d8", facing: "up" });
+
+/** Mesas de trabalho (cada pessoa pode pegar uma da sua equipe e decorar). */
+export interface DeskInfo {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  color: string;
+  variant: NonNullable<Furn["variant"]>;
+  zoneId: string;
+  team?: TeamId;
+  /** número da mesa dentro da sala (1, 2, 3…) */
+  n: number;
+}
+export const DESKS: DeskInfo[] = FURNITURE.filter((f) => f.kind === "desk" && f.id).map((f) => {
+  const z = zoneOfTile(Math.floor(f.x), Math.floor(f.y));
+  return { id: f.id!, x: f.x, y: f.y, w: f.w, color: f.color ?? "#3b9cff", variant: f.variant ?? "dual", zoneId: z.id, team: z.team, n: 0 };
+});
+for (const d of DESKS) d.n = DESKS.filter((o) => o.zoneId === d.zoneId).indexOf(d) + 1;
+export const deskById = (id: string) => DESKS.find((d) => d.id === id);
 
 // ------------------------------------------------------------------ assentos
 export interface Seat extends Point {

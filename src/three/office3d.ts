@@ -2,12 +2,14 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { DIR_ANGLE } from "./avatar3d";
 import {
-  arcadeTex, blob, booksTex, box, brickTex, carpetTex, codeScreenTex, cyl, mat, panelTex, serverTex, slatsTex,
+  arcadeTex, blob, booksTex, box, brickTex, carpetTex, cyl, mat, panelTex, serverTex, slatsTex,
   texMat, tileTex, wallPlane, woodTex,
 } from "./kit";
 import {
-  BOARDS, COLS, FLOOR, FURNITURE, MURALS, ROWS, SCREENS, SPACES, ZONES, type Floor, type Furn,
+  BOARDS, COLS, DESKS, FLOOR, FURNITURE, MURALS, ROWS, SCREENS, SPACES, ZONES, type Floor, type Furn,
 } from "../office/world";
+import { defaultDecor } from "../office/decor";
+import { buildDeskKit, laptop } from "./desk3d";
 
 /** Tela dinâmica (TV ou quadro) desenhada num canvas. */
 export interface DynScreen {
@@ -25,6 +27,8 @@ export interface OfficeBuild {
   screens: Map<string, DynScreen>;
   /** âncoras dos nomes das áreas/espaços (em tiles) */
   labels: { text: string; x: number; y: number; z: number; kind: "zone" | "space" }[];
+  /** o que fica em cima de cada mesa + cadeira (trocado pela Lojinha) */
+  deskKits: Map<string, THREE.Group>;
 }
 
 const WALL_H = 1.25;
@@ -60,33 +64,6 @@ function floorPlane(x0: number, y0: number, w: number, h: number, material: THRE
 // ------------------------------------------------------------------ peças reutilizáveis
 const WHITE = () => mat("#f4f5f8");
 const DARK = () => mat("#2b2d3a");
-
-function monitor(g: THREE.Group, x: number, z: number, accent: string, rotY = 0) {
-  const m = new THREE.Group();
-  m.position.set(x, 0, z);
-  m.rotation.y = rotY;
-  m.add(box(0.18, 0.02, 0.12, DARK(), 0, 0.545, 0));
-  m.add(box(0.04, 0.2, 0.04, DARK(), 0, 0.64, -0.02));
-  m.add(box(0.56, 0.34, 0.04, DARK(), 0, 0.84, 0));
-  const scr = wallPlane(0.5, 0.29, texMat("code" + accent, () => codeScreenTex(accent), { emissive: true }), 0, 0.84, 0.021);
-  m.add(scr);
-  g.add(m);
-}
-
-function laptop(g: THREE.Group, x: number, z: number, accent: string, rotY = 0) {
-  const l = new THREE.Group();
-  l.position.set(x, 0, z);
-  l.rotation.y = rotY;
-  l.add(box(0.44, 0.02, 0.3, mat("#c9cdd8"), 0, 0.56, 0));
-  l.add(box(0.36, 0.005, 0.16, mat("#9aa1b3"), 0, 0.572, 0.03));
-  const hinge = new THREE.Group();
-  hinge.position.set(0, 0.57, -0.15);
-  hinge.rotation.x = -0.28;
-  hinge.add(box(0.44, 0.3, 0.02, mat("#3f4454"), 0, 0.15, 0));
-  hinge.add(wallPlane(0.4, 0.26, texMat("code" + accent, () => codeScreenTex(accent), { emissive: true }), 0, 0.15, 0.011));
-  l.add(hinge);
-  g.add(l);
-}
 
 function chair(g: THREE.Group, x: number, z: number, facing: Furn["facing"] = "down") {
   const c = new THREE.Group();
@@ -134,37 +111,16 @@ function buildFurniture(f: Furn, g: THREE.Group) {
       g.add(box(f.w - 0.3, 0.014, f.h - 0.3, mat(new THREE.Color(f.color ?? "#c9a26b").multiplyScalar(1.12).getStyle()), cx, 0.01, cz));
       break;
     case "desk": {
-      const accent = f.color ?? "#3b9cff";
+      // só o móvel; o que fica em cima e a cadeira vêm do kit da mesa (Lojinha)
       g.add(box(f.w - 0.12, 0.05, 0.8, WHITE(), cx, 0.52, cz));
       g.add(box(f.w - 0.12, 0.012, 0.04, DARK(), cx, 0.548, cz + 0.38));
       g.add(box(0.05, 0.5, 0.76, DARK(), cx - f.w / 2 + 0.1, 0.25, cz));
       g.add(box(0.05, 0.5, 0.76, DARK(), cx + f.w / 2 - 0.1, 0.25, cz));
       g.add(box(f.w - 0.3, 0.3, 0.04, DARK(), cx, 0.32, cz - 0.34));
-      if (f.variant === "laptop") {
-        laptop(g, cx, cz, accent);
-        g.add(box(0.24, 0.01, 0.3, mat("#fef3c7"), cx + 0.6, 0.55, cz));
-      } else {
-        if (f.variant === "dual") {
-          monitor(g, cx - 0.3, cz - 0.22, accent, 0.12);
-          monitor(g, cx + 0.3, cz - 0.22, accent, -0.12);
-        } else {
-          monitor(g, cx, cz - 0.22, accent);
-          // headset em cima da mesa
-          const hs = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.015, 6, 12, Math.PI), DARK());
-          hs.position.set(cx - 0.6, 0.56, cz + 0.05);
-          hs.rotation.x = -Math.PI / 2;
-          g.add(hs);
-          g.add(box(0.05, 0.04, 0.07, mat(accent), cx - 0.69, 0.56, cz + 0.05));
-          g.add(box(0.05, 0.04, 0.07, mat(accent), cx - 0.51, 0.56, cz + 0.05));
-        }
-        g.add(box(0.42, 0.02, 0.13, mat("#d5d8e2"), cx, 0.555, cz + 0.12));
-        g.add(box(0.05, 0.02, 0.08, mat("#d5d8e2"), cx + 0.32, 0.555, cz + 0.12));
-      }
-      g.add(cyl(0.04, 0.04, 0.09, mat("#ffffff"), cx - 0.72, 0.59, cz + 0.12));
       break;
     }
     case "chair":
-      chair(g, cx, cz, f.facing);
+      if (!f.deskId) chair(g, cx, cz, f.facing);
       break;
     case "plant":
       plant(g, cx, cz, false);
@@ -416,6 +372,13 @@ export function buildOffice(): OfficeBuild {
     screens.set("mural:" + m.id, scr);
   }
 
+  const deskKits = new Map<string, THREE.Group>();
+  for (const d of DESKS) {
+    const kit = buildDeskKit(d, defaultDecor(d));
+    group.add(kit);
+    deskKits.set(d.id, kit);
+  }
+
   const labels: OfficeBuild["labels"] = [
     ...ZONES.map((z) => ({
       text: (z.team ? "🔒 " : z.id === "daily" ? "🎥 " : z.id === "musica" ? "🎵 " : z.id === "lazer" ? "🎮 " : "") + z.name,
@@ -426,5 +389,5 @@ export function buildOffice(): OfficeBuild {
     })),
   ];
 
-  return { group, solids, screens, labels };
+  return { group, solids, screens, labels, deskKits };
 }

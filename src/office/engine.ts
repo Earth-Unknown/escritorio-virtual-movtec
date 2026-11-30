@@ -11,8 +11,9 @@ import type {
   PresenceMeta, Profile, RemoteAvatar, SignalData, Status, Stroke, Toast, TvState, WavePayload,
 } from "./types";
 import { VoiceMesh, audioLevel } from "./voice";
+import { cleanDecor, defaultDecor, ownerKey, type DeskDecor } from "./decor";
 import {
-  BOARDS, MURALS, SCREENS, SPAWN, SPEED, TILE, audibility, findPath, isBlocked, isNear, seatAt, zoneAt, zoneById,
+  BOARDS, COLS, DESKS, MURALS, ROWS, SCREENS, SPAWN, SPEED, TILE, audibility, findPath, isBlocked, isNear, seatAt, zoneAt, zoneById,
   zoneOfTile, type Seat, type Zone,
 } from "./world";
 
@@ -29,6 +30,7 @@ const TVS_KEY = "movtec-tvs";
 const BOARDS_KEY = "movtec-boards";
 const MUSIC_KEY = "movtec-music";
 const MURAL_KEY = "movtec-mural";
+const DECOR_KEY = "movtec-mesas";
 export const MURAL_COLORS = ["#fde68a", "#bbf7d0", "#bfdbfe", "#fbcfe8", "#ddd6fe", "#fed7aa"];
 const MAX_STROKES = 300;
 
@@ -111,6 +113,12 @@ export class OfficeEngine {
   private userZoom = 1;
   private overview = false;
   private pointers = new Map<number, { x: number; y: number }>();
+  /** arrastando o dedo: de onde começou (tela) e onde a câmera estava (mundo) */
+  private drag: { id: number; sx: number; sy: number; cx: number; cy: number; moved: boolean } | null = null;
+  /** vista solta (arrastada); null = segue a minha bonequinha */
+  private camFree: Point | null = null;
+  /** mesas decoradas (Lojinha) */
+  private decors: Record<string, DeskDecor> = {};
   private pinchDist = 0;
   private path: Point[] = [];
   /** assento escolhido: senta quando chegar perto */
@@ -170,6 +178,10 @@ export class OfficeEngine {
     if (this.music && !Array.isArray(this.music.queue)) this.music.queue = [];
     const mu = load<MuralState | null>(MURAL_KEY, null);
     if (mu && Array.isArray(mu.items)) this.mural = { items: mu.items.filter(validMural), deleted: Array.isArray(mu.deleted) ? mu.deleted : [] };
+    for (const x of Object.values(load<Record<string, unknown>>(DECOR_KEY, {}))) {
+      const dc = cleanDecor(x);
+      if (dc) this.decors[dc.deskId] = dc;
+    }
   }
 
   // ================================================================ ciclo de vida
@@ -188,6 +200,7 @@ export class OfficeEngine {
     this.connect();
     this.cb.onChat([...this.chat]);
     this.redrawAllScreens();
+    for (const dc of Object.values(this.decors)) this.drawDesk(dc.deskId);
     this.raf = requestAnimationFrame(this.loop);
     // voz e interface num timer (continua com a aba em segundo plano)
     this.voiceTimer = window.setInterval(() => {
@@ -386,6 +399,65 @@ export class OfficeEngine {
     this.emitUi();
   }
 
+  // ---------------- Lojinha: cada um decora a própria mesa
+  private decorOf(deskId: string): DeskDecor {
+    const d = DESKS.find((k) => k.id === deskId)!;
+    return this.decors[deskId] ?? defaultDecor(d);
+  }
+  myDeskId(): string | null {
+    const me = ownerKey(this.me.name);
+    return Object.values(this.decors).find((d) => d.owner === me)?.deskId ?? null;
+  }
+  /** Pega uma mesa livre da própria equipe (solta a anterior). */
+  claimDesk(deskId: string): boolean {
+    const d = DESKS.find((k) => k.id === deskId);
+    if (!d || d.team !== this.me.team) return false;
+    const cur = this.decors[deskId];
+    const me = ownerKey(this.me.name);
+    if (cur?.owner && cur.owner !== me) return false;
+    const old = this.myDeskId();
+    if (old === deskId) return true;
+    if (old) this.releaseDesk();
+    this.publishDecor({ ...defaultDecor(d), owner: me, ownerName: this.me.name.slice(0, 20) });
+    return true;
+  }
+  releaseDesk() {
+    const old = this.myDeskId();
+    if (old) this.publishDecor({ ...defaultDecor(DESKS.find((k) => k.id === old)!) });
+  }
+  /** Muda a própria mesa (só a sua). */
+  updateMyDesk(patch: Partial<Pick<DeskDecor, "screens" | "laptop" | "chair" | "color" | "items">>) {
+    const id = this.myDeskId();
+    if (!id) return;
+    this.publishDecor({ ...this.decorOf(id), ...patch });
+  }
+  /** Leva a câmera até uma mesa (pra ver a decoração enquanto escolhe). */
+  focusDesk(deskId: string) {
+    const d = DESKS.find((k) => k.id === deskId);
+    if (!d) return;
+    this.overview = false;
+    this.camFree = { x: (d.x + d.w / 2) * TILE, y: (d.y + 1.4) * TILE };
+    if (this.userZoom < 1.5) this.userZoom = 1.5;
+    this.emitUi();
+  }
+  private publishDecor(dc: DeskDecor) {
+    const clean = cleanDecor({ ...dc, updatedAt: Math.max(Date.now(), (this.decors[dc.deskId]?.updatedAt ?? 0) + 1) });
+    if (!clean) return;
+    this.applyDecor(clean);
+    this.broadcast("decor", clean);
+  }
+  private applyDecor(dc: DeskDecor) {
+    if ((this.decors[dc.deskId]?.updatedAt ?? 0) >= dc.updatedAt) return;
+    this.decors[dc.deskId] = dc;
+    save(DECOR_KEY, this.decors);
+    this.drawDesk(dc.deskId);
+    this.emitUi();
+  }
+  private drawDesk(deskId: string) {
+    const d = DESKS.find((k) => k.id === deskId);
+    if (d) this.scene.setDeskKit(d, this.decorOf(deskId));
+  }
+
   // ---------------- música da Sala de Lazer
   private publishMusic(m: MusicState) {
     this.applyMusic(m);
@@ -548,6 +620,20 @@ export class OfficeEngine {
       for (const tv of Object.values(this.tvs)) this.broadcast("tv", tv);
       for (const [boardId, b] of Object.entries(this.boards)) this.broadcast("board-sync", { boardId, ...b });
       if (this.mural.items.length || this.mural.deleted.length) this.broadcast("mural-sync", this.mural);
+      const decs = Object.values(this.decors);
+      if (decs.length) this.broadcast("decor-sync", decs);
+    });
+
+    on("decor", (payload) => {
+      const dc = cleanDecor(payload);
+      if (dc) this.applyDecor(dc);
+    });
+    on("decor-sync", (payload) => {
+      if (!Array.isArray(payload)) return;
+      for (const x of payload.slice(0, DESKS.length)) {
+        const dc = cleanDecor(x);
+        if (dc) this.applyDecor(dc);
+      }
     });
 
     on("daily", (payload) => {
@@ -825,12 +911,63 @@ export class OfficeEngine {
     if (this.pointers.size === 2) {
       const [a, b] = [...this.pointers.values()];
       this.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
-      this.path = [];
+      this.drag = null;
       return;
     }
     if (this.pointers.size > 2) return;
+    // ainda não sabe se é toque (andar) ou arrastar (mover a vista): decide no movimento/soltar
+    const from = this.camFree ?? this.scene.lookingAt();
+    this.drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, cx: from.x, cy: from.y, moved: false };
+  };
+
+  private onPointerMove = (e: PointerEvent) => {
+    if (!this.pointers.has(e.pointerId)) return;
+    this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.pointers.size === 2 && this.pinchDist > 0) {
+      const [a, b] = [...this.pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (Math.abs(d - this.pinchDist) > 4) {
+        this.zoomBy(d / this.pinchDist);
+        this.pinchDist = d;
+      }
+      return;
+    }
+    const g = this.drag;
+    if (!g || g.id !== e.pointerId) return;
+    const dx = e.clientX - g.sx, dy = e.clientY - g.sy;
+    if (!g.moved && Math.hypot(dx, dy) < 10) return;
+    if (!g.moved) {
+      g.moved = true;
+      if (this.overview) {
+        // arrastou na visão geral: sai dela e começa de onde a câmera está
+        this.overview = false;
+        const at = this.scene.lookingAt();
+        g.cx = at.x; g.cy = at.y;
+      }
+      this.cb.onAvatarClick(null);
+    }
+    const k = this.scene.dragScale();
+    this.camFree = {
+      x: Math.max(0, Math.min(COLS * TILE, g.cx - dx * k.x)),
+      y: Math.max(0, Math.min(ROWS * TILE, g.cy - dy * k.y)),
+    };
+    this.emitUi();
+  };
+
+  private onPointerUp = (e: PointerEvent) => {
+    const g = this.drag;
+    const wasSingle = this.pointers.size === 1;
+    this.pointers.delete(e.pointerId);
+    if (this.pointers.size < 2) this.pinchDist = 0;
+    if (!g || g.id !== e.pointerId) return;
+    this.drag = null;
+    if (g.moved || !wasSingle || e.type === "pointercancel") return;
     const rect = this.canvas.getBoundingClientRect();
-    const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+    this.handleTap(e.clientX - rect.left, e.clientY - rect.top);
+  };
+
+  /** Toque rápido: pessoa, TV, quadro, mural ou andar até o ponto (e a câmera volta a seguir). */
+  private handleTap(sx: number, sy: number) {
     const pick = this.scene.pick(sx, sy);
     if (!pick) return;
     if (pick.kind === "avatar") {
@@ -851,26 +988,17 @@ export class OfficeEngine {
       this.cb.onMural();
       return;
     }
+    this.camFree = null;
     this.walkTo({ x: pick.x, y: pick.y }, false);
-  };
+    this.emitUi();
+  }
 
-  private onPointerMove = (e: PointerEvent) => {
-    if (!this.pointers.has(e.pointerId)) return;
-    this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (this.pointers.size === 2 && this.pinchDist > 0) {
-      const [a, b] = [...this.pointers.values()];
-      const d = Math.hypot(a.x - b.x, a.y - b.y);
-      if (Math.abs(d - this.pinchDist) > 4) {
-        this.zoomBy(d / this.pinchDist);
-        this.pinchDist = d;
-      }
-    }
-  };
-
-  private onPointerUp = (e: PointerEvent) => {
-    this.pointers.delete(e.pointerId);
-    if (this.pointers.size < 2) this.pinchDist = 0;
-  };
+  /** Volta a câmera pra mim. */
+  recenter() {
+    this.camFree = null;
+    this.overview = false;
+    this.emitUi();
+  }
 
   private onWheel = (e: WheelEvent) => {
     e.preventDefault();
@@ -927,7 +1055,7 @@ export class OfficeEngine {
     try {
       this.step(dt);
       this.sendPos(false);
-      this.scene.setCamera(this.me, this.userZoom, this.overview);
+      this.scene.setCamera(this.camFree ?? this.me, this.userZoom, this.overview, !!this.drag?.moved);
       this.scene.render(this.avatarStates(), t, dt);
     } catch (e) {
       console.error(e);
@@ -954,6 +1082,7 @@ export class OfficeEngine {
 
     if (vx || vy) {
       this.path = [];
+      if (this.camFree) { this.camFree = null; this.emitUi(); }
       if (me.sitting) {
         // levanta: volta pro lugar de onde veio (no sofá, o assento é "sólido")
         me.sitting = false;
@@ -1222,6 +1351,9 @@ export class OfficeEngine {
       muted: this.me.muted, hasMic: !!this.session.stream, needTap: this.needTap,
       zoneId: meZone.id, overview: this.overview, daily: this.daily, myTeam: this.me.team,
       music: this.music, tvInfo, mural: this.mural.items,
+      freeCam: !!this.camFree,
+      myDesk: (() => { const id = this.myDeskId(); return id ? this.decorOf(id) : null; })(),
+      deskOwners: Object.fromEntries(Object.values(this.decors).filter((d) => d.owner).map((d) => [d.deskId, d.ownerName])),
     };
     const key = JSON.stringify(ui);
     if (key !== this.lastUi) {

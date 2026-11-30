@@ -1,3 +1,4 @@
+import type { DeskDecor } from "./decor";
 import type { TeamId } from "../config";
 
 export type Dir = "down" | "up" | "left" | "right";
@@ -89,6 +90,12 @@ export interface OfficeUiState {
   /** quem trocou a foto de cada TV (sem a imagem, pra comparar rápido) */
   tvInfo: Record<string, { by: string; updatedAt: number }>;
   mural: MuralItem[];
+  /** arrastou a vista (não está seguindo a bonequinha) */
+  freeCam: boolean;
+  /** minha mesa decorada (Lojinha) */
+  myDesk: DeskDecor | null;
+  /** quem pegou cada mesa */
+  deskOwners: Record<string, string>;
 }
 
 /** Foto da TV de uma sala (imagem pequena em JPEG). */

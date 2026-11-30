@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { STATUS_COLORS } from "../office/look";
 import type { Dir, Look, Status } from "../office/types";
-import { COLS, ROWS, TILE } from "../office/world";
+import { COLS, ROWS, TILE, type DeskInfo } from "../office/world";
+import type { DeskDecor } from "../office/decor";
+import { buildDeskKit } from "./desk3d";
 import { DIR_ANGLE, buildAvatar, lookKey, poseAvatar, turnTowards, type Avatar3D } from "./avatar3d";
 import { buildOffice, type DynScreen, type OfficeBuild } from "./office3d";
 
@@ -101,7 +103,7 @@ export class OfficeScene {
   }
 
   /** Câmera: segue o alvo (px) com zoom, ou mostra o escritório inteiro. */
-  setCamera(targetPx: { x: number; y: number }, zoom: number, overview: boolean) {
+  setCamera(targetPx: { x: number; y: number }, zoom: number, overview: boolean, snap = false) {
     const aspect = this.width / this.height;
     if (overview) {
       this.target.set(COLS / 2, 0, ROWS / 2 + 0.6);
@@ -109,7 +111,7 @@ export class OfficeScene {
       this.viewH = Math.max(vertical, COLS / aspect) * 1.03;
     } else {
       const want = new THREE.Vector3(targetPx.x / TILE, 0, targetPx.y / TILE);
-      this.target.lerp(want, 0.15);
+      this.target.lerp(want, snap ? 1 : 0.15);
       this.viewH = (aspect >= 1 ? BASE_VIEW : BASE_VIEW / aspect) / zoom;
     }
     const halfH = this.viewH / 2, halfW = halfH * aspect;
@@ -124,6 +126,28 @@ export class OfficeScene {
     // sol acompanha a câmera (sombras só perto de onde se olha)
     this.sun.position.set(this.target.x - 8, 20, this.target.z + 10);
     this.sun.target.position.copy(this.target);
+  }
+
+  /** Quantos px do mundo cada px da tela anda (pra arrastar a vista). */
+  dragScale() {
+    const k = (this.viewH / this.height) * TILE;
+    return { x: k, y: k / Math.sin(PITCH) };
+  }
+  /** Para onde a câmera está olhando agora (px do mundo). */
+  lookingAt() {
+    return { x: this.target.x * TILE, y: this.target.z * TILE };
+  }
+
+  /** Troca o que fica em cima de uma mesa (Lojinha). */
+  setDeskKit(d: DeskInfo, decor: DeskDecor) {
+    const old = this.office.deskKits.get(d.id);
+    if (old) {
+      this.office.group.remove(old);
+      old.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    }
+    const kit = buildDeskKit(d, decor);
+    this.office.group.add(kit);
+    this.office.deskKits.set(d.id, kit);
   }
 
   /** Atualiza bonecos, nomes e balões e desenha o quadro. */

@@ -4,6 +4,7 @@ import { DEFAULT_DAILY, TEAMS } from "../config";
 import { BOARDS, zoneById } from "../office/world";
 import { MusicModal, LazerPlayer } from "./Music";
 import { MuralPanel } from "./MuralPanel";
+import { Shop } from "./Shop";
 import { TvModal } from "./TvModal";
 import { WhiteboardModal } from "./WhiteboardModal";
 import { STATUS_COLORS, STATUS_LABELS } from "../office/look";
@@ -19,7 +20,7 @@ const INITIAL_UI: OfficeUiState = {
   online: 1, reconnecting: false, people: [], zone: "", inPrivate: false,
   status: "disponivel", muted: false, hasMic: true, needTap: false,
   zoneId: "", overview: false, daily: { ...DEFAULT_DAILY, updatedAt: 0 },
-  myTeam: TEAMS[0].id, music: null, tvInfo: {}, mural: [],
+  myTeam: TEAMS[0].id, music: null, tvInfo: {}, mural: [], freeCam: false, myDesk: null, deskOwners: {},
 };
 
 type Panel = "people" | "chat" | null;
@@ -32,6 +33,7 @@ export function Office({ session }: { session: MediaSession }) {
   const [, setBoardVersion] = useState(0);
   const [musicOpen, setMusicOpen] = useState(false);
   const [muralOpen, setMuralOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
   const engineRef = useRef<OfficeEngine | null>(null);
   const [ui, setUi] = useState<OfficeUiState>(INITIAL_UI);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -123,6 +125,9 @@ export function Office({ session }: { session: MediaSession }) {
         <button className="mural-btn" onClick={() => setMuralOpen(true)} title="Links e recados da equipe">
           📌 <span className="hide-sm">Links</span>{ui.mural.length > 0 && <small>{ui.mural.length}</small>}
         </button>
+        <button className="mural-btn" onClick={() => { setShopOpen(true); const id = engineRef.current?.myDeskId(); if (id) engineRef.current?.focusDesk(id); }} title="Montar a sua mesa">
+          🛍️ <span className="hide-sm">Minha mesa</span>
+        </button>
         <div className="online">{ui.reconnecting ? "reconectando…" : `${ui.online} online`}</div>
       </header>
 
@@ -131,7 +136,7 @@ export function Office({ session }: { session: MediaSession }) {
           <canvas ref={canvasRef} />
           <div className="overlay" ref={overlayRef} />
           <div className="hint" style={{ opacity: showHint ? 1 : 0 }}>
-            Toque no mapa para andar · numa cadeira para sentar · numa pessoa para acenar
+            Arraste para olhar o escritório · toque para andar · numa cadeira para sentar
           </div>
 
           {menu && menuPerson && (
@@ -209,12 +214,15 @@ export function Office({ session }: { session: MediaSession }) {
           <div className="zoom">
             <button onClick={() => engine()?.zoomBy(1.2)} title="Aproximar">＋</button>
             <button onClick={() => engine()?.zoomBy(1 / 1.2)} title="Afastar">－</button>
+            {(ui.freeCam || ui.overview) && (
+              <button className="active" onClick={() => engine()?.recenter()} title="Voltar pra mim">🎯</button>
+            )}
             <button
               className={ui.overview ? "active" : ""}
               onClick={() => engine()?.setOverview(!ui.overview)}
               title={ui.overview ? "Voltar pro meu bonequinho" : "Ver o escritório inteiro"}
             >
-              {ui.overview ? "🎯" : "🗺️"}
+              🗺️
             </button>
           </div>
 
@@ -266,6 +274,18 @@ export function Office({ session }: { session: MediaSession }) {
           onRemove={(id) => engine()?.removeFromQueue(id)}
           onStop={() => engine()?.stopMusic()}
           onClose={() => setMusicOpen(false)}
+        />
+      )}
+      {shopOpen && (
+        <Shop
+          myTeam={ui.myTeam}
+          myDesk={ui.myDesk}
+          owners={ui.deskOwners}
+          onClaim={(id) => engine()?.claimDesk(id) ?? false}
+          onRelease={() => engine()?.releaseDesk()}
+          onChange={(p) => engine()?.updateMyDesk(p)}
+          onFocus={(id) => engine()?.focusDesk(id)}
+          onClose={() => { setShopOpen(false); engine()?.recenter(); }}
         />
       )}
       {muralOpen && (
