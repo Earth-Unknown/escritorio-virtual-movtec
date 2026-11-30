@@ -71,7 +71,11 @@
 const SUPABASE_URL = "https://cbaommdaoaqmxurkkeho.supabase.co";
 const SUPABASE_KEY = "sb_publishable_QoiKxNqLqbQTubDPLlvipg_Zm21ymx8"; // chave pública (publishable)
 const ROOM = "escritorio-movtec";
-const ICE_SERVERS = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+const ICE_SERVERS = [
+  { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+  // TURN gratuito (Open Relay) para quando um dos dois está no 4G / redes diferentes
+  { urls: ["turn:openrelay.metered.ca:80", "turn:openrelay.metered.ca:443", "turn:openrelay.metered.ca:443?transport=tcp", "turns:openrelay.metered.ca:443?transport=tcp"], username: "openrelayproject", credential: "openrelayproject" },
+];
 
 // ===================== MAPA =====================
 const TILE = 32;
@@ -108,7 +112,7 @@ let me = null;                 // {name,color,x,y}
 const others = new Map();      // id -> {name,color,x,y,tx,ty,muted,speaking}
 const peers = new Map();       // id -> {pc,polite,makingOffer,ignoreOffer,track,gain,analyser,el,vol}
 let channel, localStream = null, localTrack = null, audioCtx = null, localAnalyser = null;
-let muted = false, path = [], keys = {}, lastSent = 0, lastPosKey = "";
+let subscribed = false, muted = false, path = [], keys = {}, lastSent = 0, lastPosKey = "";
 
 // ===================== LOGIN =====================
 let chosen = null;
@@ -171,6 +175,7 @@ function connect() {
 
   channel.subscribe(async (status) => {
     if (status === "SUBSCRIBED") {
+      subscribed = true;
       await channel.track({ name: me.name, color: me.color, muted });
       channel.send({ type: "broadcast", event: "hello", payload: { id: myId } });
       sendPos(true);
@@ -183,7 +188,7 @@ function connect() {
 function sendSignal(to, data) { channel.send({ type: "broadcast", event: "signal", payload: { from: myId, to, data } }); }
 
 function sendPos(force) {
-  if (!channel || !me) return;
+  if (!channel || !me || !subscribed) return;
   const now = performance.now();
   const key = Math.round(me.x) + "," + Math.round(me.y);
   if (!force && (key === lastPosKey && now - lastSent < 2000)) return;
@@ -210,15 +215,15 @@ function createPeer(id) {
   };
   pc.ontrack = (e) => {
     const stream = e.streams[0] || new MediaStream([e.track]);
-    p.el = new Audio(); p.el.srcObject = stream; p.el.autoplay = true; p.el.playsInline = true;
-    if (audioCtx) {
-      p.el.muted = true; // Chrome precisa do elemento tocando; o som sai pelo WebAudio
-      const src = audioCtx.createMediaStreamSource(stream);
-      p.gain = audioCtx.createGain(); p.gain.gain.value = 0;
-      p.analyser = audioCtx.createAnalyser(); p.analyser.fftSize = 512;
-      src.connect(p.analyser); src.connect(p.gain).connect(audioCtx.destination);
-    } else { p.el.volume = 0; }
-    p.el.play().catch(() => {});
+    if (p.el) { p.el.srcObject = stream; p.el.play().catch(() => needTap()); return; }
+    p.el = document.createElement("audio");
+    p.el.autoplay = true; p.el.playsInline = true; p.el.setAttribute("playsinline", "");
+    p.el.srcObject = stream; p.el.volume = 0;
+    document.body.appendChild(p.el);              // som sai direto pelo elemento de áudio
+    p.el.play().catch(() => needTap());
+    if (audioCtx) {                               // WebAudio só para detectar quem está falando
+      try { p.analyser = audioCtx.createAnalyser(); p.analyser.fftSize = 512; audioCtx.createMediaStreamSource(stream).connect(p.analyser); } catch (e) {}
+    }
   };
   return p;
 }
@@ -270,14 +275,13 @@ function updateAudio() {
     const vol = audibility(me, o);
     p.vol = vol;
     if (p.track) p.track.enabled = vol > 0 && !muted;          // só manda sua voz pra quem está perto
-    if (p.gain) p.gain.gain.setTargetAtTime(vol, audioCtx.currentTime, 0.08);
-    else if (p.el) p.el.volume = vol;
+    if (p.el) { p.el.volume = vol; if (vol > 0 && p.el.paused) p.el.play().catch(() => needTap()); }
     o.speaking = vol > 0 && level(p.analyser) > 0.04;
     if (vol > 0) near.push({ o, p });
   }
   const st = document.getElementById("status");
   if (!near.length) st.innerHTML = inMeeting(me.x, me.y) ? "Sala de reunião — ninguém aqui ainda" : "Ninguém por perto";
-  else st.innerHTML = "🔊 Conversando com " + near.map(({ o, p }) => `<b>${o.name}</b>${p.state === "connected" ? "" : " (conectando…)"}`).join(", ");
+  else st.innerHTML = "🔊 Conversando com " + near.map(({ o, p }) => `<b>${o.name}</b>${p.state === "connected" ? "" : p.state === "failed" ? " (falha na conexão de voz)" : " (conectando voz…)"}`).join(", ");
 }
 
 const muteBtn = document.getElementById("mute");
@@ -290,6 +294,22 @@ muteBtn.onclick = () => {
   muted = !muted; updateMuteBtn();
   channel && channel.track({ name: me.name, color: me.color, muted });
 };
+
+// destrava o som se o navegador bloquear o autoplay
+let tapBanner = null;
+function needTap() {
+  if (tapBanner) return;
+  tapBanner = document.createElement("button");
+  tapBanner.className = "primary"; tapBanner.textContent = "🔊 Toque aqui para ativar o som";
+  tapBanner.style.cssText = "position:fixed;left:50%;bottom:80px;transform:translateX(-50%);z-index:5;padding:14px 18px;font-size:15px";
+  tapBanner.onclick = unlockAudio; document.body.appendChild(tapBanner);
+}
+function unlockAudio() {
+  try { audioCtx && audioCtx.resume(); } catch (e) {}
+  for (const p of peers.values()) if (p.el) p.el.play().catch(() => {});
+  if (tapBanner) { tapBanner.remove(); tapBanner = null; }
+}
+addEventListener("pointerdown", unlockAudio, true);
 
 // ===================== MOVIMENTO =====================
 function blocked(x, y) {
