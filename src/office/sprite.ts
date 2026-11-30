@@ -1,0 +1,220 @@
+import type { Dir, Look, Status } from "./types";
+
+export const SKINS = ["#f6d3b3", "#e8b48f", "#c98a5e", "#9b6141", "#6b4029"];
+export const HAIR_STYLES = ["Curto", "Longo", "Cacheado", "Coque", "Careca"];
+export const HAIR_COLORS = ["#2b1d14", "#5a3a22", "#a0522d", "#d8b25a", "#b0b0b8", "#c2185b"];
+export const SHIRTS = ["#3b82f6", "#ef4444", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#14b8a6", "#334155"];
+export const PANTS = ["#1f2a44", "#4b5563", "#6b4423", "#111827"];
+
+export const STATUS_COLORS: Record<Status, string> = {
+  disponivel: "#22c55e",
+  focado: "#ef4444",
+  ausente: "#9ca3af",
+};
+export const STATUS_LABELS: Record<Status, string> = {
+  disponivel: "Disponível",
+  focado: "Focado",
+  ausente: "Ausente",
+};
+
+export function randomLook(): Look {
+  const pick = (n: number) => Math.floor(Math.random() * n);
+  return {
+    skin: pick(SKINS.length),
+    hair: pick(HAIR_STYLES.length),
+    hairColor: pick(HAIR_COLORS.length),
+    shirt: pick(SHIRTS.length),
+    pants: pick(PANTS.length),
+  };
+}
+
+function shade(hex: string, amt: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const c = (v: number) => Math.max(0, Math.min(255, v + amt));
+  const rr = c(n >> 16), gg = c((n >> 8) & 255), bb = c(n & 255);
+  return `#${((rr << 16) | (gg << 8) | bb).toString(16).padStart(6, "0")}`;
+}
+
+/** Tamanho do sprite em "pixels de arte". */
+export const SPRITE_W = 14;
+export const SPRITE_H = 21;
+
+/**
+ * Desenha o bonequinho em pixel art com os pés em (cx, footY).
+ * p = tamanho de cada pixel de arte (2 no mapa). frame: 0 parado, 1/2 andando.
+ */
+export function drawCharacter(
+  ctx: CanvasRenderingContext2D, cx: number, footY: number, look: Look, dir: Dir, frame: number, p = 2,
+) {
+  const skin = SKINS[look.skin] ?? SKINS[0];
+  const hairC = HAIR_COLORS[look.hairColor] ?? HAIR_COLORS[0];
+  const shirt = SHIRTS[look.shirt] ?? SHIRTS[0];
+  const pants = PANTS[look.pants] ?? PANTS[0];
+  const shoes = "#1b1b22";
+  const style = look.hair;
+
+  const left = cx - (SPRITE_W / 2) * p;
+  const top = footY - SPRITE_H * p;
+  const mirror = dir === "left";
+  const px = (col: number, row: number, w: number, h: number, color: string) => {
+    const c = mirror ? SPRITE_W - col - w : col;
+    ctx.fillStyle = color;
+    ctx.fillRect(left + c * p, top + (row + 1) * p, w * p, h * p);
+  };
+
+  const legA = frame === 1 ? -1 : 0; // levanta uma perna
+  const legB = frame === 2 ? -1 : 0;
+
+  if (dir === "down" || dir === "up") {
+    // pernas e sapatos
+    px(4, 15, 3, 3 + legA, pants);
+    px(7, 15, 3, 3 + legB, pants);
+    px(4, 18 + legA, 3, 1, shoes);
+    px(7, 18 + legB, 3, 1, shoes);
+    // corpo e braços
+    px(3, 9, 8, 6, shirt);
+    px(3, 14, 8, 1, shade(shirt, -30));
+    px(2, 10 + (frame === 1 ? 1 : 0), 1, 4, shade(shirt, -20));
+    px(11, 10 + (frame === 2 ? 1 : 0), 1, 4, shade(shirt, -20));
+    px(2, 14 + (frame === 1 ? 1 : 0), 1, 1, skin);
+    px(11, 14 + (frame === 2 ? 1 : 0), 1, 1, skin);
+    // pescoço e cabeça
+    px(6, 8, 2, 1, shade(skin, -15));
+    px(3, 1, 8, 7, skin);
+    px(4, 0, 6, 1, skin);
+    px(2, 4, 1, 2, skin); // orelhas
+    px(11, 4, 1, 2, skin);
+
+    if (dir === "down") {
+      px(5, 4, 1, 2, "#1b1b22"); // olhos
+      px(8, 4, 1, 2, "#1b1b22");
+      px(6, 6, 2, 1, shade(skin, -35)); // boca
+      px(4, 6, 1, 1, shade(skin, -10));
+      px(9, 6, 1, 1, shade(skin, -10));
+      // cabelo de frente
+      if (style === 0) { px(3, 0, 8, 2, hairC); px(4, -1, 6, 1, hairC); px(3, 2, 1, 2, hairC); px(10, 2, 1, 2, hairC); px(4, 2, 3, 1, hairC); }
+      if (style === 1) { px(3, 0, 8, 2, hairC); px(4, -1, 6, 1, hairC); px(2, 2, 2, 10, hairC); px(10, 2, 2, 10, hairC); px(4, 2, 2, 1, hairC); }
+      if (style === 2) { px(2, -1, 10, 3, hairC); px(3, -2, 8, 1, hairC); px(1, 1, 2, 5, hairC); px(11, 1, 2, 5, hairC); px(3, 2, 8, 1, hairC); px(4, -1, 1, 1, shade(hairC, 25)); px(8, 0, 1, 1, shade(hairC, 25)); }
+      if (style === 3) { px(3, 0, 8, 2, hairC); px(4, -1, 6, 1, hairC); px(5, -3, 4, 2, hairC); px(3, 2, 1, 2, hairC); px(10, 2, 1, 2, hairC); }
+    } else {
+      // de costas: cabeça coberta pelo cabelo (menos careca)
+      if (style !== 4) { px(3, 0, 8, 8, hairC); px(4, -1, 6, 1, hairC); }
+      if (style === 1) px(3, 8, 8, 4, hairC);
+      if (style === 2) { px(2, -1, 10, 8, hairC); px(3, -2, 8, 1, hairC); px(1, 1, 12, 5, hairC); }
+      if (style === 3) px(5, -3, 4, 2, hairC);
+    }
+  } else {
+    // de lado (direita; esquerda é espelhado)
+    const stepA = frame === 1 ? 1 : frame === 2 ? -1 : 0;
+    px(5 + stepA, 15, 2, 3, pants);
+    px(7 - stepA, 15, 2, 3, shade(pants, -15));
+    px(5 + stepA, 18, 3, 1, shoes);
+    px(7 - stepA, 18, 3, 1, shoes);
+    px(4, 9, 6, 6, shirt);
+    px(4, 14, 6, 1, shade(shirt, -30));
+    px(6 + (frame === 0 ? 0 : stepA), 10, 2, 4, shade(shirt, -20));
+    px(6 + (frame === 0 ? 0 : stepA), 14, 2, 1, skin);
+    px(6, 8, 2, 1, shade(skin, -15));
+    px(4, 1, 7, 7, skin);
+    px(5, 0, 5, 1, skin);
+    px(9, 4, 1, 2, "#1b1b22");
+    px(10, 6, 1, 1, shade(skin, -35));
+    px(5, 4, 1, 2, shade(skin, -12)); // orelha
+    if (style === 0) { px(4, 0, 7, 2, hairC); px(5, -1, 5, 1, hairC); px(4, 2, 2, 3, hairC); }
+    if (style === 1) { px(4, 0, 7, 2, hairC); px(5, -1, 5, 1, hairC); px(3, 2, 3, 10, hairC); }
+    if (style === 2) { px(3, -1, 9, 3, hairC); px(4, -2, 7, 1, hairC); px(2, 1, 4, 6, hairC); }
+    if (style === 3) { px(4, 0, 7, 2, hairC); px(5, -1, 5, 1, hairC); px(4, 2, 2, 3, hairC); px(2, 0, 3, 3, hairC); }
+  }
+}
+
+/** Sombra, anel de fala, bonequinho, nome com status, balão e aceno. */
+export function drawAvatarFull(
+  ctx: CanvasRenderingContext2D,
+  a: {
+    x: number; y: number; name: string; look: Look; dir: Dir; status: Status; muted: boolean;
+    speaking: boolean; bubble: { text: string; until: number } | null; waveUntil: number;
+  },
+  frame: number, isMe: boolean, now: number,
+) {
+  const { x, y } = a;
+  // sombra + anel de fala
+  ctx.fillStyle = "#00000033";
+  ctx.beginPath();
+  ctx.ellipse(x, y, 11, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (a.speaking) {
+    ctx.strokeStyle = "#22c55e";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 15 + Math.sin(now / 110) * 1.5, 6, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  drawCharacter(ctx, x, y, a.look, a.dir, frame);
+
+  // nome
+  const headTop = y - SPRITE_H * 2 - 4;
+  ctx.font = "600 11px system-ui, sans-serif";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  const label = a.name + (a.muted ? " 🔇" : "");
+  const tw = ctx.measureText(label).width;
+  const w = tw + 22, h = 17, lx = x - w / 2, ly = headTop - h - 2;
+  ctx.fillStyle = isMe ? "#5b3fd6ee" : "#1c1a2be6";
+  ctx.beginPath();
+  ctx.roundRect(lx, ly, w, h, 8);
+  ctx.fill();
+  ctx.fillStyle = STATUS_COLORS[a.status];
+  ctx.beginPath();
+  ctx.arc(lx + 9, ly + h / 2, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.fillText(label, lx + 16, ly + h / 2 + 0.5);
+
+  // aceno
+  if (a.waveUntil > now) {
+    ctx.font = "20px system-ui";
+    ctx.textAlign = "center";
+    const bob = Math.sin(now / 90) * 3;
+    ctx.fillText("👋", x + 20, ly - 6 + bob);
+  }
+
+  // balão de chat
+  if (a.bubble && a.bubble.until > now) {
+    ctx.font = "500 12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    const text = a.bubble.text.length > 60 ? a.bubble.text.slice(0, 57) + "…" : a.bubble.text;
+    const lines = wrap(ctx, text, 150);
+    const bw = Math.min(160, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 16);
+    const bh = lines.length * 15 + 10;
+    const bx = x - bw / 2, by = ly - bh - 8;
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#00000022";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 5, by + bh);
+    ctx.lineTo(x, by + bh + 6);
+    ctx.lineTo(x + 5, by + bh);
+    ctx.fill();
+    ctx.fillStyle = "#1f2130";
+    lines.forEach((l, i) => ctx.fillText(l, x, by + 12 + i * 15));
+  }
+}
+
+function wrap(ctx: CanvasRenderingContext2D, text: string, max: number): string[] {
+  const words = text.split(" ");
+  const lines: string[] = [];
+  let cur = "";
+  for (const w of words) {
+    const t = cur ? cur + " " + w : w;
+    if (ctx.measureText(t).width > max && cur) {
+      lines.push(cur);
+      cur = w;
+    } else cur = t;
+  }
+  if (cur) lines.push(cur);
+  return lines.slice(0, 3);
+}

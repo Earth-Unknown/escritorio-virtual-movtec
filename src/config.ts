@@ -1,19 +1,23 @@
-import type { Person } from "./office/types";
-
 // Chave pública (publishable): pode ficar no front-end. Dá pra trocar por variáveis VITE_* na Vercel.
 export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL ?? "https://cbaommdaoaqmxurkkeho.supabase.co";
 export const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_KEY ?? "sb_publishable_QoiKxNqLqbQTubDPLlvipg_Zm21ymx8";
 
 export const ROOM = "escritorio-movtec";
 
-export const PEOPLE: Person[] = [
-  { name: "Brenno", color: "#3b9cff" },
-  { name: "Lorraine", color: "#ff5fa8" },
-];
+/** Nomes das áreas do mapa — troque aqui para os nomes reais das equipes. */
+export const AREA_NAMES = {
+  gestao: "Gestão",
+  dev: "Desenvolvimento",
+  reuniao: "Sala de Reunião",
+  produto: "Produto & Design",
+  lounge: "Lounge & Jogos",
+  comercial: "Comercial & Atendimento",
+  copa: "Copa",
+} as const;
 
 export const ICE_SERVERS: RTCIceServer[] = [
   { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
-  // TURN gratuito (Open Relay) para quando um dos dois está no 4G / em redes diferentes
+  // TURN gratuito (Open Relay) para quando alguém está no 4G / em redes diferentes
   {
     urls: [
       "turn:openrelay.metered.ca:80",
