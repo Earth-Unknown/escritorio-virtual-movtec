@@ -1,34 +1,81 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MusicState } from "../office/types";
 
-/** Colar um link do YouTube para tocar na Sala de Lazer (pra todo mundo que estiver lá). */
-export function MusicModal({ music, onPlay, onStop, onClose }: {
+const thumb = (id: string) => `https://i.ytimg.com/vi/${id}/default.jpg`;
+
+/** Tocando agora + fila das próximas + colar link (toca já se estiver vazio, senão entra na fila). */
+export function MusicModal({ music, onAdd, onSkip, onRemove, onStop, onClose }: {
   music: MusicState | null;
-  onPlay: (url: string) => boolean;
+  onAdd: (url: string) => "playing" | "queued" | false;
+  onSkip: () => void;
+  onRemove: (id: string) => void;
   onStop: () => void;
   onClose: () => void;
 }) {
   const [url, setUrl] = useState("");
-  const [error, setError] = useState("");
+  const [msg, setMsg] = useState("");
+  const playing = !!music?.videoId;
+  const queue = music?.queue ?? [];
+
+  function add() {
+    const r = onAdd(url);
+    if (!r) return setMsg("Esse link não parece do YouTube.");
+    setUrl("");
+    setMsg(r === "playing" ? "▶ Tocando agora!" : "✅ Entrou na fila!");
+  }
+
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h3>🎵 Música da Sala de Lazer</h3>
-        <p className="muted-text">Cole um link do YouTube. Começa a tocar pra todo mundo que estiver na Sala de Lazer.</p>
+      <div className="modal wide-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="board-head">
+          <h3>🎵 Sala de Música</h3>
+          <button className="x" onClick={onClose}>×</button>
+        </div>
+
+        {playing ? (
+          <div className="np">
+            <img src={thumb(music!.videoId!)} alt="" />
+            <div className="np-info">
+              <small>Tocando agora</small>
+              <b>{music!.title || "Música do YouTube"}</b>
+              <span className="muted-text">colocada por {music!.by}</span>
+            </div>
+            <button onClick={onSkip} title="Pular pra próxima">⏭</button>
+          </div>
+        ) : (
+          <p className="muted-text">Nada tocando. Cole um link do YouTube pra começar.</p>
+        )}
+
+        {queue.length > 0 && (
+          <div className="queue">
+            <label>Próximas ({queue.length})</label>
+            {queue.map((q, i) => (
+              <div key={q.id} className="q-item">
+                <span className="q-n">{i + 1}</span>
+                <img src={thumb(q.videoId)} alt="" />
+                <div className="np-info">
+                  <b>{q.title || "Música do YouTube"}</b>
+                  <span className="muted-text">por {q.by}</span>
+                </div>
+                <button className="x" title="Tirar da fila" onClick={() => onRemove(q.id)}>×</button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <label className="muted-text" style={{ fontSize: 12 }}>{playing ? "Adicionar a próxima" : "Colocar música"}</label>
         <input
           value={url}
           inputMode="url"
           placeholder="https://www.youtube.com/watch?v=…"
-          onChange={(e) => { setUrl(e.target.value); setError(""); }}
-          onKeyDown={(e) => e.key === "Enter" && (onPlay(url) ? onClose() : setError("Esse link não parece do YouTube."))}
+          onChange={(e) => { setUrl(e.target.value); setMsg(""); }}
+          onKeyDown={(e) => e.key === "Enter" && add()}
         />
-        {error && <div className="error">{error}</div>}
-        {music?.videoId && <div className="muted-text small-note">Tocando agora: colocada por {music.by}</div>}
+        {msg && <div className={msg.startsWith("Esse") ? "error" : "ok-msg"}>{msg}</div>}
         <div className="modal-actions">
-          {music?.videoId && <button onClick={() => { onStop(); onClose(); }}>⏹ Parar pra todos</button>}
-          <button onClick={onClose}>Cancelar</button>
-          <button className="primary" disabled={!url.trim()} onClick={() => (onPlay(url) ? onClose() : setError("Esse link não parece do YouTube."))}>
-            ▶ Tocar
+          {playing && <button onClick={() => { onStop(); onClose(); }}>⏹ Parar tudo</button>}
+          <button className="primary" disabled={!url.trim()} onClick={add}>
+            {playing ? "＋ Pôr na fila" : "▶ Tocar"}
           </button>
         </div>
       </div>
@@ -36,25 +83,129 @@ export function MusicModal({ music, onPlay, onStop, onClose }: {
   );
 }
 
-/** Player do YouTube que aparece só pra quem está dentro da Sala de Lazer, no ponto certo da música. */
-export function LazerPlayer({ music, onChange }: { music: MusicState; onChange: () => void }) {
+// ---------------------------------------------------------------- player com a API do YouTube
+interface YTPlayer {
+  loadVideoById: (o: { videoId: string; startSeconds: number }) => void;
+  playVideo: () => void;
+  unMute: () => void;
+  getPlayerState?: () => number;
+  destroy: () => void;
+}
+interface YTNamespace {
+  Player: new (el: HTMLElement, opts: object) => YTPlayer;
+}
+declare global {
+  interface Window {
+    YT?: YTNamespace;
+    onYouTubeIframeAPIReady?: () => void;
+  }
+}
+
+let ytReady: Promise<YTNamespace> | null = null;
+function loadYT(): Promise<YTNamespace> {
+  if (window.YT?.Player) return Promise.resolve(window.YT);
+  if (!ytReady) {
+    ytReady = new Promise((resolve, reject) => {
+      const prev = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => {
+        prev?.();
+        resolve(window.YT!);
+      };
+      const s = document.createElement("script");
+      s.src = "https://www.youtube.com/iframe_api";
+      s.onerror = reject;
+      document.head.appendChild(s);
+    });
+  }
+  return ytReady;
+}
+
+/** Player que aparece só pra quem está na Sala de Música, no ponto certo; quando acaba, chama a próxima. */
+export function LazerPlayer({ music, onOpen, onEnded }: {
+  music: MusicState;
+  onOpen: () => void;
+  onEnded: (videoId: string) => void;
+}) {
   const [small, setSmall] = useState(false);
-  const start = Math.max(0, Math.floor((Date.now() - music.startedAt) / 1000));
-  const src = `https://www.youtube.com/embed/${music.videoId}?autoplay=1&playsinline=1&start=${start}&rel=0`;
+  const [fallback, setFallback] = useState(false);
+  /** o celular bloqueou o som automático: mostra o botão "Toque pra ouvir" */
+  const [blocked, setBlocked] = useState(false);
+  const playingRef = useRef(false);
+  const host = useRef<HTMLDivElement>(null);
+  const player = useRef<YTPlayer | null>(null);
+  const endedRef = useRef(onEnded);
+  endedRef.current = onEnded;
+  const videoId = music.videoId!;
+  const start = () => Math.max(0, Math.floor((Date.now() - music.startedAt) / 1000));
+
+  useEffect(() => {
+    let cancelled = false;
+    playingRef.current = false;
+    // se em 2,5s não começou a tocar, o navegador bloqueou o autoplay
+    const check = setTimeout(() => !cancelled && !playingRef.current && setBlocked(true), 2500);
+    const timer = setTimeout(() => !player.current && setFallback(true), 6000);
+    loadYT()
+      .then((YT) => {
+        if (cancelled || !host.current) return;
+        if (player.current) {
+          player.current.loadVideoById({ videoId, startSeconds: start() });
+          return;
+        }
+        const el = document.createElement("div");
+        host.current.appendChild(el);
+        player.current = new YT.Player(el, {
+          videoId,
+          playerVars: { autoplay: 1, playsinline: 1, rel: 0, start: start() },
+          events: {
+            onStateChange: (e: { data: number }) => {
+              if (e.data === 1) { playingRef.current = true; setBlocked(false); } // 1 = tocando
+              if (e.data === 0) endedRef.current(videoId); // 0 = acabou
+            },
+          },
+        });
+      })
+      .catch(() => setFallback(true));
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      clearTimeout(check);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [videoId, music.startedAt]);
+
+  useEffect(() => () => player.current?.destroy(), []);
+
+  function listen() {
+    const p = player.current;
+    if (p) { p.unMute(); p.playVideo(); }
+    setSmall(false);
+    setBlocked(false);
+    setTimeout(() => !playingRef.current && setBlocked(true), 2500);
+  }
+
+  const next = music.queue[0];
   return (
     <div className={`lazer-player ${small ? "small" : ""}`}>
       <div className="lp-head">
-        <span>🎵 Sala de Lazer · {music.by}</span>
-        <button onClick={onChange} title="Trocar música">🔁</button>
+        <span>🎵 {music.title || "Tocando"} · {music.by}</span>
+        <button onClick={onOpen} title="Fila e próxima música">＋ Fila{music.queue.length ? ` (${music.queue.length})` : ""}</button>
         <button onClick={() => setSmall((s) => !s)} title={small ? "Mostrar vídeo" : "Esconder vídeo"}>{small ? "▢" : "–"}</button>
       </div>
-      <iframe
-        key={music.videoId! + music.startedAt}
-        src={src}
-        title="Música"
-        allow="autoplay; encrypted-media; picture-in-picture"
-        allowFullScreen
-      />
+      {fallback ? (
+        <iframe
+          key={videoId + music.startedAt}
+          src={`https://www.youtube.com/embed/${videoId}?autoplay=1&playsinline=1&start=${start()}&rel=0`}
+          title="Música"
+          allow="autoplay; encrypted-media; picture-in-picture"
+        />
+      ) : (
+        <div className="yt-host" ref={host} />
+      )}
+      {blocked && !fallback && (
+        <button className="primary lp-listen" onClick={listen}>🔊 Toque aqui pra ouvir</button>
+      )}
+      {blocked && fallback && <div className="lp-next">Toque no vídeo pra ouvir 🔊</div>}
+      {next && <div className="lp-next">Próxima: {next.title || "música de " + next.by}</div>}
     </div>
   );
 }

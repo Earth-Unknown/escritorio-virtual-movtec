@@ -126,13 +126,22 @@ export interface MuralState {
   deleted: string[];
 }
 
-/** Música da Sala de Lazer (YouTube), igual pra todo mundo. */
+/** Música na fila da Sala de Lazer. */
+export interface QueueItem {
+  id: string;
+  videoId: string;
+  title: string;
+  by: string;
+}
+
+/** Música da Sala de Lazer (YouTube), igual pra todo mundo, com fila das próximas. */
 export interface MusicState {
   videoId: string | null;
   title: string;
   startedAt: number;
   by: string;
   updatedAt: number;
+  queue: QueueItem[];
 }
 
 export interface DailyConfig {

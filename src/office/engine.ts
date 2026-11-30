@@ -7,13 +7,13 @@ import { OfficeScene, type AvatarState } from "../three/scene";
 import { normalizeLook } from "./look";
 import type {
   Avatar, AvatarClick, BoardState, ChatMessage, ChatPayload, ChatScope, DailyConfig, Dir, KnockPayload,
-  KnockPrompt, KnockReplyPayload, MediaSession, MuralItem, MuralState, MusicState, OfficeUiState, PersonInfo, Point, PosPayload,
+  KnockPrompt, KnockReplyPayload, MediaSession, MuralItem, MuralState, MusicState, OfficeUiState, QueueItem, PersonInfo, Point, PosPayload,
   PresenceMeta, Profile, RemoteAvatar, SignalData, Status, Stroke, Toast, TvState, WavePayload,
 } from "./types";
 import { VoiceMesh, audioLevel } from "./voice";
 import {
   BOARDS, MURALS, SCREENS, SPAWN, SPEED, TILE, audibility, findPath, isBlocked, isNear, seatAt, zoneAt, zoneById,
-  zoneOfTile, type Zone,
+  zoneOfTile, type Seat, type Zone,
 } from "./world";
 
 const SPEAKING_LEVEL = 0.04;
@@ -113,6 +113,10 @@ export class OfficeEngine {
   private pointers = new Map<number, { x: number; y: number }>();
   private pinchDist = 0;
   private path: Point[] = [];
+  /** assento escolhido: senta quando chegar perto */
+  private pendingSeat: Seat | null = null;
+  /** onde estava antes de sentar (pra levantar pro lado, ex.: sofá) */
+  private seatExit: Point | null = null;
   private keys = new Set<string>();
   private lastFrame = performance.now();
   private lastSent = 0;
@@ -163,6 +167,7 @@ export class OfficeEngine {
     this.tvs = load<Record<string, TvState>>(TVS_KEY, {});
     this.boards = load<Record<string, BoardState>>(BOARDS_KEY, {});
     this.music = load<MusicState | null>(MUSIC_KEY, null);
+    if (this.music && !Array.isArray(this.music.queue)) this.music.queue = [];
     const mu = load<MuralState | null>(MURAL_KEY, null);
     if (mu && Array.isArray(mu.items)) this.mural = { items: mu.items.filter(validMural), deleted: Array.isArray(mu.deleted) ? mu.deleted : [] };
   }
@@ -382,18 +387,60 @@ export class OfficeEngine {
   }
 
   // ---------------- música da Sala de Lazer
-  setMusic(urlOrId: string): boolean {
+  private publishMusic(m: MusicState) {
+    this.applyMusic(m);
+    this.broadcast("music", m);
+  }
+  private get queue(): QueueItem[] {
+    return this.music?.queue ?? [];
+  }
+  /** Coloca uma música: toca já se não tiver nada tocando; senão entra na fila. */
+  addMusic(urlOrId: string): "playing" | "queued" | false {
     const id = youtubeId(urlOrId);
     if (!id) return false;
-    const m: MusicState = { videoId: id, title: "", startedAt: Date.now(), by: this.me.name, updatedAt: Date.now() };
-    this.applyMusic(m);
-    this.broadcast("music", m);
-    return true;
+    const now = Date.now();
+    const item: QueueItem = { id: crypto.randomUUID(), videoId: id, title: "", by: this.me.name };
+    const playingNow = !this.music?.videoId;
+    if (playingNow) {
+      this.publishMusic({ videoId: id, title: "", startedAt: now, by: this.me.name, updatedAt: now, queue: this.queue });
+    } else {
+      this.publishMusic({ ...this.music!, updatedAt: now, queue: [...this.queue, item].slice(0, 30) });
+    }
+    void this.fetchTitle(id);
+    return playingNow ? "playing" : "queued";
+  }
+  /** Toca a próxima da fila (ao acabar ou ao pular). Só age se a música atual ainda é a que acabou. */
+  nextMusic(endedVideoId?: string | null) {
+    const cur = this.music;
+    if (!cur?.videoId) return;
+    if (endedVideoId && endedVideoId !== cur.videoId) return;
+    const [next, ...rest] = cur.queue;
+    const now = Date.now();
+    this.publishMusic(
+      next
+        ? { videoId: next.videoId, title: next.title, startedAt: now, by: next.by, updatedAt: now, queue: rest }
+        : { videoId: null, title: "", startedAt: 0, by: this.me.name, updatedAt: now, queue: [] },
+    );
+  }
+  removeFromQueue(itemId: string) {
+    if (!this.music) return;
+    this.publishMusic({ ...this.music, updatedAt: Date.now(), queue: this.queue.filter((q) => q.id !== itemId) });
   }
   stopMusic() {
-    const m: MusicState = { videoId: null, title: "", startedAt: 0, by: this.me.name, updatedAt: Date.now() };
-    this.applyMusic(m);
-    this.broadcast("music", m);
+    this.publishMusic({ videoId: null, title: "", startedAt: 0, by: this.me.name, updatedAt: Date.now(), queue: [] });
+  }
+  /** Busca o nome do vídeo (oEmbed do YouTube); se não der, fica sem nome. */
+  private async fetchTitle(videoId: string) {
+    try {
+      const r = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`);
+      if (!r.ok) return;
+      const title = String(((await r.json()) as { title?: string }).title ?? "").slice(0, 80);
+      const m = this.music;
+      if (!title || !m) return;
+      const queue = m.queue.map((q) => (q.videoId === videoId && !q.title ? { ...q, title } : q));
+      const changed = (m.videoId === videoId && !m.title) || queue.some((q, i) => q !== m.queue[i]);
+      if (changed) this.publishMusic({ ...m, title: m.videoId === videoId && !m.title ? title : m.title, queue, updatedAt: Date.now() });
+    } catch { /* sem internet ou bloqueado: segue sem nome */ }
   }
   private applyMusic(m: MusicState) {
     if ((this.music?.updatedAt ?? 0) >= m.updatedAt) return;
@@ -566,9 +613,13 @@ export class OfficeEngine {
     on("music", (payload) => {
       const m = payload as MusicState;
       if (typeof m?.updatedAt !== "number") return;
+      const queue = (Array.isArray(m.queue) ? m.queue : [])
+        .filter((q) => q && typeof q.id === "string" && /^[A-Za-z0-9_-]{11}$/.test(q.videoId))
+        .slice(0, 30)
+        .map((q) => ({ id: q.id, videoId: q.videoId, title: String(q.title ?? "").slice(0, 80), by: String(q.by ?? "").slice(0, 20) }));
       this.applyMusic({
         videoId: m.videoId ?? null, title: String(m.title ?? "").slice(0, 80), startedAt: Number(m.startedAt) || 0,
-        by: String(m.by ?? "").slice(0, 20), updatedAt: m.updatedAt,
+        by: String(m.by ?? "").slice(0, 20), updatedAt: m.updatedAt, queue,
       });
     });
 
@@ -835,11 +886,29 @@ export class OfficeEngine {
       this.promptKnock(z);
       return;
     }
-    const path = findPath(this.me, target, this.allowedTile);
+    // tocou numa cadeira ou sofá? anda até lá e senta
+    const seat = stopBeside ? null : seatAt(target, 26);
+    this.pendingSeat = seat;
+    const path = findPath(this.me, seat ? { x: seat.cx, y: seat.cy } : target, this.allowedTile);
     if (stopBeside && path.length > 1) path.pop();
     this.path = path;
-    if (path.length) this.me.sitting = false;
-    else if (!stopBeside) this.trySit();
+    if (path.length) {
+      this.me.sitting = false;
+      this.seatExit = null;
+    } else if (seat) this.arriveAtSeat();
+  }
+
+  /** Chegou ao fim do caminho: se tinha escolhido um assento e está do lado dele, senta. */
+  private arriveAtSeat() {
+    const s = this.pendingSeat;
+    this.pendingSeat = null;
+    if (!s || Math.hypot(s.cx - this.me.x, s.cy - this.me.y) > 60) return;
+    this.seatExit = { x: this.me.x, y: this.me.y };
+    this.me.x = s.x;
+    this.me.y = s.y;
+    this.me.dir = s.facing;
+    this.me.sitting = true;
+    this.sendPos(true);
   }
 
   /** Usado nos testes automáticos. */
@@ -848,16 +917,6 @@ export class OfficeEngine {
   }
   debugState() {
     return { me: { ...this.me }, zone: zoneAt(this.me).id, others: [...this.others.values()].map((o) => ({ name: o.name, x: o.tx, y: o.ty, sitting: o.sitting })), music: this.music, tvs: Object.keys(this.tvs), boards: Object.fromEntries(Object.entries(this.boards).map(([k, v]) => [k, v.strokes.length])) };
-  }
-
-  private trySit() {
-    const seat = seatAt(this.me);
-    if (!seat) return;
-    this.me.x = seat.x;
-    this.me.y = seat.y;
-    this.me.dir = seat.facing;
-    this.me.sitting = true;
-    this.sendPos(true);
   }
 
   // ================================================================ loop
@@ -896,8 +955,11 @@ export class OfficeEngine {
     if (vx || vy) {
       this.path = [];
       if (me.sitting) {
+        // levanta: volta pro lugar de onde veio (no sofá, o assento é "sólido")
         me.sitting = false;
-        me.y -= 6;
+        if (this.seatExit) Object.assign(me, this.seatExit);
+        else me.y -= 6;
+        this.seatExit = null;
       }
       const n = Math.hypot(vx, vy);
       vx = (vx / n) * SPEED * dt;
@@ -920,7 +982,7 @@ export class OfficeEngine {
         me.x = target.x;
         me.y = target.y;
         this.path.shift();
-        if (!this.path.length) this.trySit();
+        if (!this.path.length) this.arriveAtSeat();
       } else {
         me.x += (dx / d) * s;
         me.y += (dy / d) * s;
@@ -1117,10 +1179,14 @@ export class OfficeEngine {
       ctx.textAlign = "center";
       ctx.fillStyle = "#ffffff";
       ctx.font = `700 ${Math.round(h * 0.1)}px system-ui, sans-serif`;
-      ctx.fillText(
-        m?.videoId ? `🎵 Tocando · colocado por ${m.by}` : "🎵 Toque aqui pra colocar uma música do YouTube",
-        w / 2, h * 0.89,
-      );
+      const now = m?.videoId ? `🎵 ${m.title || "Tocando"} · ${m.by}` : "🎵 Toque aqui pra colocar uma música do YouTube";
+      ctx.fillText(now.length > 48 ? now.slice(0, 47) + "…" : now, w / 2, h * 0.85);
+      if (m?.videoId && m.queue.length) {
+        ctx.font = `600 ${Math.round(h * 0.065)}px system-ui, sans-serif`;
+        ctx.fillStyle = "#e9d5ff";
+        const nx = `Próxima: ${m.queue[0].title || "música de " + m.queue[0].by}${m.queue.length > 1 ? ` (+${m.queue.length - 1})` : ""}`;
+        ctx.fillText(nx.length > 60 ? nx.slice(0, 59) + "…" : nx, w / 2, h * 0.95);
+      }
     });
   }
 

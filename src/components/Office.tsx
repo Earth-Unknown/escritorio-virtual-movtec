@@ -249,19 +249,21 @@ export function Office({ session }: { session: MediaSession }) {
         )}
       </div>
 
-      {ui.zoneId === "lazer" && ui.music?.videoId && (
-        <LazerPlayer music={ui.music} onChange={() => setMusicOpen(true)} />
+      {ui.zoneId === "musica" && ui.music?.videoId && (
+        <LazerPlayer music={ui.music} onOpen={() => setMusicOpen(true)} onEnded={(vid) => engine()?.nextMusic(vid)} />
       )}
-      {ui.zoneId === "lazer" && !ui.music?.videoId && !knock && (
+      {ui.zoneId === "musica" && !ui.music?.videoId && !knock && (
         <div className="daily-card lazer-card">
-          <div className="daily-info"><b>🎵 Sala de Lazer</b><span className="muted-text">Coloque uma música pra galera</span></div>
+          <div className="daily-info"><b>🎵 Sala de Música</b><span className="muted-text">Aqui é só ouvir. Coloque uma música!</span></div>
           <button className="primary" onClick={() => setMusicOpen(true)}>Colocar música</button>
         </div>
       )}
       {musicOpen && (
         <MusicModal
           music={ui.music}
-          onPlay={(u) => !!engine()?.setMusic(u)}
+          onAdd={(u) => engine()?.addMusic(u) ?? false}
+          onSkip={() => engine()?.nextMusic()}
+          onRemove={(id) => engine()?.removeFromQueue(id)}
           onStop={() => engine()?.stopMusic()}
           onClose={() => setMusicOpen(false)}
         />

@@ -90,10 +90,11 @@ wallV(24, 15, 26);
 wallV(33, 15, 26);
 wallH(15, 1, 42, [5, 6, 17, 18, 28, 29, 37, 38, 39]);
 
-// Sala de Lazer (direita, altura toda) — porta na ponta do corredor
+// Lado direito: Sala de Música (em cima, só ouvir) | Sala de Lazer (embaixo, pode falar)
 fill(44, 1, 52, 26, "purple");
 wallV(43, 1, 26);
 for (const y of [12, 13, 14]) FLOOR[y][43] = "wood";
+wallH(11, 44, 52, [47, 48]); // parede entre as duas, com porta
 
 // ------------------------------------------------------------------ áreas
 export interface Zone {
@@ -105,6 +106,8 @@ export interface Zone {
   y1: number;
   /** voz só entre quem está dentro */
   private?: boolean;
+  /** ninguém fala aqui dentro (Sala de Música: só ouvir) */
+  silent?: boolean;
   /** sala de equipe: quem não é da equipe pede para entrar */
   team?: TeamId;
   /** ponto do lado de fora da porta e o primeiro ponto de dentro */
@@ -125,7 +128,8 @@ export const ZONES: Zone[] = [
   { id: "infra", name: "Infra", team: "infra", x0: 12, y0: 16, x1: 23, y1: 26, private: true, door: door(17, 14, 16) },
   { id: "marketing", name: "Marketing", team: "marketing", x0: 25, y0: 16, x1: 32, y1: 26, private: true, door: door(28, 14, 16) },
   { id: "copa", name: "Copa", x0: 34, y0: 16, x1: 42, y1: 26, door: door(37.5, 14, 16) },
-  { id: "lazer", name: "Sala de Lazer", x0: 44, y0: 1, x1: 52, y1: 26 },
+  { id: "musica", name: "Sala de Música", x0: 44, y0: 1, x1: 52, y1: 10, silent: true },
+  { id: "lazer", name: "Sala de Lazer", x0: 44, y0: 12, x1: 52, y1: 26 },
 ];
 
 /** "Cada mesa é um espaço": quem está dentro conversa só entre si (como no Spot). */
@@ -274,7 +278,7 @@ for (const [tx, ty] of [[35, 20], [39, 20], [35, 24], [39, 24]]) {
 add("plant", 34, 26);
 add("bigPlant", 42, 26);
 
-// Sala de Lazer — sofás de frente pro telão, pufes, pingue-pongue
+// Sala de Música — sofás de frente pro telão e pufes (só ouvir)
 add("rug", 45, 3, 7, 7, false, { color: "#5b5fb8" });
 add("sofa", 45, 7, 3, 1, true, { color: "#f0a27a", facing: "up" });
 add("sofa", 49, 7, 3, 1, true, { color: "#f0a27a", facing: "up" });
@@ -283,6 +287,7 @@ add("beanbag", 45, 4, 1, 1, true, { color: "#3b82f6" });
 add("beanbag", 51, 4, 1, 1, true, { color: "#ec4899" });
 add("beanbag", 45, 10, 1, 1, true, { color: "#22c55e" });
 add("beanbag", 51, 10, 1, 1, true, { color: "#facc15" });
+// Sala de Lazer — pingue-pongue, fliperamas e sofá pra conversar
 add("pingpong", 46, 16, 4, 2);
 add("arcade", 52, 13);
 add("arcade", 52, 15);
@@ -296,18 +301,30 @@ add("sofa", 46, 22, 4, 1, true, { color: "#8fa8d8", facing: "up" });
 // ------------------------------------------------------------------ assentos
 export interface Seat extends Point {
   facing: "down" | "up" | "left" | "right";
+  /** centro do assento (pra achar o assento tocado) */
+  cx: number;
+  cy: number;
 }
 /** Onde o bonequinho fica quando senta em cada cadeira (pés um pouco abaixo do assento). */
-export const SEATS: Seat[] = FURNITURE.filter((f) => f.kind === "chair").map((f) => ({
-  x: (f.x + f.w / 2) * TILE,
-  y: (f.y + f.h / 2) * TILE + 6,
-  facing: f.facing ?? "down",
-}));
+export const SEATS: Seat[] = [
+  ...FURNITURE.filter((f) => f.kind === "chair").map((f) => {
+    const cx = (f.x + f.w / 2) * TILE, cy = (f.y + f.h / 2) * TILE;
+    return { x: cx, y: cy + 6, cx, cy, facing: f.facing ?? "down" };
+  }),
+  // sofás: um lugar por tile
+  ...FURNITURE.filter((f) => f.kind === "sofa").flatMap((f) =>
+    Array.from({ length: f.w }, (_, i) => {
+      const cx = (f.x + i + 0.5) * TILE, cy = (f.y + 0.5) * TILE;
+      return { x: cx, y: cy + 2, cx, cy, facing: f.facing ?? "down" } as Seat;
+    }),
+  ),
+];
 
+/** Assento mais perto de um ponto (ex.: onde a pessoa tocou). */
 export function seatAt(p: Point, maxDist = 22): Seat | null {
   let best: Seat | null = null, bestD = maxDist;
   for (const s of SEATS) {
-    const d = Math.hypot(s.x - p.x, s.y - 6 - p.y);
+    const d = Math.hypot(s.cx - p.x, s.cy - p.y);
     if (d <= bestD) { best = s; bestD = d; }
   }
   return best;
@@ -386,6 +403,8 @@ interface Hearer extends Point {
  * Salas fechadas: só quem está dentro, e todos se ouvem. Focado/ausente: sem voz (menos na Daily).
  */
 export function audibility(a: Hearer, b: Hearer): number {
+  // Sala de Música: só ouvir, ninguém fala (nem ouve quem está fora)
+  if (zoneAt(a).silent || zoneAt(b).silent) return 0;
   // espaço de mesa: só quem está no mesmo espaço
   const sa = spaceAt(a), sb = spaceAt(b);
   if (sa || sb) {
@@ -408,6 +427,6 @@ export function audibility(a: Hearer, b: Hearer): number {
 /** "Perto" para o chat (ignora status). */
 export function isNear(a: Point, b: Point): boolean {
   const za = zoneAt(a), zb = zoneAt(b);
-  if (za.private || zb.private) return !!za.private && za.id === zb.id;
+  if (za.private || zb.private || za.silent || zb.silent) return za.id === zb.id;
   return Math.hypot(a.x - b.x, a.y - b.y) <= HEAR_MAX * 1.2;
 }

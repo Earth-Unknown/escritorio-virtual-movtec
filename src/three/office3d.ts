@@ -418,7 +418,7 @@ export function buildOffice(): OfficeBuild {
 
   const labels: OfficeBuild["labels"] = [
     ...ZONES.map((z) => ({
-      text: (z.team ? "🔒 " : z.id === "daily" ? "🎥 " : z.id === "lazer" ? "🎵 " : "") + z.name,
+      text: (z.team ? "🔒 " : z.id === "daily" ? "🎥 " : z.id === "musica" ? "🎵 " : z.id === "lazer" ? "🎮 " : "") + z.name,
       x: (z.x0 + z.x1 + 1) / 2, y: 0.05, z: z.y1 + 0.55, kind: "zone" as const,
     })),
     ...SPACES.map((s) => ({
