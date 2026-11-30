@@ -30,6 +30,7 @@ export interface Avatar extends Point {
   moving: boolean;
   bubble: { text: string; until: number } | null;
   waveUntil: number;
+  sitting: boolean;
 }
 
 /** Outra pessoa: (x, y) é a posição desenhada, (tx, ty) a última recebida. */
@@ -65,6 +66,17 @@ export interface OfficeUiState {
   muted: boolean;
   hasMic: boolean;
   needTap: boolean;
+  zoneId: string;
+  overview: boolean;
+  daily: DailyConfig;
+}
+
+export interface DailyConfig {
+  title: string;
+  time: string;
+  url: string;
+  updatedAt: number;
+  updatedBy?: string;
 }
 
 export type ChatScope = "all" | "nearby" | "dm";
@@ -105,6 +117,7 @@ export interface PosPayload {
   x: number;
   y: number;
   d: Dir;
+  s?: 1;
 }
 
 export interface PresenceMeta {

@@ -1,14 +1,14 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
-import { ICE_SERVERS, ROOM, SUPABASE_KEY, SUPABASE_URL } from "../config";
+import { DEFAULT_DAILY, ICE_SERVERS, ROOM, SUPABASE_KEY, SUPABASE_URL } from "../config";
 import { MAP_RES, renderStaticMap } from "./art";
 import { drawAvatarFull } from "./sprite";
 import type {
-  Avatar, AvatarClick, ChatMessage, ChatPayload, ChatScope, Dir, MediaSession, OfficeUiState,
+  Avatar, AvatarClick, ChatMessage, ChatPayload, ChatScope, DailyConfig, Dir, MediaSession, OfficeUiState,
   PersonInfo, Point, PosPayload, PresenceMeta, RemoteAvatar, SignalData, Status, Toast, WavePayload,
 } from "./types";
 import { VoiceMesh, audioLevel } from "./voice";
 import {
-  SPAWN, SPEED, TILE, WORLD_H, WORLD_W, audibility, findPath, isBlocked, isNear, zoneAt,
+  DAILY_SCREEN, SPAWN, SPEED, TILE, WORLD_H, WORLD_W, audibility, findPath, isBlocked, isNear, seatAt, zoneAt,
 } from "./world";
 
 const SPEAKING_LEVEL = 0.04;
@@ -18,12 +18,18 @@ const BUBBLE_MS = 6000;
 const WAVE_MS = 3500;
 const POS_KEY = "movtec-pos";
 const CHAT_KEY = "movtec-chat";
+const DAILY_KEY = "movtec-daily";
+const ZOOM_MIN = 0.5, ZOOM_MAX = 2.5;
+
+/** Só aceita links https (evita javascript: e afins). */
+export const isSafeUrl = (u: string) => /^https:\/\/[^\s]+$/i.test(u);
 
 export interface EngineCallbacks {
   onUi: (s: OfficeUiState) => void;
   onChat: (msgs: ChatMessage[]) => void;
   onToast: (t: Toast) => void;
   onAvatarClick: (c: AvatarClick | null) => void;
+  onDailyClick: () => void;
 }
 
 /**
@@ -43,6 +49,11 @@ export class OfficeEngine {
   private needTap = false;
   private chat: ChatMessage[] = [];
   private pendingPos = new Map<string, PosPayload>();
+  private daily: DailyConfig = { ...DEFAULT_DAILY, updatedAt: 0 };
+  private userZoom = 1;
+  private overview = false;
+  private pointers = new Map<number, { x: number; y: number }>();
+  private pinchDist = 0;
 
   private ctx: CanvasRenderingContext2D;
   private staticMap: HTMLCanvasElement;
@@ -70,7 +81,7 @@ export class OfficeEngine {
     this.me = {
       id: this.myId, name: profile.name, look: profile.look, status: "disponivel",
       muted: !localTrack, speaking: false, dir: "down", moving: false, bubble: null, waveUntil: 0,
-      ...this.savedPosition(),
+      sitting: false, ...this.savedPosition(),
     };
 
     if (audioCtx && stream) {
@@ -94,6 +105,10 @@ export class OfficeEngine {
     try {
       this.chat = (JSON.parse(localStorage.getItem(CHAT_KEY) ?? "[]") as ChatMessage[]).slice(-100);
     } catch { this.chat = []; }
+    try {
+      const d = JSON.parse(localStorage.getItem(DAILY_KEY) ?? "null") as DailyConfig | null;
+      if (d && typeof d.title === "string" && (!d.url || isSafeUrl(d.url))) this.daily = d;
+    } catch { /* ignora */ }
   }
 
   // ================================================================ ciclo de vida
@@ -101,6 +116,10 @@ export class OfficeEngine {
     this.resize();
     this.resizeObserver.observe(this.canvas);
     this.canvas.addEventListener("pointerdown", this.onPointerDown);
+    this.canvas.addEventListener("pointermove", this.onPointerMove);
+    this.canvas.addEventListener("pointerup", this.onPointerUp);
+    this.canvas.addEventListener("pointercancel", this.onPointerUp);
+    this.canvas.addEventListener("wheel", this.onWheel, { passive: false });
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("pointerdown", this.unlockAudio, true);
@@ -118,6 +137,10 @@ export class OfficeEngine {
     clearInterval(this.titleTimer);
     this.resizeObserver.disconnect();
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
+    this.canvas.removeEventListener("pointermove", this.onPointerMove);
+    this.canvas.removeEventListener("pointerup", this.onPointerUp);
+    this.canvas.removeEventListener("pointercancel", this.onPointerUp);
+    this.canvas.removeEventListener("wheel", this.onWheel);
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("pointerdown", this.unlockAudio, true);
@@ -154,6 +177,7 @@ export class OfficeEngine {
     const path = findPath(this.me, { x: o.tx, y: o.ty });
     if (path.length > 1) path.pop(); // para do lado, não em cima
     this.path = path;
+    this.me.sitting = false;
     this.cb.onAvatarClick(null);
   }
 
@@ -180,6 +204,37 @@ export class OfficeEngine {
     this.broadcast("chat", payload);
     this.addChat({ ...payload, mine: true });
     if (scope !== "dm") this.me.bubble = { text: clean, until: performance.now() + BUBBLE_MS };
+  }
+
+  // ---------------- zoom
+  zoomBy(f: number) {
+    this.overview = false;
+    this.userZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, this.userZoom * f));
+    this.emitUi();
+  }
+  setOverview(on: boolean) {
+    this.overview = on;
+    this.emitUi();
+  }
+
+  // ---------------- Daily
+  setDaily(d: { title: string; time: string; url: string }) {
+    const url = d.url.trim();
+    if (url && !isSafeUrl(url)) return false;
+    this.daily = {
+      title: d.title.trim().slice(0, 60) || DEFAULT_DAILY.title,
+      time: d.time.trim().slice(0, 40),
+      url: url.slice(0, 300),
+      updatedAt: Date.now(),
+      updatedBy: this.me.name,
+    };
+    this.saveDaily();
+    this.broadcast("daily", this.daily);
+    this.emitUi();
+    return true;
+  }
+  private saveDaily() {
+    try { localStorage.setItem(DAILY_KEY, JSON.stringify(this.daily)); } catch { /* ignora */ }
   }
 
   personName(id: string) {
@@ -225,7 +280,23 @@ export class OfficeEngine {
       else this.pendingPos.set(p.id, p); // presença ainda não chegou
     });
 
-    channel.on("broadcast", { event: "hello" }, () => this.sendPos(true));
+    channel.on("broadcast", { event: "hello" }, () => {
+      this.sendPos(true);
+      if (this.daily.updatedAt > 0) this.broadcast("daily", this.daily);
+    });
+
+    channel.on("broadcast", { event: "daily" }, ({ payload }) => {
+      const d = payload as DailyConfig;
+      if (typeof d?.title !== "string" || typeof d.updatedAt !== "number") return;
+      if (d.url && !isSafeUrl(d.url)) return;
+      if (d.updatedAt <= this.daily.updatedAt) return;
+      this.daily = {
+        title: d.title.slice(0, 60), time: String(d.time ?? "").slice(0, 40), url: (d.url ?? "").slice(0, 300),
+        updatedAt: d.updatedAt, updatedBy: d.updatedBy ? String(d.updatedBy).slice(0, 40) : undefined,
+      };
+      this.saveDaily();
+      this.emitUi();
+    });
 
     channel.on("broadcast", { event: "signal" }, ({ payload }) => {
       const { from, to, data } = payload as { from: string; to: string; data: SignalData };
@@ -275,13 +346,15 @@ export class OfficeEngine {
     o.tx = p.x;
     o.ty = p.y;
     o.dir = p.d;
+    o.sitting = p.s === 1;
+    if (o.sitting) { o.x = p.x; o.y = p.y; }
   }
 
   private newRemote(id: string, meta: PresenceMeta): RemoteAvatar {
     return {
       id, name: meta.name, look: meta.look, status: meta.status, muted: meta.muted,
       x: 0, y: 0, tx: 0, ty: 0, hasPos: false, speaking: false, dir: "down", moving: false,
-      bubble: null, waveUntil: 0,
+      bubble: null, waveUntil: 0, sitting: false,
     };
   }
 
@@ -298,13 +371,14 @@ export class OfficeEngine {
   /** Envia posição só quando muda (no máx. ~8x/s). Sem "heartbeat" para economizar mensagens. */
   private sendPos(force: boolean) {
     const now = performance.now();
-    const key = `${Math.round(this.me.x)},${Math.round(this.me.y)},${this.me.dir}`;
+    const key = `${Math.round(this.me.x)},${Math.round(this.me.y)},${this.me.dir},${this.me.sitting}`;
     if (!force && (key === this.lastPosKey || now - this.lastSent < SEND_EVERY_MS)) return;
     if (!this.subscribed) return;
     if (key !== this.lastPosKey && !this.me.moving) this.savePosition();
     this.lastSent = now;
     this.lastPosKey = key;
     const payload: PosPayload = { id: this.myId, x: Math.round(this.me.x), y: Math.round(this.me.y), d: this.me.dir };
+    if (this.me.sitting) payload.s = 1;
     this.broadcast("pos", payload);
   }
 
@@ -379,9 +453,24 @@ export class OfficeEngine {
   private onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.key.toLowerCase());
 
   private onPointerDown = (e: PointerEvent) => {
+    this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.pointers.size === 2) {
+      // começou pinça: não anda
+      const [a, b] = [...this.pointers.values()];
+      this.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+      this.path = [];
+      return;
+    }
+    if (this.pointers.size > 2) return;
     const rect = this.canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
     const w = { x: (sx - this.view.ox) / this.view.scale, y: (sy - this.view.oy) / this.view.scale };
+
+    // tocou no telão da Daily?
+    if (w.y >= 0 && w.y <= TILE && w.x >= DAILY_SCREEN.x * TILE && w.x <= (DAILY_SCREEN.x + DAILY_SCREEN.w) * TILE) {
+      this.cb.onDailyClick();
+      return;
+    }
 
     // tocou em alguém? abre o menu da pessoa
     for (const [id, o] of this.others) {
@@ -393,8 +482,44 @@ export class OfficeEngine {
     }
     this.cb.onAvatarClick(null);
     this.path = findPath(this.me, w);
+    if (this.path.length) this.me.sitting = false;
+    else this.trySit(); // tocou na própria cadeira
     this.click = { ...w, t: performance.now() };
   };
+
+  private onPointerMove = (e: PointerEvent) => {
+    if (!this.pointers.has(e.pointerId)) return;
+    this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.pointers.size === 2 && this.pinchDist > 0) {
+      const [a, b] = [...this.pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (Math.abs(d - this.pinchDist) > 4) {
+        this.zoomBy(d / this.pinchDist);
+        this.pinchDist = d;
+      }
+    }
+  };
+
+  private onPointerUp = (e: PointerEvent) => {
+    this.pointers.delete(e.pointerId);
+    if (this.pointers.size < 2) this.pinchDist = 0;
+  };
+
+  private onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    this.zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12);
+  };
+
+  /** Se parou em cima de uma cadeira, senta. */
+  private trySit() {
+    const seat = seatAt(this.me);
+    if (!seat) return;
+    this.me.x = seat.x;
+    this.me.y = seat.y;
+    this.me.dir = seat.facing;
+    this.me.sitting = true;
+    this.sendPos(true);
+  }
 
   // ================================================================ loop
   private loop = (t: number) => {
@@ -415,6 +540,11 @@ export class OfficeEngine {
 
     if (vx || vy) {
       this.path = [];
+      if (me.sitting) {
+        // levanta e sai da cadeira para a frente
+        me.sitting = false;
+        me.y -= 6;
+      }
       const n = Math.hypot(vx, vy);
       vx = (vx / n) * SPEED * dt;
       vy = (vy / n) * SPEED * dt;
@@ -428,6 +558,7 @@ export class OfficeEngine {
         me.x = target.x;
         me.y = target.y;
         this.path.shift();
+        if (!this.path.length) this.trySit();
       } else {
         me.x += (dx / d) * s;
         me.y += (dy / d) * s;
@@ -435,13 +566,13 @@ export class OfficeEngine {
     }
     const mdx = me.x - before.x, mdy = me.y - before.y;
     me.moving = Math.abs(mdx) + Math.abs(mdy) > 0.01;
-    if (me.moving) me.dir = dirOf(mdx, mdy, me.dir);
+    if (me.moving && !me.sitting) me.dir = dirOf(mdx, mdy, me.dir);
 
     const ease = Math.min(1, dt * 9);
     for (const o of this.others.values()) {
       if (!o.hasPos) continue;
       const dx = o.tx - o.x, dy = o.ty - o.y;
-      o.moving = Math.abs(dx) + Math.abs(dy) > 1;
+      o.moving = !o.sitting && Math.abs(dx) + Math.abs(dy) > 1;
       o.x += dx * ease;
       o.y += dy * ease;
     }
@@ -466,7 +597,14 @@ export class OfficeEngine {
   /** Câmera segue o bonequinho (como no Gather). */
   private computeView() {
     const r = this.canvas.getBoundingClientRect();
-    const scale = Math.max(0.85, Math.min(2.2, Math.min(r.width / (22 * TILE), r.height / (14 * TILE))));
+    if (this.overview) {
+      // escritório inteiro numa tela só
+      const s = Math.min(r.width / WORLD_W, r.height / WORLD_H) * 0.98;
+      this.view = { scale: s, ox: (r.width - WORLD_W * s) / 2, oy: (r.height - WORLD_H * s) / 2 };
+      return;
+    }
+    const base = Math.max(0.85, Math.min(2.2, Math.min(r.width / (22 * TILE), r.height / (14 * TILE))));
+    const scale = base * this.userZoom;
     const vw = r.width / scale, vh = r.height / scale;
     const cx = WORLD_W <= vw ? WORLD_W / 2 : Math.max(vw / 2, Math.min(WORLD_W - vw / 2, this.me.x));
     const cy = WORLD_H <= vh ? WORLD_H / 2 : Math.max(vh / 2, Math.min(WORLD_H - vh / 2, this.me.y - 16));
@@ -481,6 +619,7 @@ export class OfficeEngine {
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy);
     ctx.imageSmoothingEnabled = scale * dpr < MAP_RES;
     ctx.drawImage(this.staticMap, 0, 0, WORLD_W, WORLD_H);
+    this.drawDailyScreen(ctx, t);
 
     if (this.click && t - this.click.t < 600) {
       ctx.strokeStyle = "#7c5cff";
@@ -495,6 +634,27 @@ export class OfficeEngine {
     list.push([this.me, true]);
     list.sort((a, b) => a[0].y - b[0].y);
     for (const [a, isMe] of list) drawAvatarFull(ctx, a, frameOf(a), isMe, t);
+  }
+
+  /** Texto ao vivo no telão da sala de reunião. */
+  private drawDailyScreen(ctx: CanvasRenderingContext2D, t: number) {
+    const x = DAILY_SCREEN.x * TILE + 5, w = DAILY_SCREEN.w * TILE - 10, y = 4, h = TILE - 9;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.fillStyle = "#2a2350";
+    ctx.fillRect(x, y, w, h);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "700 9px system-ui, sans-serif";
+    ctx.fillText(`🎥 ${this.daily.title}${this.daily.time ? " · " + this.daily.time : ""}`, x + w / 2, y + 7);
+    ctx.font = "600 7px system-ui, sans-serif";
+    const blink = Math.floor(t / 700) % 2 === 0;
+    ctx.fillStyle = this.daily.url ? (blink ? "#8ef0b4" : "#5bd18c") : "#b9b2e6";
+    ctx.fillText(this.daily.url ? "toque aqui para entrar no Meet" : "toque aqui para adicionar o link", x + w / 2, y + 17);
+    ctx.restore();
   }
 
   private emitUi() {
@@ -519,6 +679,7 @@ export class OfficeEngine {
       online: this.online, reconnecting: this.reconnecting, people,
       zone: meZone.name, inPrivate: !!meZone.private, status: this.me.status,
       muted: this.me.muted, hasMic: !!this.session.stream, needTap: this.needTap,
+      zoneId: meZone.id, overview: this.overview, daily: this.daily,
     };
     const key = JSON.stringify(ui);
     if (key !== this.lastUi) {

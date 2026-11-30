@@ -15,6 +15,9 @@ export const AREA_NAMES = {
   copa: "Copa",
 } as const;
 
+/** Daily padrão (o link é editado dentro do escritório e compartilhado em tempo real). */
+export const DEFAULT_DAILY = { title: "Daily Movtec", time: "", url: "" };
+
 export const ICE_SERVERS: RTCIceServer[] = [
   { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
   // TURN gratuito (Open Relay) para quando alguém está no 4G / em redes diferentes

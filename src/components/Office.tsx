@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OfficeEngine } from "../office/engine";
+import { DEFAULT_DAILY } from "../config";
 import { STATUS_COLORS, STATUS_LABELS } from "../office/sprite";
 import type { AvatarClick, ChatMessage, MediaSession, OfficeUiState, Toast } from "../office/types";
 import { ChatPanel, type ChatTarget } from "./ChatPanel";
+import { DailyEditor } from "./DailyEditor";
 import { PeoplePanel } from "./PeoplePanel";
 import { StatusMenu } from "./StatusMenu";
 
 const INITIAL_UI: OfficeUiState = {
   online: 1, reconnecting: false, people: [], zone: "", inPrivate: false,
   status: "disponivel", muted: false, hasMic: true, needTap: false,
+  zoneId: "", overview: false, daily: { ...DEFAULT_DAILY, updatedAt: 0 },
 };
 
 type Panel = "people" | "chat" | null;
@@ -24,6 +27,9 @@ export function Office({ session }: { session: MediaSession }) {
   const [target, setTarget] = useState<ChatTarget>({ scope: "all" });
   const [unread, setUnread] = useState(0);
   const [showHint, setShowHint] = useState(true);
+  const [editDaily, setEditDaily] = useState(false);
+  const dailyUrlRef = useRef("");
+  dailyUrlRef.current = ui.daily.url;
   const panelRef = useRef<Panel>(null);
   panelRef.current = panel;
   const seen = useRef(0);
@@ -46,6 +52,11 @@ export function Office({ session }: { session: MediaSession }) {
         setTimeout(() => dismiss(t.id), 9000);
       },
       onAvatarClick: setMenu,
+      onDailyClick: () => {
+        // telão: abre o Meet se tiver link, senão abre o editor
+        if (dailyUrlRef.current) window.open(dailyUrlRef.current, "_blank", "noopener");
+        else setEditDaily(true);
+      },
     });
     engineRef.current = engine;
     engine.start();
@@ -78,6 +89,15 @@ export function Office({ session }: { session: MediaSession }) {
       <header className="bar top">
         <h1>Escritório <span className="accent">Movtec</span></h1>
         {ui.zone && <div className="zone-pill">{ui.inPrivate ? "🔒" : "📍"} {ui.zone}</div>}
+        {ui.daily.url ? (
+          <a className="daily-btn" href={ui.daily.url} target="_blank" rel="noopener noreferrer" title="Entrar no Meet">
+            🎥 <span className="hide-sm">{ui.daily.title}</span>
+          </a>
+        ) : (
+          <button className="daily-btn" onClick={() => setEditDaily(true)} title="Adicionar link da Daily">
+            🎥 <span className="hide-sm">{ui.daily.title}</span> +
+          </button>
+        )}
         <div className="online">{ui.reconnecting ? "reconectando…" : `${ui.online} online`}</div>
       </header>
 
@@ -85,7 +105,7 @@ export function Office({ session }: { session: MediaSession }) {
         <div className="stage">
           <canvas ref={canvasRef} />
           <div className="hint" style={{ opacity: showHint ? 1 : 0 }}>
-            Toque no mapa para andar · toque numa pessoa para acenar
+            Toque no mapa para andar · numa cadeira para sentar · numa pessoa para acenar
           </div>
 
           {menu && menuPerson && (
@@ -114,6 +134,33 @@ export function Office({ session }: { session: MediaSession }) {
                 </div>
               </div>
             ))}
+          </div>
+
+          {ui.zoneId === "reuniao" && (
+            <div className="daily-card">
+              <div className="daily-info">
+                <b>🎥 {ui.daily.title}</b>
+                <span className="muted-text">{ui.daily.time || "Sala de Reunião"}</span>
+              </div>
+              {ui.daily.url ? (
+                <a className="daily-join" href={ui.daily.url} target="_blank" rel="noopener noreferrer">Entrar no Meet</a>
+              ) : (
+                <button className="primary" onClick={() => setEditDaily(true)}>Adicionar link</button>
+              )}
+              <button className="ghost" onClick={() => setEditDaily(true)} title="Editar Daily">✏️</button>
+            </div>
+          )}
+
+          <div className="zoom">
+            <button onClick={() => engine()?.zoomBy(1.2)} title="Aproximar">＋</button>
+            <button onClick={() => engine()?.zoomBy(1 / 1.2)} title="Afastar">－</button>
+            <button
+              className={ui.overview ? "active" : ""}
+              onClick={() => engine()?.setOverview(!ui.overview)}
+              title={ui.overview ? "Voltar pro meu bonequinho" : "Ver o escritório inteiro"}
+            >
+              {ui.overview ? "🎯" : "🗺️"}
+            </button>
           </div>
 
           {ui.needTap && (
@@ -146,6 +193,10 @@ export function Office({ session }: { session: MediaSession }) {
           </aside>
         )}
       </div>
+
+      {editDaily && (
+        <DailyEditor daily={ui.daily} onSave={(d) => engine()?.setDaily(d)} onClose={() => setEditDaily(false)} />
+      )}
 
       <footer className="bar bottom">
         <StatusMenu status={ui.status} onChange={(s) => engine()?.setStatus(s)} />

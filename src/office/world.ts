@@ -13,6 +13,9 @@ export const SPEED = 4.5 * TILE;
 export const HEAR_FULL = 2 * TILE;
 export const HEAR_MAX = 4.5 * TILE;
 
+/** Telão da sala de reunião (mostra a Daily; tocar nele abre o Meet). Em tiles. */
+export const DAILY_SCREEN = { x: 30, w: 6 };
+
 export const SPAWN: Point = { x: 19.5 * TILE, y: 11.5 * TILE };
 
 // ------------------------------------------------------------------ chão e paredes
@@ -87,7 +90,7 @@ export function zoneAt(p: Point): Zone {
 export type FurnKind =
   | "desk" | "chair" | "plant" | "bigPlant" | "shelf" | "sofa" | "sofaUp" | "coffeeTable"
   | "meetingTable" | "pingpong" | "beanbag" | "counter" | "fridge" | "roundTable" | "cooler"
-  | "tv" | "whiteboard" | "rug" | "lamp";
+  | "tv" | "whiteboard" | "rug" | "lamp" | "cabinet";
 
 export interface Furn {
   kind: FurnKind;
@@ -113,6 +116,7 @@ function desk(x: number, y: number, color: string) {
 // tapetes primeiro (desenhados por baixo)
 add("rug", 16, 15, 6, 3, false, { color: "#6b6ec2" });
 add("rug", 31, 22, 6, 3, false, { color: "#cfe3f5" });
+add("rug", 28, 2, 10, 5, false, { color: "#8e9fcb" });
 
 // Gestão — 2 mesas
 desk(2, 3, "#7c5cff");
@@ -143,11 +147,15 @@ for (const x of [30, 32, 34, 36]) {
   add("chair", x - 0.5, 2, 2, 1, false, { facing: "down" });
   add("chair", x - 0.5, 6, 2, 1, false, { facing: "up" });
 }
-add("tv", 31, 0, 4, 1, false);
+add("chair", 28, 4, 1, 1, false, { facing: "right" });
+add("chair", 37, 4, 1, 1, false, { facing: "left" });
+add("tv", DAILY_SCREEN.x, 0, DAILY_SCREEN.w, 1, false);
 add("bigPlant", 27, 1);
 add("bigPlant", 38, 1);
 add("plant", 27, 8);
 add("plant", 38, 8);
+add("cabinet", 34, 8, 3, 1);
+add("lamp", 28, 7);
 
 // Produto & Design — 4 mesas
 desk(2, 15, "#ec4899");
@@ -189,6 +197,26 @@ add("fridge", 38, 21);
 add("roundTable", 34, 22, 2, 2);
 add("plant", 27, 24);
 add("plant", 38, 24);
+
+// ------------------------------------------------------------------ assentos
+export interface Seat extends Point {
+  facing: "down" | "up" | "left" | "right";
+}
+/** Onde o bonequinho fica quando senta em cada cadeira (pés um pouco abaixo do assento). */
+export const SEATS: Seat[] = FURNITURE.filter((f) => f.kind === "chair").map((f) => ({
+  x: (f.x + f.w / 2) * TILE,
+  y: (f.y + f.h / 2) * TILE + 6,
+  facing: f.facing ?? "down",
+}));
+
+export function seatAt(p: Point, maxDist = 22): Seat | null {
+  let best: Seat | null = null, bestD = maxDist;
+  for (const s of SEATS) {
+    const d = Math.hypot(s.x - p.x, s.y - 6 - p.y);
+    if (d <= bestD) { best = s; bestD = d; }
+  }
+  return best;
+}
 
 // ------------------------------------------------------------------ colisão
 const SOLID: boolean[][] = FLOOR.map((row) => row.map((f) => f === "wall"));

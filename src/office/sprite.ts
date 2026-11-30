@@ -45,6 +45,7 @@ export const SPRITE_H = 21;
  */
 export function drawCharacter(
   ctx: CanvasRenderingContext2D, cx: number, footY: number, look: Look, dir: Dir, frame: number, p = 2,
+  sitting = false,
 ) {
   const skin = SKINS[look.skin] ?? SKINS[0];
   const hairC = HAIR_COLORS[look.hairColor] ?? HAIR_COLORS[0];
@@ -56,21 +57,30 @@ export function drawCharacter(
   const left = cx - (SPRITE_W / 2) * p;
   const top = footY - SPRITE_H * p;
   const mirror = dir === "left";
+  // sentado: o corpo desce 3 linhas e as pernas dobram
+  const shift = sitting ? 3 : 0;
   const px = (col: number, row: number, w: number, h: number, color: string) => {
     const c = mirror ? SPRITE_W - col - w : col;
     ctx.fillStyle = color;
-    ctx.fillRect(left + c * p, top + (row + 1) * p, w * p, h * p);
+    ctx.fillRect(left + c * p, top + (row + 1 + shift) * p, w * p, h * p);
   };
+  if (sitting) frame = 0;
 
   const legA = frame === 1 ? -1 : 0; // levanta uma perna
   const legB = frame === 2 ? -1 : 0;
 
   if (dir === "down" || dir === "up") {
     // pernas e sapatos
-    px(4, 15, 3, 3 + legA, pants);
-    px(7, 15, 3, 3 + legB, pants);
-    px(4, 18 + legA, 3, 1, shoes);
-    px(7, 18 + legB, 3, 1, shoes);
+    if (!sitting) {
+      px(4, 15, 3, 3 + legA, pants);
+      px(7, 15, 3, 3 + legB, pants);
+      px(4, 18 + legA, 3, 1, shoes);
+      px(7, 18 + legB, 3, 1, shoes);
+    } else if (dir === "down") {
+      px(4, 15, 6, 1, pants); // coxas pra frente
+      px(4, 16, 2, 1, shoes);
+      px(8, 16, 2, 1, shoes);
+    }
     // corpo e braços
     px(3, 9, 8, 6, shirt);
     px(3, 14, 8, 1, shade(shirt, -30));
@@ -106,10 +116,16 @@ export function drawCharacter(
   } else {
     // de lado (direita; esquerda é espelhado)
     const stepA = frame === 1 ? 1 : frame === 2 ? -1 : 0;
-    px(5 + stepA, 15, 2, 3, pants);
-    px(7 - stepA, 15, 2, 3, shade(pants, -15));
-    px(5 + stepA, 18, 3, 1, shoes);
-    px(7 - stepA, 18, 3, 1, shoes);
+    if (!sitting) {
+      px(5 + stepA, 15, 2, 3, pants);
+      px(7 - stepA, 15, 2, 3, shade(pants, -15));
+      px(5 + stepA, 18, 3, 1, shoes);
+      px(7 - stepA, 18, 3, 1, shoes);
+    } else {
+      px(5, 14, 6, 2, pants); // coxas na horizontal
+      px(10, 16, 2, 2, pants);
+      px(10, 18, 3, 1, shoes);
+    }
     px(4, 9, 6, 6, shirt);
     px(4, 14, 6, 1, shade(shirt, -30));
     px(6 + (frame === 0 ? 0 : stepA), 10, 2, 4, shade(shirt, -20));
@@ -132,7 +148,7 @@ export function drawAvatarFull(
   ctx: CanvasRenderingContext2D,
   a: {
     x: number; y: number; name: string; look: Look; dir: Dir; status: Status; muted: boolean;
-    speaking: boolean; bubble: { text: string; until: number } | null; waveUntil: number;
+    speaking: boolean; bubble: { text: string; until: number } | null; waveUntil: number; sitting: boolean;
   },
   frame: number, isMe: boolean, now: number,
 ) {
@@ -149,10 +165,17 @@ export function drawAvatarFull(
     ctx.ellipse(x, y, 15 + Math.sin(now / 110) * 1.5, 6, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
-  drawCharacter(ctx, x, y, a.look, a.dir, frame);
+  drawCharacter(ctx, x, y, a.look, a.dir, frame, 2, a.sitting);
+  if (a.sitting && a.dir === "up") {
+    // encosto da cadeira por cima das costas
+    ctx.fillStyle = "#2c2e3b";
+    ctx.beginPath();
+    ctx.roundRect(x - 10, y - 2, 20, 8, 4);
+    ctx.fill();
+  }
 
   // nome
-  const headTop = y - SPRITE_H * 2 - 4;
+  const headTop = y - SPRITE_H * 2 - 4 + (a.sitting ? 6 : 0);
   ctx.font = "600 11px system-ui, sans-serif";
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";

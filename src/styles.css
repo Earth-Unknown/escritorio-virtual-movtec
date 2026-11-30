@@ -328,3 +328,101 @@ input, select {
   .creator { flex-direction: column; align-items: center; }
   .options { width: 100%; }
 }
+
+/* ---------- daily ---------- */
+.daily-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #1a7f4b;
+  color: #fff;
+  text-decoration: none;
+  white-space: nowrap;
+}
+button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
+.daily-card {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 10px 12px;
+  box-shadow: 0 10px 30px #0009;
+  z-index: 12;
+  max-width: calc(100% - 24px);
+  animation: pop 0.25s ease-out;
+}
+.daily-info { display: flex; flex-direction: column; font-size: 14px; min-width: 0; }
+.daily-info span { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.daily-join {
+  background: #1a7f4b;
+  color: #fff;
+  text-decoration: none;
+  font-weight: 700;
+  padding: 10px 14px;
+  border-radius: 12px;
+  white-space: nowrap;
+}
+
+/* ---------- zoom ---------- */
+.zoom {
+  position: absolute;
+  right: 10px;
+  bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 11;
+}
+.zoom button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 14px #0007;
+  font-size: 17px;
+}
+.zoom button.active { background: var(--acc); }
+@media (max-width: 760px) {
+  .daily-card { bottom: 70px; }
+}
+
+/* ---------- modal ---------- */
+.modal-bg {
+  position: fixed;
+  inset: 0;
+  background: #0009;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 50;
+}
+.modal {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 18px;
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.modal h3 { margin: 0; }
+.modal p { margin: 0 0 6px; font-size: 13px; }
+.modal label { font-size: 12px; color: var(--muted); margin-top: 6px; }
+.modal input { width: 100%; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.error { color: var(--bad); font-size: 12px; }
+.small-note { font-size: 11px; margin-top: 4px; }

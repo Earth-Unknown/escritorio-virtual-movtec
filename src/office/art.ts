@@ -254,9 +254,19 @@ function drawFurniture(ctx: Ctx, f: Furn) {
       r(ctx, x + 17, y + 12, 4, 3, "#ef4444");
       break;
     case "tv":
-      r(ctx, x + 4, y + 4, w - 8, TILE - 10, "#1f2130");
-      r(ctx, x + 7, y + 7, w - 14, TILE - 16, "#2d3556");
-      for (let i = 0; i < 6; i++) r(ctx, x + 14 + i * 16, y + TILE - 12 - ((i * 5) % 12), 8, (i * 5) % 12 + 3, "#7c5cff");
+      // telão: o texto da Daily é desenhado por cima, ao vivo, pelo motor
+      rr(ctx, x + 2, y + 1, w - 4, TILE - 3, 3, "#14121f");
+      r(ctx, x + 5, y + 4, w - 10, TILE - 9, "#2a2350");
+      r(ctx, x + w / 2 - 10, y + TILE - 3, 20, 3, "#14121f");
+      break;
+    case "cabinet":
+      r(ctx, x + 2, y - 4, w - 4, TILE - 2, "#8b5a3c");
+      r(ctx, x + 2, y - 4, w - 4, 4, "#a06a47");
+      for (let i = 0; i < f.w; i++) r(ctx, x + i * TILE + 6, y + 4, TILE - 12, 16, "#6e4630");
+      rr(ctx, x + 10, y - 14, 7, 10, 2, "#ffffff");
+      rr(ctx, x + 20, y - 14, 7, 10, 2, "#ffffff");
+      r(ctx, x + w - 30, y - 16, 16, 12, "#3a3a44");
+      circle(ctx, x + w - 10, y - 10, 5, "#4cc27a");
       break;
     case "whiteboard":
       r(ctx, x + 2, y + 6, w - 4, TILE - 10, "#ffffff");
