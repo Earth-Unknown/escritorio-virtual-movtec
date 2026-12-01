@@ -1,4 +1,4 @@
-import { FLOOR, TILE, zoneAt, OUTDOOR_TREES, OUTDOOR_BENCHES } from "./world";
+import { FLOOR, TILE, zoneAt, OUTDOOR_TREES, OUTDOOR_BENCHES, FOUNTAIN } from "./world";
 import type { Point } from "./types";
 const KEY="movtec-garden-v2";
 export type Seed="flor"|"horta"|"arvore";
@@ -80,6 +80,18 @@ export function gardenSprites(time:number):Sprite[]{
  }});}
  for(const t of [{x:69,y:13},{x:89,y:13},{x:73,y:30},{x:64,y:30}]){const x=(t.x+.5)*TILE,y=(t.y+.5)*TILE;result.push({x,y,paint:c=>{rect(c,"#40505a",x-2,y-44,4,44);rect(c,"#70818a",x-1,y-43,1,40);rect(c,"#3c4a54",x-8,y-49,16,6);rect(c,"#e8d5a7",x-6,y-43,12,4);}});}
  for(const t of OUTDOOR_BENCHES){const x=(t.x+.5)*TILE,y=(t.y+.5)*TILE;result.push({x,y,paint:c=>{rect(c,"#484843",x-19,y-4,4,7);rect(c,"#484843",x+15,y-4,4,7);rect(c,"#99775a",x-20,y-15,40,6);rect(c,"#b38d68",x-20,y-8,40,6);rect(c,"#b38d68",x-20,y-21,40,5);}});}
+ const fx=FOUNTAIN.x*TILE,fy=FOUNTAIN.y*TILE;
+ result.push({x:fx,y:fy,paint:c=>{
+  const oval=(color:string,x:number,y:number,rx:number,ry:number)=>{c.fillStyle=color;c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fill();};
+  oval("#30463a55",fx+4,fy+5,46,20);oval("#766d60",fx,fy,43,19);oval("#ccb99a",fx,fy-7,43,18);oval("#8b8778",fx,fy-7,36,14);oval("#5babae",fx,fy-8,33,12);oval("#84cfca",fx,fy-10,27,9);
+  rect(c,"#95816a",fx-7,fy-37,14,28);rect(c,"#e5cdae",fx-4,fy-37,5,27);oval("#b9a58a",fx,fy-35,24,9);oval("#6caeb1",fx,fy-38,19,6);
+  rect(c,"#e3c9a4",fx-4,fy-52,8,14);oval("#d9bf9b",fx,fy-53,9,4);
+  c.strokeStyle="#d8fcf0aa";c.lineWidth=1;for(let i=0;i<7;i++){const dx=(i-3)*5;c.beginPath();c.moveTo(fx+dx,fy-38);c.quadraticCurveTo(fx+dx*1.35,fy-22,fx+dx*1.4,fy-9);c.stroke();const t=(time/520+i*.19)%1;rect(c,"#f4f9da",fx+dx*1.3,fy-38+t*29,2,3);}
+ }});
+ for(const [tx,ty] of [[96,8],[109,8],[96,18],[109,18],[100,32],[106,34],[97,37]]){
+  const x=(tx+.5)*TILE,y=(ty+.5)*TILE;result.push({x,y,paint:c=>{rect(c,"#3b483b55",x-18,y-3,36,7);rect(c,"#745c48",x-1,y-31,3,31);const colors=["#f2d7b4","#b97570","#f2d7b4"];for(let i=0;i<3;i++)rect(c,colors[i],x-21+i*14,y-35+Math.abs(i-1)*3,14,11);rect(c,"#9b635c",x-22,y-24,44,3);}});
+ }
+ for(let i=0;i<48;i++){const x=(69+(i*17%45))*TILE+Math.sin(i*13+time/3600)*18,y=(2+(i*11%27))*TILE;result.push({x,y,paint:c=>{const a=(Math.sin(time/500+i)+1)/2;if(a>.4){rect(c,"#eacb7c55",x-3,y-18,7,7);rect(c,"#fff0b5",x,y-15,2,2);}}});}
  return result;
 }
 export function paintGarden(ctx:CanvasRenderingContext2D,time:number){for(const item of gardenSprites(time).sort((a,b)=>a.y-b.y))item.paint(ctx);}

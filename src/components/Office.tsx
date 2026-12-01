@@ -52,7 +52,7 @@ export function Office({ session }: { session: MediaSession }) {
   const [shopOpen, setShopOpen] = useState(false);
   const engineRef = useRef<OfficeEngine | null>(null);
   const [ui, setUi] = useState<OfficeUiState>(INITIAL_UI);
-  const [view, setView] = useState<"iso" | "top" | "first">("iso");
+  const [view, setView] = useState<"iso" | "first">("iso");
   const [gardenMessage,setGardenMessage]=useState("");
   const [seed,setSeed]=useState<Seed>("flor");
   const [software3D,setSoftware3D]=useState(false);
@@ -205,7 +205,7 @@ export function Office({ session }: { session: MediaSession }) {
             </Suspense>
           </GameBoundary>)}
           <div className="view-switch" role="group" aria-label="Câmera">
-            {([ ["iso","Isométrica"],["top","Top-down"],["first","1ª pessoa"] ] as const).map(([id,label])=><button type="button" key={id} aria-pressed={view===id} onClick={()=>setView(id)}>{label}</button>)}
+            {([ ["iso","Isométrica"],["first","1ª pessoa"] ] as const).map(([id,label])=><button type="button" key={id} aria-pressed={view===id} onClick={()=>setView(id)}>{label}</button>)}
             {view==="first"&&<button onClick={()=>setSoftware3D(v=>!v)}>{software3D?"Babylon":"Modo leve"}</button>}
           </div>
           <div className="hint" style={{ opacity: showHint ? 1 : 0 }}>

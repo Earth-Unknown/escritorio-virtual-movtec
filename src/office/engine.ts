@@ -15,7 +15,7 @@ import type {
 import { VoiceMesh, audioLevel } from "./voice";
 import { cleanDecor, defaultDecor, ownerKey, type DeskDecor } from "./decor";
 import {
-  BOARDS, COLS, DESKS, EXTRA_SLOTS, activateExtraDesk, extraDeskIds, FURNITURE, HUG_DURATION, MURALS, ROWS, SCREENS, SPAWN, SPEED, TILE, audibility, clearSegment, findPath, isBlocked, isNear, seatAt, seatApproaches, zoneAt, zoneById,
+  waterAt, BOARDS, COLS, DESKS, EXTRA_SLOTS, activateExtraDesk, extraDeskIds, FURNITURE, HUG_DURATION, MURALS, ROWS, SCREENS, SPAWN, SPEED, TILE, audibility, clearSegment, findPath, isBlocked, isNear, seatAt, seatApproaches, zoneAt, zoneById,
   zoneOfTile, type Furn, type Seat, type Zone,
 } from "./world";
 
@@ -1741,9 +1741,9 @@ export class OfficeEngine {
     this.sendPos(true);
   }
 
-  private viewMode: "iso" | "top" | "first" = "iso";
+  private viewMode: "iso" | "first" = "iso";
   private viewYaw = 0;
-  setViewMode(mode: "iso" | "top" | "first", yaw = 0) { this.viewMode=mode; this.viewYaw=yaw; this.scene.setTopDown(mode==="top"); }
+  setViewMode(mode: "iso" | "first", yaw = 0) { this.viewMode=mode; this.viewYaw=yaw; this.scene.setTopDown(false); }
   getViewAvatars() { return this.avatarStates(); }
   garden(action:GardenAction,seed:Seed){const result=gardenAction(this.me,action,seed);if(result.changed)this.broadcast("garden-sync",gardenState());return result.message;}
 
@@ -1791,7 +1791,7 @@ export class OfficeEngine {
     const hugging = (me.hugUntil ?? 0) > performance.now();
     if (hugging) vx = vy = 0;
     const sprint = this.runMode || k.has("shift");
-    const speed = SPEED * (sprint ? RUN_MULTIPLIER : 1);
+    const speed = SPEED * (waterAt(me) ? .48 : sprint ? RUN_MULTIPLIER : 1);
 
     if (vx || vy) {
       this.path = [];
@@ -1800,7 +1800,7 @@ export class OfficeEngine {
       this.standUp();
       if (me.sitting) return;
       before = { x: me.x, y: me.y };
-      const ground = this.viewMode==="iso" ? this.scene.floorDelta(vx,vy) : this.viewMode==="top" ? {x:vx,y:vy} : {
+      const ground = this.viewMode==="iso" ? this.scene.floorDelta(vx,vy) : {
         x:vx*Math.cos(this.viewYaw)-vy*Math.sin(this.viewYaw), y:vx*Math.sin(this.viewYaw)+vy*Math.cos(this.viewYaw)
       };
       vx = ground.x; vy = ground.y;
