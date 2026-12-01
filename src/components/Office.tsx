@@ -7,6 +7,7 @@ import { MusicModal, LazerPlayer } from "./Music";
 /** Rádio lo-fi ao vivo: toca na Sala de Música sempre que ninguém colocou música própria. */
 const RADIO_IDS = ["jfKfPfyJRdk", "5qap5aO4i9A", "4xDzrJKXOOY"];
 import { MuralPanel } from "./MuralPanel";
+import { MURALS } from "../office/world";
 import { CafeMenu } from "./CafeMenu";
 import { Pong, RankList } from "./Pong";
 import { Shop } from "./Shop";
@@ -42,6 +43,7 @@ export function Office({ session }: { session: MediaSession }) {
   const [radioIndex, setRadioIndex] = useState(0);
   const [rankOpen, setRankOpen] = useState(false);
   const [muralOpen, setMuralOpen] = useState(false);
+  const [muralBoard, setMuralBoard] = useState("mural");
   const [shopOpen, setShopOpen] = useState(false);
   const engineRef = useRef<OfficeEngine | null>(null);
   const [ui, setUi] = useState<OfficeUiState>(INITIAL_UI);
@@ -115,7 +117,7 @@ export function Office({ session }: { session: MediaSession }) {
       onScreen: (id) => (id === "lazer" ? setMusicOpen(true) : id === "pong" ? setRankOpen(true) : setTvOpen(id)),
       onBoard: setBoardOpen,
       onBoardChange: () => setBoardVersion((v) => v + 1),
-      onMural: () => setMuralOpen(true),
+      onMural: (id) => { setMuralBoard(id); setMuralOpen(true); },
       onAvatarClick: setMenu,
       onDailyClick: () => {
         // telão: abre o Meet se tiver link, senão abre o editor
@@ -174,7 +176,7 @@ export function Office({ session }: { session: MediaSession }) {
             🎥 <span className="hide-sm">{ui.daily.title}</span> +
           </button>
         )}
-        <button className="mural-btn" onClick={() => setMuralOpen(true)} title="Links e recados da equipe">
+        <button className="mural-btn" onClick={() => { setMuralBoard(MURALS.find((m) => m.id === session.profile.team)?.id ?? "mural"); setMuralOpen(true); }} title="Links e recados da equipe">
           📌 <span className="hide-sm">Links</span>{ui.mural.length > 0 && <small>{ui.mural.length}</small>}
         </button>
         <button className="mural-btn" onClick={() => { setShopOpen(true); const id = engineRef.current?.myDeskId(); if (id) engineRef.current?.focusDesk(id); }} title="Montar a sua mesa">
@@ -394,7 +396,10 @@ export function Office({ session }: { session: MediaSession }) {
       {muralOpen && (
         <MuralPanel
           items={ui.mural}
-          onAdd={(t, u, c) => !!engine()?.addMural(t, u, c)}
+          boards={MURALS}
+          board={muralBoard}
+          onBoard={setMuralBoard}
+          onAdd={(t, u, c) => !!engine()?.addMural(t, u, c, muralBoard)}
           onRemove={(id) => engine()?.removeMural(id)}
           onClose={() => setMuralOpen(false)}
         />

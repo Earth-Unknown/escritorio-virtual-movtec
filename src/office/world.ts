@@ -45,7 +45,12 @@ export const BOARDS = [
 ];
 
 /** Mural de cortiça de pé (links e recados), no lado direito da Sala do HelpDesk. Em tiles. */
-export const MURALS = [{ id: "mural", x: 8.2, w: 2.6, z: 20.45, name: "Mural do HelpDesk" }];
+export const MURALS = [
+  { id: "mural", x: 8.2, w: 2.6, z: 20.45, name: "Mural do HelpDesk" },
+  { id: "infra", x: 12.2, w: 2.6, z: 20.45, name: "Mural da Infra" },
+  { id: "marketing", x: 27.2, w: 2.6, z: 20.45, name: "Mural do Marketing" },
+  { id: "dev", x: 21.2, w: 2.6, z: 8.45, name: "Mural do Dev" },
+];
 
 export const SPAWN: Point = { x: 22 * TILE, y: 13.5 * TILE };
 
@@ -232,6 +237,7 @@ add("shelf", 19, 6, 1, 2, true, { facing: "right" });
 add("cooler", 26, 1);
 add("bigPlant", 26, 9);
 add("plant", 19, 1);
+add("poster", 21, 8, 3, 1, true); // pés do mural do Dev
 
 // Sala da Daily (livre para todos; voz só entre quem está dentro)
 add("meetingTable", 32, 4, 7, 2);
@@ -263,7 +269,8 @@ desk(13, 18, "#64748b", "dual");
 desk(17, 18, "#0ea5e9", "dual");
 desk(13, 22, "#f97316", "laptop");
 desk(17, 22, "#a855f7", "dual");
-desk(15, 25, "#10b981", "laptop");
+desk(19, 20, "#10b981", "laptop");
+add("poster", 12, 20, 3, 1, true); // pés do mural da Infra
 add("server", 21, 17, 2, 1);
 add("server", 21, 20, 2, 1);
 add("server", 21, 23, 2, 1);
@@ -278,6 +285,7 @@ add("beanbag", 31, 23, 1, 1, true, { color: "#facc15" });
 add("coffeeTable", 28, 23, 2, 1);
 add("plant", 25, 16);
 add("bigPlant", 32, 26);
+add("poster", 27, 20, 3, 1, true); // pés do mural do Marketing
 
 // Copa — balcão, geladeira e mesas com cadeiras
 add("counter", 34, 16, 3, 1);

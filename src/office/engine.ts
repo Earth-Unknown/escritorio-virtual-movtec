@@ -65,7 +65,7 @@ export interface EngineCallbacks {
   /** o quadro mudou (para atualizar a tela de desenho aberta) */
   onBoardChange: (id: string) => void;
   /** tocou no mural de links */
-  onMural: () => void;
+  onMural: (id: string) => void;
 }
 
 function officeId() {
@@ -590,12 +590,12 @@ export class OfficeEngine {
   }
 
   // ---------------- mural de links
-  addMural(title: string, url: string, color: string) {
+  addMural(title: string, url: string, color: string, board = "mural") {
     const t = title.trim().slice(0, 60);
     const u = url.trim();
     if (!t || (u && !isSafeUrl(u))) return false;
     const item: MuralItem = {
-      id: officeId(), title: t, url: u.slice(0, 400),
+      id: officeId(), board: MURALS.some((m) => m.id === board) ? board : "mural", title: t, url: u.slice(0, 400),
       color: MURAL_COLORS.includes(color) ? color : MURAL_COLORS[0], by: this.me.name, ts: Date.now(),
     };
     this.applyMuralAdd(item);
@@ -1458,7 +1458,7 @@ export class OfficeEngine {
       return;
     }
     if (pick.kind === "mural") {
-      this.cb.onMural();
+      this.cb.onMural(pick.id);
       return;
     }
     if (pick.kind === "floor" && this.nearFurniture("counter") && this.pointOnFurniture(pick, "counter")) { this.interact(); return; }
@@ -1680,10 +1680,10 @@ export class OfficeEngine {
 
   /** Mural de cortiça: título em faixa de madeira e cartões com pino, nome e endereço. */
   private drawMural() {
-    const all = this.mural.items;
     const MAX = 6;
-    const items = all.slice(-MAX).reverse(); // mais novos primeiro
     for (const m of MURALS) {
+      const all = this.mural.items.filter((i) => (i.board ?? "mural") === m.id);
+      const items = all.slice(-MAX).reverse(); // mais novos primeiro
       this.scene.drawScreen("mural:" + m.id, (ctx, w, h) => {
         // cortiça
         ctx.fillStyle = "#c99a62";
@@ -1916,7 +1916,7 @@ export function drawBoardOn(ctx: CanvasRenderingContext2D, w: number, h: number,
 
 function validMural(x: unknown): x is MuralItem {
   const m = x as MuralItem;
-  return !!m && typeof m.id === "string" && typeof m.title === "string" && m.title.length <= 60 &&
+  return !!m && typeof m.id === "string" && (m.board === undefined || (typeof m.board === "string" && m.board.length <= 20)) && typeof m.title === "string" && m.title.length <= 60 &&
     typeof m.url === "string" && (m.url === "" || (isSafeUrl(m.url) && m.url.length <= 400)) &&
     typeof m.color === "string" && /^#[0-9a-f]{6}$/i.test(m.color) && typeof m.by === "string" && Number.isFinite(m.ts);
 }

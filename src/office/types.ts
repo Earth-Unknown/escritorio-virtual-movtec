@@ -151,6 +151,8 @@ export interface BoardState {
 /** Cartão do mural: link (com url) ou recado (sem url). */
 export interface MuralItem {
   id: string;
+  /** qual mural (padrão: o do HelpDesk) */
+  board?: string;
   title: string;
   url: string;
   color: string;

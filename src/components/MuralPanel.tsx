@@ -4,13 +4,16 @@ import type { MuralItem } from "../office/types";
 
 interface Props {
   items: MuralItem[];
+  boards: { id: string; name: string }[];
+  board: string;
+  onBoard: (id: string) => void;
   onAdd: (title: string, url: string, color: string) => boolean;
   onRemove: (id: string) => void;
   onClose: () => void;
 }
 
 /** Mural da equipe: links mais usados (abrem numa aba nova) e recados. Todo mundo vê e cadastra. */
-export function MuralPanel({ items, onAdd, onRemove, onClose }: Props) {
+export function MuralPanel({ items, boards, board, onBoard, onAdd, onRemove, onClose }: Props) {
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [color, setColor] = useState(MURAL_COLORS[0]);
@@ -18,7 +21,7 @@ export function MuralPanel({ items, onAdd, onRemove, onClose }: Props) {
   const [filter, setFilter] = useState("");
 
   const fixedUrl = url.trim() && !/^https?:\/\//i.test(url.trim()) ? "https://" + url.trim() : url.trim();
-  const shown = items.filter((i) => (i.title + " " + i.url).toLowerCase().includes(filter.toLowerCase()));
+  const shown = items.filter((i) => (i.board ?? "mural") === board).filter((i) => (i.title + " " + i.url).toLowerCase().includes(filter.toLowerCase()));
 
   function add() {
     if (!title.trim()) return setError("Dê um nome pro link ou recado.");
@@ -36,6 +39,14 @@ export function MuralPanel({ items, onAdd, onRemove, onClose }: Props) {
         <div className="board-head">
           <h3>📌 Links e recados da equipe</h3>
           <button className="x" onClick={onClose}>×</button>
+        </div>
+
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "4px 0 8px" }}>
+          {boards.map((b) => (
+            <button key={b.id} className={b.id === board ? "primary" : "ghost"} onClick={() => onBoard(b.id)}>
+              {b.name.replace("Mural d", "D")}
+            </button>
+          ))}
         </div>
 
         {items.length > 6 && (
