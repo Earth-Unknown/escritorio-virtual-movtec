@@ -160,6 +160,7 @@ function hairSheet(image: HTMLImageElement, color: string) {
 export function avatarLayerIds(look: Look, detailed = false) {
   const body = avatarSprite(look);
   if (body.startsWith("chibi-")) return [body, body + "-detail"];
+  if (look.model===13||look.model===14) return [body,body+"-actions",body+"-gestures",body+"-run"];
   const art = !(look.body && look.hairLength) && (hairArt[look.hair] ?? (look.body && bodyHair[look.hair]));
   return [body, body+"-motion", ...(detailed && body.startsWith("body-") ? [body+"-detail",body+"-motion-detail"] : []), ...(art ? ["hair-"+art] : [])];
 }
@@ -280,10 +281,10 @@ export function paintCharacter(ctx: CanvasRenderingContext2D, look: Look, name: 
   const feeding = eating && elapsed >= 155 && elapsed < 1150 && Math.floor((elapsed - 155) / 300) % 2 === 0;
   const walking = moving && pose === "stand" && !eating;
   const side = dir === "right" || dir === "left";
-  const facing = eating || pose === "wave" ? "down" : dir;
+  const facing = eating || pose === "wave" ? "down" : pose==="hug"&&!team&&!side ? "right" : dir;
   const row = facing === "up" ? 2 : facing === "down" ? 0 : 1;
   const phase = Math.floor(travel === undefined ? time / (running ? 73 : 112) : travel / (running ? 16 : 13)) % 4;
-  const gesture = !team && (seated || feeding || (pose === "hug" && side)) ? sprite(body + "-gestures") : undefined;
+  const gesture = !team && (seated || feeding || pose === "hug") ? sprite(body + "-gestures") : undefined;
   const waving = !team && pose === "wave" && !eating ? sprite(body + "-actions") : undefined;
   const run = !team && walking && running ? sprite(body + "-run") : undefined;
   const detail = detailed && body.startsWith("body-") && sprite(body+"-detail") && sprite(body+"-motion-detail");

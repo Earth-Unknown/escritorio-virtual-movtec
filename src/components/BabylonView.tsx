@@ -4,6 +4,7 @@ import type { OfficeEngine } from "../office/engine";
 import { FLOOR, FURNITURE, COLS, ROWS, TILE, zoneAt, waterAt, FOUNTAIN, POOL } from "../office/world";
 import { makeRoomFloor } from "../office/pixelRoom";
 import { paintCharacter } from "../office/pixelSprites";
+import { paintPet, petPose } from "../office/petSprites";
 import { PETS, petPosition, gardenPlants, carPositions, TREES, growth } from "../office/garden";
 import type { AvatarState } from "../office/pixelScene";
 const unit=(x:number)=>x/TILE;
@@ -72,11 +73,11 @@ export default function BabylonView({office,onExit}:{office:OfficeEngine;onExit:
   }};
   syncFurniture();
   const petMeshes=PETS.map(p=>{
-   const root=new TransformNode(p.kind,scene),large=p.kind==="capivara",rabbit=p.kind==="coelho";
-   cube("pet-body",0,.23,0,large?.60:.44,.35,.27,p.color,root);cube("pet-head",.24,.34,0,.23,.23,.23,p.color,root);
-   for(const dx of [-.15,.15])for(const dz of [-.08,.08])cube("pet-foot",dx,.06,dz,.09,.13,.09,p.color,root);
-   for(const dz of [-.07,.07])cube("pet-ear",.24,rabbit?.56:.47,dz,.07,rabbit?.28:.10,.07,p.color,root);
-   return {p,root};
+   const root=new TransformNode(p.kind,scene);
+   const plane=MeshBuilder.CreatePlane("pet-sprite",{width:1.25,height:1.05},scene);plane.parent=root;plane.position.y=.525;plane.billboardMode=Mesh.BILLBOARDMODE_Y;
+   const texture=new DynamicTexture("pet-texture-"+p.kind,{width:96,height:80},scene,false,Texture.NEAREST_SAMPLINGMODE);texture.hasAlpha=true;
+   const material=new StandardMaterial("pet-material-"+p.kind,scene);material.diffuseTexture=texture;material.opacityTexture=texture;material.useAlphaFromDiffuseTexture=true;material.disableLighting=true;material.backFaceCulling=false;plane.material=material;
+   return {p,root,texture,last:-Infinity};
   });
   const cars=Array.from({length:6},(_,i)=>{const root=new TransformNode("car-"+i,scene),color=carPositions(0)[i].color;cube("car-body",0,.35,0,1.9,.45,.85,color,root);cube("car-roof",0,.78,0,1.05,.5,.72,color,root);cube("windshield",.49,.79,0,.08,.36,.64,"#96b1bc",root);for(const dx of [-.62,.62])for(const dz of [-.43,.43])cube("wheel",dx,.20,dz,.34,.34,.14,"#262b30",root);return root;});
   const sphere=(name:string,x:number,y:number,z:number,d:number,color:string,parent?:TransformNode)=>{const mesh=MeshBuilder.CreateSphere(name,{diameter:d,segments:7},scene);if(parent)mesh.parent=parent;mesh.position.set(x,y,z);mesh.material=mat(color);mesh.isPickable=false;return mesh;};
@@ -143,7 +144,7 @@ export default function BabylonView({office,onExit}:{office:OfficeEngine;onExit:
    drops.forEach((d,i)=>{const t=(now/850+i/18)%1,a=i*2.399;d.position.set(fx+Math.cos(a)*(.38+t*.62),1.29-t*.81,fz+Math.sin(a)*(.38+t*.62));});
    waterGlints.forEach((m,i)=>{m.scaling.x=.7+(Math.sin(now/500+i)+1)*.5;m.position.y=.022+Math.sin(now/420+i)*.004;});
    petals.forEach((m,i)=>{const tree=TREES[i%TREES.length],t=(now/4200+i*.17)%1;m.position.set(tree.x+.5+Math.sin(t*4+i)*.95,3.4-t*3.1,-tree.y-.5+Math.cos(t*5+i)*.7);m.rotation.y=t*4+i;});
-   for(const {p,root} of petMeshes){const q=petPosition(p,now);root.position.set(unit(q.x),0,-unit(q.y));}
+   for(const pet of petMeshes){const {p,root,texture}=pet,q=petPosition(p,now);root.position.set(unit(q.x),0,-unit(q.y));if(now-pet.last>120){pet.last=now;const c=texture.getContext() as unknown as CanvasRenderingContext2D;c.clearRect(0,0,96,80);paintPet(c,p.kind,petPose(now,p.phase),now,48,80,p.kind==="capivara"?2:1.65,Math.cos(now/2200+p.phase)<0);texture.update();}}
    carPositions(now).forEach((p,i)=>{cars[i].position.set(unit(p.x),0,-unit(p.y));cars[i].rotation.y=p.reverse?Math.PI:0;});
    const plants=gardenPlants(),plantKeys=new Set(plants.map(p=>p.x+":"+p.y));
    for(const [k,v] of planted)if(!plantKeys.has(k)){v.root.dispose();planted.delete(k);}

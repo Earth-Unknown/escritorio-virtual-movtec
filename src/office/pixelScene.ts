@@ -523,10 +523,10 @@ export class OfficeScene {
         const progress = transition ? Math.min(1,Math.max(0,(time-transition.started)/180)) : 1;
         const seatedOffset = (seat?.furniture.kind === "sofa" ? 3 : 1) + 6*(1-progress)**2;
         const swimming=waterAt(a);
-        if(swimming){ctx.save();ctx.beginPath();ctx.rect(p.x-48,p.y-58,96,32);ctx.clip();}
-        paintCharacter(ctx, a.look, a.name, seat?.facing ?? a.dir, a.moving, pose, time, p.x, p.y - (seat ? seatedOffset : 0), .91,
+        if(swimming){ctx.save();ctx.beginPath();ctx.rect(p.x-48,p.y-42,96,42);ctx.clip();}
+        paintCharacter(ctx, a.look, a.name, seat?.facing ?? a.dir, a.moving, pose, time, p.x, p.y - (seat ? seatedOffset : 0)+(swimming?26:0), .91,
           a.order, a.running, a.travel,true);
-        if(swimming){ctx.restore();ctx.strokeStyle="#d8fcf2b0";ctx.lineWidth=1.5;for(let i=0;i<2;i++){ctx.beginPath();ctx.ellipse(p.x,p.y-26,13+i*6+Math.sin(time/270)*3,3+i*2,0,0,Math.PI*2);ctx.stroke();}}
+        if(swimming){ctx.restore();ctx.strokeStyle="#d8fcf2b0";ctx.lineWidth=1.5;for(let i=0;i<2;i++){ctx.beginPath();ctx.ellipse(p.x,p.y,13+i*6+Math.sin(time/270)*3,3+i*2,0,0,Math.PI*2);ctx.stroke();}}
         ctx.restore();
       } })),
     ].sort((a, b) => a.order - b.order);
@@ -559,7 +559,7 @@ export class OfficeScene {
       const label = a.name + (a.muted ? " · 🔇" : "");
       const text = bubble ? label + " · " + bubble : label;
       if (el.textContent !== text) el.textContent = text;
-      const p = this.project(positions.get(a.id)!, waterAt(a)?48:a.sitting ? (seated.get(a.id)?.facing === "up" ? 55 : 45) : 55);
+      const p = this.project(positions.get(a.id)!, waterAt(a)?34:a.sitting ? (seated.get(a.id)?.facing === "up" ? 55 : 45) : 55);
       el.style.transform = `translate(${p.x}px,${p.y}px) translate(-50%,-100%)`;
     }
   }

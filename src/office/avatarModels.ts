@@ -6,8 +6,8 @@ export const AVATAR_MODELS = [
   "Beatriz Melo", "Ana Beatriz", "Diego", "Jeans e corrente", "Brenno", "Lorraine", "SDR (referência)",
 ];
 
-/** Brenno e Lorraine são sprites "chibi" de frente (cabeça grande), com versão em dobro de resolução para o provador. */
-export const avatarModelSprite = (model: number) => model === 13 ? "chibi-brenno" : model === 14 ? "chibi-lorraine" : "team-" + model;
+/** Usa as folhas direcionais originais, incluindo os quadros de gesto e corrida. */
+export const avatarModelSprite = (model: number) => model === 13 ? "brenno" : model === 14 ? "lorraine" : "team-" + model;
 
 /** Sprite pronto do personagem (ou nada, quando ele é montado com as peças). */
 export const premadeSprite = (look: Look) => look.model && look.model < 15 ? avatarModelSprite(look.model) : undefined;

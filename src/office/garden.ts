@@ -1,5 +1,7 @@
-import { FLOOR, TILE, zoneAt, OUTDOOR_TREES, OUTDOOR_BENCHES, FOUNTAIN } from "./world";
+import { FLOOR, TILE, zoneAt, OUTDOOR_TREES, OUTDOOR_BENCHES, FOUNTAIN, isBlocked } from "./world";
 import type { Point } from "./types";
+import { paintPet, petPose, type PetKind } from "./petSprites";
+export type { PetKind } from "./petSprites";
 const KEY="movtec-garden-v2";
 export type Seed="flor"|"horta"|"arvore";
 export type GardenAction="plantar"|"regar"|"colher";
@@ -38,12 +40,11 @@ export function gardenAction(p:Point,action:GardenAction,kind:Seed){
  else if(old){if(action==="regar"){if(old.watered)return {message:"Já foi regada.",changed:false};plants.set(k,{...old,watered:now,updated:now});}else{if(growth(old)<3)return {message:"Ainda está crescendo.",changed:false};plants.set(k,{...old,removed:true,updated:now});}}
  persist();return {message:action==="plantar"?"Semente plantada!":action==="regar"?"Planta regada!":"Colheita concluída!",changed:true};
 }
-export type PetKind="capivara"|"gato"|"cachorro"|"coelho";
 export const PETS:{kind:PetKind;color:string;x:number;y:number;phase:number}[]=[
- {kind:"capivara",color:"#9b7048",x:83.5,y:11.5,phase:0},{kind:"gato",color:"#a7a3a0",x:71.5,y:17.5,phase:1},
+ {kind:"capivara",color:"#9b7048",x:80.5,y:13.5,phase:0},{kind:"gato",color:"#a7a3a0",x:71.5,y:17.5,phase:1},
  {kind:"cachorro",color:"#c49760",x:88.5,y:23.5,phase:2},{kind:"coelho",color:"#e2d7ca",x:84.5,y:27.5,phase:3}
 ];
-export function petPosition(p:typeof PETS[number],time:number){const t=time/2200+p.phase;return{x:(p.x+Math.sin(t)*.65)*TILE,y:(p.y+Math.cos(t)*.5)*TILE};}
+export function petPosition(p:typeof PETS[number],time:number){const t=time/2200+p.phase,walk=petPose(time,p.phase)==="walk";const q={x:(p.x+(walk?Math.sin(t)*.65:0))*TILE,y:(p.y+(walk?Math.cos(t)*.5:0))*TILE};return isBlocked(q.x,q.y)?{x:p.x*TILE,y:p.y*TILE}:q;}
 export const carPositions=(t:number)=>Array.from({length:6},(_,i)=>({x:((i*15+(i%2?-1:1)*t/900)%90+90)%90*TILE+TILE,y:(i%2?34.9:32.9)*TILE,color:["#b95649","#678b9d","#d0c5ab","#52695e","#9282a3","#d1a35b"][i],reverse:!!(i%2)}));
 export const TREES=OUTDOOR_TREES;
 type Sprite={x:number;y:number;paint:(ctx:CanvasRenderingContext2D)=>void};
@@ -60,15 +61,7 @@ export function gardenSprites(time:number):Sprite[]{
    if(stage===3){if(p.kind==="arvore"){rect(c,"#34583c",x-10,y-h-6,21,16);rect(c,"#527f49",x-9,y-h-8,18,12);rect(c,"#83a65e",x-5,y-h-11,10,8);}else if(p.kind==="horta"){rect(c,"#c56d46",x-5,y-10,5,6);rect(c,"#c56d46",x+2,y-12,5,6);}else{rect(c,"#e1a2a6",x-5,y-h-5,11,7);rect(c,"#eed4a1",x-2,y-h-3,5,4);}}
   }});
  }
- for(const p of PETS){const {x,y}=petPosition(p,time);result.push({x,y,paint:c=>{
-  const rabbit=p.kind==="coelho",cat=p.kind==="gato",large=p.kind==="capivara",w=large?21:15,step=Math.floor(time/180+p.phase)%2;
-  rect(c,"#34443544",x-w/2,y-2,w+8,5);rect(c,"#514338",x-w/2,y-12,w,10);rect(c,p.color,x-w/2+1,y-12,w-2,8);rect(c,"#e1c09844",x-w/2+2,y-12,w-4,2);
-  rect(c,p.color,x+4,y-15,9,10);rect(c,"#3b302b",x+11,y-12,3,2);
-  rect(c,p.color,x-6,y-4,4,4+step);rect(c,p.color,x+3,y-4,4,5-step);
-  if(rabbit){rect(c,"#e2d7ca",x+4,y-23,3,10);rect(c,"#e2d7ca",x+9,y-23,3,10);rect(c,"#d5a9a7",x+5,y-22,1,6);rect(c,"#d5a9a7",x+10,y-22,1,6);}
-  else{rect(c,p.color,x+4,y-18,3,5);if(!large){rect(c,p.color,x-w/2-3,y-15,4,6);if(cat)rect(c,p.color,x-w/2-4,y-19,3,7);}}
-  rect(c,"#27262b",x+9,y-13,2,2);rect(c,"#ece1c7",x+10,y-13,1,1);
- }});}
+ for(const p of PETS){const {x,y}=petPosition(p,time);result.push({x,y,paint:c=>paintPet(c,p.kind,petPose(time,p.phase),time,x,y,p.kind==="capivara"?.95:.8,Math.cos(time/2200+p.phase)<0)});}
  for(const t of TREES){const x=(t.x+.5)*TILE,y=(t.y+.5)*TILE;result.push({x,y,paint:c=>{
   const pink=(t.x+t.y)%3!==1,colors=pink?["#925570","#c37191","#e69cb2","#f7ccd0"]:["#31573c","#52764b","#7a9953","#b3c276"];
   rect(c,"#34443544",x-24,y-2,48,9);rect(c,"#664837",x-5,y-40,10,40);rect(c,"#ad7e53",x-3,y-38,3,35);
