@@ -31,7 +31,7 @@ export function gardenAction(p:Point,action:GardenAction,kind:Seed){
   const d=Math.hypot(p.x-(a+.5)*TILE,p.y-(b+.5)*TILE);
   if(d<=TILE*1.3)nearby.push({x:a,y:b,d});
  }
- if(!["jardim","pomar"].includes(zoneAt(p).id)||!nearby.length)return {message:"Aproxime-se de um canteiro de terra.",changed:false};
+ if(!["jardim","pomar","jardim-sul"].includes(zoneAt(p).id)||!nearby.length)return {message:"Aproxime-se de um canteiro de terra.",changed:false};
  nearby.sort((a,b)=>a.d-b.d);
  const spot=nearby.find(q=>{const v=plants.get(key(q.x,q.y));return action==="plantar"?(!v||v.removed):!!v&&!v.removed&&(action==="regar"?!v.watered:growth(v)>=3);});
  if(!spot)return {message:action==="plantar"?"Canteiro ocupado.":action==="regar"?"Nenhuma planta próxima precisa de água.":"Nenhuma planta próxima está pronta para colher.",changed:false};
@@ -45,7 +45,6 @@ export const PETS:{kind:PetKind;color:string;x:number;y:number;phase:number}[]=[
  {kind:"cachorro",color:"#c49760",x:88.5,y:23.5,phase:2},{kind:"coelho",color:"#e2d7ca",x:84.5,y:27.5,phase:3}
 ];
 export function petPosition(p:typeof PETS[number],time:number){const t=time/2200+p.phase,walk=petPose(time,p.phase)==="walk";const q={x:(p.x+(walk?Math.sin(t)*.65:0))*TILE,y:(p.y+(walk?Math.cos(t)*.5:0))*TILE};return isBlocked(q.x,q.y)?{x:p.x*TILE,y:p.y*TILE}:q;}
-export const carPositions=(t:number)=>Array.from({length:6},(_,i)=>({x:((i*15+(i%2?-1:1)*t/900)%90+90)%90*TILE+TILE,y:(i%2?34.9:32.9)*TILE,color:["#b95649","#678b9d","#d0c5ab","#52695e","#9282a3","#d1a35b"][i],reverse:!!(i%2)}));
 export const TREES=OUTDOOR_TREES;
 type Sprite={x:number;y:number;paint:(ctx:CanvasRenderingContext2D)=>void};
 const rect=(c:CanvasRenderingContext2D,color:string,x:number,y:number,w:number,h:number)=>{c.fillStyle=color;c.fillRect(Math.round(x),Math.round(y),w,h);};
@@ -69,15 +68,10 @@ export function gardenSprites(time:number):Sprite[]{
   for(let i=0;i<17;i++){const a=i*2.399,r=8+i%4*5,cx=x+Math.cos(a)*r,cy=y-58+Math.sin(a)*r*.75;clump(cx,cy,12+i%5,colors[i%4]);}
   for(let i=0;i<45;i++){const dx=(i*37%58)-29,dy=(i*23%42)-21;if(dx*dx/900+dy*dy/490<1){rect(c,colors[3],x+dx,y-60+dy,2,2);if(pink&&i%4===0)rect(c,"#ffe6d5",x+dx+2,y-60+dy,1,1);}}
  }});}
- for(const car of carPositions(time)){const {x,y,color}=car;result.push({x,y,paint:c=>{
-  c.save();c.translate(x,y);if(car.reverse)c.scale(-1,1);
-  rect(c,"#252e3655",-31,-3,66,12);rect(c,"#24282d",-21,-6,12,9);rect(c,"#24282d",15,-6,12,9);rect(c,"#33363b",-32,-19,64,16);rect(c,color,-31,-18,62,13);
-  rect(c,color,-18,-29,36,13);rect(c,"#abc2ca",-12,-27,24,10);rect(c,"#354c5b",-1,-27,2,10);rect(c,"#e3d7aa",27,-16,5,4);rect(c,"#8b3e3a",-32,-16,5,4);rect(c,"#cbd1d0",-28,-6,56,2);c.restore();
- }});}
- for(const t of [{x:69,y:13},{x:89,y:13},{x:73,y:30},{x:64,y:30},{x:92,y:13},{x:100,y:13},{x:104,y:13},{x:111,y:13},{x:102,y:29}]){const x=(t.x+.5)*TILE,y=(t.y+.5)*TILE;result.push({x,y,paint:c=>{rect(c,"#40505a",x-2,y-44,4,44);rect(c,"#70818a",x-1,y-43,1,40);rect(c,"#3c4a54",x-8,y-49,16,6);rect(c,"#e8d5a7",x-6,y-43,12,4);const halo=c.createRadialGradient(x,y-43,2,x,y-43,22);halo.addColorStop(0,"#ffd58a55");halo.addColorStop(1,"#ffd58a00");c.fillStyle=halo;c.fillRect(x-22,y-65,44,44);rect(c,"#ffe9b7",x-3,y-43,6,4);}});}
+ for(const t of [{x:10,y:33},{x:25,y:33},{x:43,y:33},{x:58,y:33},{x:82,y:33},{x:69,y:13},{x:89,y:13},{x:73,y:30},{x:64,y:30},{x:92,y:13},{x:100,y:13},{x:104,y:13},{x:111,y:13},{x:102,y:29}]){const x=(t.x+.5)*TILE,y=(t.y+.5)*TILE;result.push({x,y,paint:c=>{rect(c,"#40505a",x-2,y-44,4,44);rect(c,"#70818a",x-1,y-43,1,40);rect(c,"#3c4a54",x-8,y-49,16,6);rect(c,"#e8d5a7",x-6,y-43,12,4);const halo=c.createRadialGradient(x,y-43,2,x,y-43,22);halo.addColorStop(0,"#ffd58a55");halo.addColorStop(1,"#ffd58a00");c.fillStyle=halo;c.fillRect(x-22,y-65,44,44);rect(c,"#ffe9b7",x-3,y-43,6,4);}});}
  for(const t of OUTDOOR_BENCHES){const x=(t.x+.5)*TILE,y=(t.y+.5)*TILE;result.push({x,y,paint:c=>{rect(c,"#484843",x-19,y-4,4,7);rect(c,"#484843",x+15,y-4,4,7);rect(c,"#99775a",x-20,y-15,40,6);rect(c,"#b38d68",x-20,y-8,40,6);rect(c,"#b38d68",x-20,y-21,40,5);}});}
  // Layered flowers and potted shrubs around the edges, never on crop tiles.
- for(const [tx,ty] of [[70,6],[73,6],[76,6],[77,2],[87,6],[89,8],[79,11],[87,11],[81,14],[87,15],[73,15],[70,19],[88,19],[82,22],[87,24],[92,7],[100,7],[104,8],[112,9],[92,16],[94,15],[100,16],[110,15],[93,28],[105,27],[112,27],[100,31],[106,31]]){
+ for(const [tx,ty] of [[5,30],[7,35],[12,35],[18,36],[23,30],[29,31],[35,32],[41,31],[45,35],[53,35],[60,35],[63,32],[70,32],[80,31],[86,35],[70,6],[73,6],[76,6],[77,2],[87,6],[89,8],[79,11],[87,11],[81,14],[87,15],[73,15],[70,19],[88,19],[82,22],[87,24],[92,7],[100,7],[104,8],[112,9],[92,16],[94,15],[100,16],[110,15],[93,28],[105,27],[112,27],[100,31],[106,31]]){
   if(FLOOR[ty]?.[tx]!=="grass")continue;
   const x=(tx+.5)*TILE,y=(ty+.5)*TILE;
   result.push({x,y,paint:c=>{

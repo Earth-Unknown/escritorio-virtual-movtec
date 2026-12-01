@@ -8,8 +8,8 @@ export const ROWS = 46;
 export const BUILDING_RIGHT = 65;
 export const BUILDING_BOTTOM = 27;
 export const FOUNTAIN={x:83.5,y:10.5,r:1.25};
-export const OUTDOOR_TREES=[{x:70,y:2},{x:76,y:2},{x:88,y:3},{x:91,y:2},{x:97,y:3},{x:107,y:3},{x:113,y:4},{x:113,y:10},{x:113,y:23},{x:110,y:28},{x:93,y:32},{x:99,y:33},{x:107,y:33},{x:113,y:33},{x:68,y:42},{x:76,y:43},{x:85,y:42},{x:94,y:43},{x:105,y:43},{x:93,y:5},{x:110,y:6},{x:96,y:21},{x:109,y:22},{x:91,y:27},{x:104,y:27},{x:70,y:4},{x:87,y:9},{x:70,y:26},{x:88,y:28},{x:85,y:14},{x:72,y:10}];
-export const OUTDOOR_BENCHES=[{x:77,y:10},{x:80,y:22},{x:96,y:17},{x:99,y:17},{x:107,y:7}];
+export const OUTDOOR_TREES=[{x:6,y:31},{x:16,y:35},{x:22,y:35},{x:34,y:31},{x:40,y:40},{x:48,y:35},{x:55,y:35},{x:62,y:31},{x:72,y:31},{x:87,y:31},{x:87,y:36},{x:70,y:2},{x:76,y:2},{x:88,y:3},{x:91,y:2},{x:97,y:3},{x:107,y:3},{x:113,y:4},{x:113,y:10},{x:113,y:23},{x:110,y:28},{x:93,y:32},{x:99,y:33},{x:107,y:33},{x:113,y:33},{x:68,y:42},{x:76,y:43},{x:85,y:42},{x:94,y:43},{x:105,y:43},{x:93,y:5},{x:110,y:6},{x:96,y:21},{x:109,y:22},{x:91,y:27},{x:104,y:27},{x:70,y:4},{x:87,y:9},{x:70,y:26},{x:88,y:28},{x:85,y:14},{x:72,y:10}];
+export const OUTDOOR_BENCHES=[{x:8,y:32},{x:30,y:30},{x:51,y:36},{x:85,y:35},{x:77,y:10},{x:80,y:22},{x:96,y:17},{x:99,y:17},{x:107,y:7}];
 export const WORLD_W = COLS * TILE;
 export const WORLD_H = ROWS * TILE;
 
@@ -80,13 +80,18 @@ function wallV(x: number, y0: number, y1: number) {
 fill(1,1,64,26,"wood");
 wallH(0,0,BUILDING_RIGHT); wallH(BUILDING_BOTTOM,0,BUILDING_RIGHT);
 wallV(0,0,BUILDING_BOTTOM); wallV(BUILDING_RIGHT,0,BUILDING_BOTTOM);
-for (const y of [12,13,14]) FLOOR[y][BUILDING_RIGHT]="sidewalk";
-fill(66,12,90,14,"sidewalk");
-fill(66,1,68,30,"sidewalk");
-fill(1,28,90,30,"sidewalk");
-fill(1,31,90,31,"sidewalk");
-fill(1,32,90,35,"asphalt");
-fill(1,36,90,36,"sidewalk");
+// Entrada e trilhas de jardim: sem vias urbanas ou trânsito.
+for (const y of [12,13,14]) FLOOR[y][BUILDING_RIGHT]="gardenPath";
+fill(66,12,90,14,"gardenPath");
+fill(66,1,68,30,"gardenPath");
+fill(4,28,68,29,"gardenPath");
+fill(67,28,68,39,"gardenPath");
+fill(4,33,89,34,"gardenPath");
+for (const x of [10,25,43,58,82]) fill(x,29,x+1,38,"gardenPath");
+fill(13,30,22,32,"soil");
+fill(28,35,39,36,"soil");
+fill(46,30,55,32,"soil");
+fill(71,35,79,36,"soil");
 fill(74,2,75,30,"gardenPath");
 fill(69,7,89,8,"gardenPath");
 fill(69,20,89,21,"gardenPath");
@@ -173,7 +178,7 @@ export const ZONES: Zone[] = [
   { id: "sdr", name: "Sala SDR", team: "sdr", x0: 54, y0: 1, x1: 64, y1: 10, private: true, door: door(58,12,10) },
   { id: "flex", name: "Espaço de expansão", x0: 54, y0: 16, x1: 64, y1: 26, door: door(58,14,16) },
   { id: "jardim", name: "Praça e jardim", x0: 69, y0: 1, x1: 90, y1: 30 },
-  { id: "rua", name: "Rua Movtec", x0: 1, y0: 28, x1: 90, y1: 36 },
+  { id: "jardim-sul", name: "Jardim dos Ipês", x0: 1, y0: 28, x1: 90, y1: 36 },
   { id:"pomar",name:"Bosque das Cerejeiras",x0:91,y0:1,x1:115,y1:36 },
   { id:"trilha",name:"Trilha do bosque",x0:1,y0:37,x1:115,y1:45 },
 ];
@@ -546,7 +551,7 @@ export function audibility(a: Hearer, b: Hearer): number {
   if (zoneAt(a).silent || zoneAt(b).silent) return 0;
   const za = zoneAt(a), zb = zoneAt(b);
   // mesmo ambiente (sala, Copa, Lazer): todos se ouvem, sem depender da distância
-  if (za.id === zb.id && !["corredor","jardim","rua","pomar","trilha"].includes(za.id)) {
+  if (za.id === zb.id && !["corredor","jardim","jardim-sul","pomar","trilha"].includes(za.id)) {
     if (za.id === "daily") return 1;
     return a.status === "disponivel" && b.status === "disponivel" ? 1 : 0;
   }

@@ -199,7 +199,7 @@ export function makeWallFaces(zones: Zone[], fixtures: {wallRow: number; x: numb
       side, elevation, art:panel(height-elevation,side,window,picture) });
   }
   for (const zone of zones) {
-    if (zone.id === "jardim" || zone.id === "rua") continue;
+    if (["jardim","jardim-sul","pomar","trilha"].includes(zone.id)) continue;
     for (const row of [zone.y0-1, zone.y1+1]) {
       const height = row===0 ? 80 : 60;
       for(let col=zone.x0-1;col<=zone.x1+1;col++) {

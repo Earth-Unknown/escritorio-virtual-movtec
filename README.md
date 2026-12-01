@@ -66,12 +66,12 @@ src/
 
 ## Atualização do escritório e mundo externo
 
-- O prédio foi ampliado; SDR e a sala de expansão ficam dentro, junto ao corredor. Praça, rua e canteiros ficam do lado externo.
+- O prédio foi ampliado; SDR e a sala de expansão ficam dentro, junto ao corredor. Praça, jardins e canteiros ficam do lado externo.
 - Em Minha mesa, crie até nove estações adicionais compartilhadas; a decoração e a posição são salvas localmente e sincronizadas por Realtime entre clientes ativos.
 - No jardim, escolha flor, horta ou árvore, aproxime-se do canteiro e plante, regue ou colha. As plantas crescem em etapas (aproximadamente 75 s sem rega). O estado é mesclado entre clientes e mantido no armazenamento local, não em um banco central.
 - Isométrica e top-down funcionam com Canvas 2D. Primeira pessoa usa Babylon.js ou o modo leve (raycasting), com WASD e arrastar para olhar. O 3D requer WebGL e dependências instaladas.
 - O motor de regras do xadrez é chess.js standalone, incorporado em src/vendor sob licença BSD, sem importação do pacote npm.
-- Todos devem recarregar após a mudança de versão da sala Realtime (v6), para que clientes com mapas antigos não se misturem.
+- Todos devem recarregar após a mudança de versão da sala Realtime (v9), para que clientes com mapas antigos não se misturem.
 
 ### Validação
 
@@ -82,8 +82,12 @@ npm run build
 npm run dev -- --force --port 5174
 ```
 
-Os testes de fumaça cobrem regras do xadrez, colisões, caminhos, assentos e criação de mesas. O workflow de validação roda no GitHub Actions; aparência, WebGL e voz multiplayer exigem teste no navegador. Os carros são tráfego decorativo e os pets ainda não são adotáveis.
+Os testes de fumaça cobrem regras do xadrez, colisões, caminhos, assentos e criação de mesas. O workflow de validação roda no GitHub Actions; aparência, WebGL e voz multiplayer exigem teste no navegador. Os pets ainda não são adotáveis.
 
 ## Direção visual v8
 
-Apenas Canvas 2D isométrico, sem WebGL ou Babylon.js, inclusive no xadrez. A piscina e a praia foram substituídas por bosque, pomar e caminhos; o escritório, a SDR interna e as funcionalidades de comunicação e jogos permanecem. Atualize todos os clientes para a sala Realtime v8.
+Apenas Canvas 2D isométrico, sem WebGL ou Babylon.js, inclusive no xadrez. A piscina e a praia foram substituídas por bosque, pomar e caminhos; o escritório, a SDR interna e as funcionalidades de comunicação e jogos permanecem. Atualize todos os clientes para a sala Realtime v9.
+
+### Campus v9
+
+Removidos a rua e os carros. A antiga via foi substituída por trilhas, árvores floridas, bancos e quatro novos canteiros no Jardim dos Ipês. As salas e os jogos permanecem. Todos os clientes devem atualizar juntos.

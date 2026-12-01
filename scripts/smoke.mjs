@@ -16,7 +16,7 @@ const mate=new Chess();for(const move of ["f3","e5","g4","Qh4#"])mate.move(move)
 const world=await moduleFrom("src/office/world.ts");
 const {FLOOR,TILE,SPAWN,isBlocked,findPath,clearSegment,zoneById,zoneAt,DESKS,SEATS,seatApproaches,activateExtraDesk,extraDeskIds}=world;
 assert.equal(FLOOR.length,46);assert.equal(FLOOR[0].length,116);
-assert.equal(zoneAt({x:59*TILE,y:5*TILE}).id,"sdr");assert.equal(FLOOR[13][53],"wood");assert.equal(FLOOR[33][75],"asphalt");
+assert.equal(zoneAt({x:59*TILE,y:5*TILE}).id,"sdr");assert.equal(FLOOR[13][53],"wood");assert.equal(FLOOR[33][75],"gardenPath");assert(!FLOOR.flat().includes("asphalt"));assert.equal(zoneAt({x:15.5*TILE,y:31.5*TILE}).id,"jardim-sul");assert.equal(FLOOR[31][15],"soil");
 assert(isBlocked(9.5*TILE,4.5*TILE));assert(!isBlocked(SPAWN.x,SPAWN.y));
 const sdr=zoneById("sdr"),garden={x:76.5*TILE,y:13.5*TILE};
 for(const target of [sdr.door.inside,garden,{x:102.5*TILE,y:13.5*TILE},{x:104.5*TILE,y:39.5*TILE}]){
