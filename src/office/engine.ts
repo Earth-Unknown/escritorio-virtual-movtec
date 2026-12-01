@@ -1044,7 +1044,7 @@ export class OfficeEngine {
     this.walkTo({ x, y }, false);
   }
   debugState() {
-    return { me: { ...this.me }, zone: zoneAt(this.me).id, others: [...this.others.values()].map((o) => ({ name: o.name, x: o.tx, y: o.ty, sitting: o.sitting })), music: this.music, tvs: Object.keys(this.tvs), boards: Object.fromEntries(Object.entries(this.boards).map(([k, v]) => [k, v.strokes.length])) };
+    return { me: { ...this.me }, zone: zoneAt(this.me).id, others: [...this.others.entries()].map(([id, o]) => ({ name: o.name, x: o.tx, y: o.ty, sitting: o.sitting, link: o.link ?? 0, voice: this.voice.state(id) })), music: this.music, tvs: Object.keys(this.tvs), boards: Object.fromEntries(Object.entries(this.boards).map(([k, v]) => [k, v.strokes.length])) };
   }
 
   // ================================================================ loop
@@ -1067,7 +1067,7 @@ export class OfficeEngine {
     const push = (a: Avatar, isMe: boolean) =>
       list.push({
         id: a.id, x: a.x, y: a.y, dir: a.dir, sitting: a.sitting, moving: a.moving, look: a.look, name: a.name,
-        status: a.status, muted: a.muted, speaking: a.speaking, bubble: a.bubble, waveUntil: a.waveUntil, isMe,
+        status: a.status, muted: a.muted, speaking: a.speaking, link: a.link ?? 0, bubble: a.bubble, waveUntil: a.waveUntil, isMe,
       });
     push(this.me, true);
     for (const o of this.others.values()) if (o.hasPos) push(o, false);
@@ -1133,11 +1133,21 @@ export class OfficeEngine {
   }
 
   private updateVoice() {
+    let anyLinked = false, anyNear = false;
     for (const [id, o] of this.others) {
       const volume = o.hasPos ? audibility(this.me, { x: o.tx, y: o.ty, status: o.status }) : 0;
       this.voice.setProximity(id, volume, this.me.muted);
       o.speaking = volume > 0 && this.voice.level(id) > 0.02;
+      // círculo dos pés: verde = pode conversar, amarelo = perto mas a voz ainda não conectou
+      if (volume > 0) {
+        const ok = this.voice.state(id) === "connected";
+        o.link = ok ? 1 : 2;
+        anyNear = true;
+        if (ok) anyLinked = true;
+      } else o.link = 0;
     }
+    this.me.link = anyLinked ? 1 : anyNear ? 2 : 0;
+    this.voice.watchdog();
     this.me.speaking = !this.me.muted && this.me.status === "disponivel" && audioLevel(this.localAnalyser) > SPEAKING_LEVEL;
   }
 

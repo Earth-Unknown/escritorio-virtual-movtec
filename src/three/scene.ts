@@ -19,6 +19,8 @@ export interface AvatarState {
   status: Status;
   muted: boolean;
   speaking: boolean;
+  /** 0 fora do alcance · 1 verde (dá pra conversar) · 2 amarelo (conectando) */
+  link: 0 | 1 | 2;
   bubble: { text: string; until: number } | null;
   waveUntil: number;
   isMe: boolean;
@@ -41,6 +43,7 @@ interface AvatarEntry {
   labelKey: string;
   bubble: HTMLDivElement;
   bubbleKey: string;
+  ring: THREE.Mesh;
 }
 
 const escapeHtml = (s: string) =>
@@ -173,13 +176,30 @@ export class OfficeScene {
         const bubble = document.createElement("div");
         bubble.className = "av-bubble";
         this.overlay.append(label, bubble);
-        e = { av, label, labelKey: "", bubble, bubbleKey: "" };
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.34, 0.5, 32),
+          new THREE.MeshBasicMaterial({ color: "#22c55e", transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }),
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.renderOrder = 2;
+        ring.visible = false;
+        this.scene.add(ring);
+        e = { av, label, labelKey: "", bubble, bubbleKey: "", ring };
         this.avatars.set(a.id, e);
       }
       const { av } = e;
       av.root.position.set(a.x / TILE, 0, a.y / TILE);
       turnTowards(av, DIR_ANGLE[a.dir], a.sitting ? 1 : dt);
       poseAvatar(av, { moving: a.moving, sitting: a.sitting, t, speaking: a.speaking });
+
+      // círculo verde/amarelo nos pés
+      e.ring.visible = a.link > 0 && !(a.isMe && a.muted);
+      if (e.ring.visible) {
+        e.ring.position.set(a.x / TILE, 0.03, a.y / TILE);
+        (e.ring.material as THREE.MeshBasicMaterial).color.set(a.link === 1 ? "#22c55e" : "#f59e0b");
+        const pulse = a.speaking ? 1 + Math.sin(t * 9) * 0.1 : 1;
+        e.ring.scale.setScalar(pulse);
+      }
 
       // nome por cima (HTML, nítido)
       const lk = `${a.name}|${a.status}|${a.muted}|${a.speaking}|${a.isMe}|${a.waveUntil > t}`;
@@ -204,6 +224,8 @@ export class OfficeScene {
     for (const [id, e] of this.avatars) {
       if (seen.has(id)) continue;
       this.scene.remove(e.av.root);
+      this.scene.remove(e.ring);
+      e.ring.geometry.dispose();
       e.label.remove();
       e.bubble.remove();
       this.avatars.delete(id);

@@ -9,6 +9,11 @@ interface Peer {
   el: HTMLAudioElement | null;
   analyser: AnalyserNode | null;
   state: VoiceState;
+  /** candidatos que chegaram antes da descrição remota */
+  pendingCandidates: RTCIceCandidateInit[];
+  /** desde quando não está "connected" (ms) */
+  stuckSince: number;
+  lastKick: number;
 }
 
 interface VoiceOptions {
@@ -54,6 +59,7 @@ export class VoiceMesh {
     const p: Peer = {
       pc, polite: myId > id, makingOffer: false, ignoreOffer: false,
       track: null, el: null, analyser: null, state: "conectando",
+      pendingCandidates: [], stuckSince: performance.now(), lastKick: 0,
     };
     this.peers.set(id, p);
 
@@ -82,7 +88,9 @@ export class VoiceMesh {
     };
     pc.onconnectionstatechange = () => {
       p.state = pc.connectionState;
-      if (pc.connectionState === "failed") pc.restartIce();
+      if (pc.connectionState === "connected") p.stuckSince = 0;
+      else if (!p.stuckSince) p.stuckSince = performance.now();
+      if (pc.connectionState === "failed") this.kick(id, p);
     };
     pc.ontrack = (e) => this.attachRemote(p, e.streams[0] ?? new MediaStream([e.track]));
     return p;
@@ -111,11 +119,17 @@ export class VoiceMesh {
         p.ignoreOffer = !p.polite && collision;
         if (p.ignoreOffer) return;
         await pc.setRemoteDescription(description);
+        for (const c of p.pendingCandidates.splice(0)) await pc.addIceCandidate(c).catch(() => {});
         if (description.type === "offer") {
           await pc.setLocalDescription();
           if (pc.localDescription) this.opts.sendSignal(from, { description: pc.localDescription.toJSON() });
         }
       } else if (candidate) {
+        // candidato antes da descrição: guarda pra depois (senão se perde e a voz não conecta)
+        if (!pc.remoteDescription) {
+          p.pendingCandidates.push(candidate);
+          return;
+        }
         try {
           await pc.addIceCandidate(candidate);
         } catch (e) {
@@ -124,6 +138,30 @@ export class VoiceMesh {
       }
     } catch (e) {
       console.warn(e);
+    }
+  }
+
+  /** Tenta de novo: reenvia a oferta (se se perdeu) ou reinicia o ICE. */
+  private kick(id: string, p: Peer) {
+    p.lastKick = performance.now();
+    try {
+      if (p.pc.signalingState === "have-local-offer" && p.pc.localDescription) {
+        this.opts.sendSignal(id, { description: p.pc.localDescription.toJSON() });
+      } else {
+        p.pc.restartIce();
+      }
+    } catch (e) {
+      console.warn(e);
+    }
+  }
+
+  /** Vigia as conexões: se alguma não conectar em 6s (ou cair), tenta de novo a cada 8s. */
+  watchdog() {
+    const now = performance.now();
+    for (const [id, p] of this.peers) {
+      if (p.state === "connected") continue;
+      if (!p.stuckSince) p.stuckSince = now;
+      if (now - p.stuckSince > 6000 && now - p.lastKick > 8000) this.kick(id, p);
     }
   }
 

@@ -41,6 +41,8 @@ export interface Avatar extends Point {
   status: Status;
   muted: boolean;
   speaking: boolean;
+  /** conversa: 0 = fora do alcance, 1 = dá pra falar e ouvir (verde), 2 = perto mas a voz ainda está conectando (amarelo) */
+  link?: 0 | 1 | 2;
   dir: Dir;
   moving: boolean;
   bubble: { text: string; until: number } | null;

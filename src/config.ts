@@ -25,7 +25,14 @@ export const ACCESS_TTL_MS = 60 * 60 * 1000;
 /** Daily padrão (o link é editado dentro do escritório e compartilhado em tempo real). */
 export const DEFAULT_DAILY = { title: "Daily Movtec", time: "", url: "" };
 
+// TURN próprio (opcional): defina VITE_TURN_URLS (separadas por vírgula), VITE_TURN_USER e VITE_TURN_CRED.
+const env = import.meta.env as Record<string, string | undefined>;
+const OWN_TURN: RTCIceServer[] = env.VITE_TURN_URLS
+  ? [{ urls: env.VITE_TURN_URLS.split(",").map((u) => u.trim()), username: env.VITE_TURN_USER, credential: env.VITE_TURN_CRED }]
+  : [];
+
 export const ICE_SERVERS: RTCIceServer[] = [
+  ...OWN_TURN,
   { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
   // TURN gratuito (Open Relay) para quando alguém está no 4G / em redes diferentes
   {
