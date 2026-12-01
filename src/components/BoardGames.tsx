@@ -115,6 +115,10 @@ function Match({ kind, api, game, close }: { kind: BoardKind; api: BoardApi; gam
       <strong>{TITLE[kind]} · você vs {opponent}</strong>
       {game?.status === "left" && <p className="muted-text">{opponent} saiu da partida.</p>}
       {kind === "chess" ? <ChessMatch key={round} {...matchProps} /> : <TttMatch key={round} {...matchProps} />}
+      <details className="board-rank">
+        <summary>🏆 Ranking do {kind === "chess" ? "xadrez" : "jogo da velha"}</summary>
+        <RankList rank={api.rank} me={api.myName} />
+      </details>
       <div className="pong-over">
         {finished && game && game.status !== "left" && (
           <button className="primary" onClick={again} disabled={want}>
@@ -335,6 +339,15 @@ function ChessMatch({ api, game, first, id, opponent, onEnd }: MatchProps) {
     setSel(piece && piece.color === myColor ? sq : null);
   }
 
+  // peças comidas e pontuação (peão 1, cavalo/bispo 3, torre 5, dama 9)
+  const hist = g.history({ verbose: true });
+  const PTS: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+  const eaten = (color: string) => hist.filter((m) => m.color === color && m.captured).map((m) => m.captured as string);
+  const mineEaten = eaten(myColor), theirsEaten = eaten(myColor === "w" ? "b" : "w");
+  const sum = (a: string[]) => a.reduce((t, k) => t + (PTS[k] ?? 0), 0);
+  const lead = sum(mineEaten) - sum(theirsEaten);
+  const glyphs = (list: string[], color: "w" | "b") => list.slice().sort((a, b) => (PTS[b] ?? 0) - (PTS[a] ?? 0)).map((k) => GLYPH[color + k]).join("") || "—";
+  const last = hist[hist.length - 1];
   const files = "abcdefgh";
   const ranks = myColor === "w" ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
   const cols = myColor === "w" ? [...files] : [...files].reverse();
@@ -356,6 +369,14 @@ function ChessMatch({ api, game, first, id, opponent, onEnd }: MatchProps) {
         }))}
       </div>
       <small>Você joga de {myColor === "w" ? "brancas" : "pretas"} · {status}</small>
+      <div className="chess-score">
+        <div><b>Você comeu</b> <span className="cap">{glyphs(mineEaten, myColor === "w" ? "b" : "w")}</span> <em>{sum(mineEaten)} pts</em></div>
+        <div><b>{opponent} comeu</b> <span className="cap">{glyphs(theirsEaten, myColor)}</span> <em>{sum(theirsEaten)} pts</em></div>
+        <small>
+          {lead > 0 ? `Você está ${lead} ponto${lead > 1 ? "s" : ""} na frente` : lead < 0 ? `${opponent} está ${-lead} ponto${lead < -1 ? "s" : ""} na frente` : "Material igual"}
+          {" · "}{Math.ceil(hist.length / 2)} lance{hist.length > 2 ? "s" : ""}{last ? ` · último: ${last.san}` : ""}
+        </small>
+      </div>
     </>
   );
 }
