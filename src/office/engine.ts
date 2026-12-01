@@ -589,6 +589,12 @@ export class OfficeEngine {
         : { videoId: null, title: "", startedAt: 0, by: this.me.name, updatedAt: now, queue: [] },
     );
   }
+  /** O player de quem está na sala informa a duração; assim a música "continua passando" mesmo sem ninguém lá. */
+  setMusicDuration(videoId: string, seconds: number) {
+    const m = this.music;
+    if (!m || m.videoId !== videoId || m.duration || !Number.isFinite(seconds) || seconds < 5 || seconds > 6 * 3600) return;
+    this.publishMusic({ ...m, duration: Math.round(seconds), updatedAt: Date.now() });
+  }
   removeFromQueue(itemId: string) {
     if (!this.music) return;
     this.publishMusic({ ...this.music, updatedAt: Date.now(), queue: this.queue.filter((q) => q.id !== itemId) });
@@ -801,6 +807,7 @@ export class OfficeEngine {
       this.applyMusic({
         videoId: m.videoId ?? null, title: String(m.title ?? "").slice(0, 80), startedAt: Number(m.startedAt) || 0,
         by: String(m.by ?? "").slice(0, 20), updatedAt: m.updatedAt, queue,
+        duration: Number(m.duration) > 0 ? Number(m.duration) : undefined,
       });
     });
 

@@ -177,6 +177,8 @@ export interface MusicState {
   by: string;
   updatedAt: number;
   queue: QueueItem[];
+  /** duração em segundos (quem toca primeiro informa); serve pra saber quando acabou mesmo sem ninguém na sala */
+  duration?: number;
 }
 
 export interface DailyConfig {

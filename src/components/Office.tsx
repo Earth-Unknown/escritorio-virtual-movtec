@@ -3,6 +3,9 @@ import { OfficeEngine } from "../office/engine";
 import { DEFAULT_DAILY, TEAMS } from "../config";
 import { BOARDS, zoneById } from "../office/world";
 import { MusicModal, LazerPlayer } from "./Music";
+
+/** Rádio lo-fi ao vivo: toca na Sala de Música sempre que ninguém colocou música própria. */
+const RADIO_IDS = ["jfKfPfyJRdk", "5qap5aO4i9A", "4xDzrJKXOOY"];
 import { MuralPanel } from "./MuralPanel";
 import { CafeMenu } from "./CafeMenu";
 import { Pong } from "./Pong";
@@ -36,10 +39,20 @@ export function Office({ session }: { session: MediaSession }) {
   const [boardOpen, setBoardOpen] = useState<string | null>(null);
   const [, setBoardVersion] = useState(0);
   const [musicOpen, setMusicOpen] = useState(false);
+  const [radioIndex, setRadioIndex] = useState(0);
   const [muralOpen, setMuralOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
   const engineRef = useRef<OfficeEngine | null>(null);
   const [ui, setUi] = useState<OfficeUiState>(INITIAL_UI);
+  useEffect(() => {
+    const m = ui.music;
+    if (ui.zoneId !== "musica" || !m?.videoId || !m.duration) return;
+    const over = m.startedAt + (m.duration + 2) * 1000 - Date.now();
+    if (over <= 0) { engine()?.nextMusic(m.videoId); return; }
+    const t = setTimeout(() => engine()?.nextMusic(m.videoId), over);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ui.zoneId, ui.music?.videoId, ui.music?.startedAt, ui.music?.duration]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [menu, setMenu] = useState<AvatarClick | null>(null);
@@ -294,15 +307,16 @@ export function Office({ session }: { session: MediaSession }) {
         )}
       </div>
 
-      {ui.zoneId === "musica" && ui.music?.videoId && (
-        <LazerPlayer music={ui.music} onOpen={() => setMusicOpen(true)} onEnded={(vid) => engine()?.nextMusic(vid)} />
-      )}
-      {ui.zoneId === "musica" && !ui.music?.videoId && !knock && (
-        <div className="daily-card lazer-card">
-          <div className="daily-info"><b>🎵 Sala de Música</b><span className="muted-text">Aqui é só ouvir. Coloque uma música!</span></div>
-          <button className="primary" onClick={() => setMusicOpen(true)}>Colocar música</button>
-        </div>
-      )}
+      {ui.zoneId === "musica" && (ui.music?.videoId ? (
+        <LazerPlayer music={ui.music} onOpen={() => setMusicOpen(true)}
+          onEnded={(vid) => engine()?.nextMusic(vid)}
+          onDuration={(vid, sec) => engine()?.setMusicDuration(vid, sec)} />
+      ) : (
+        <LazerPlayer key={radioIndex} live
+          music={{ videoId: RADIO_IDS[radioIndex % RADIO_IDS.length], title: "Rádio Lo-fi · sempre tocando", startedAt: 0, by: "Escritório", updatedAt: 0, queue: [] }}
+          onOpen={() => setMusicOpen(true)} onEnded={() => {}}
+          onError={() => setRadioIndex((i) => i + 1)} />
+      ))}
       {musicOpen && (
         <MusicModal
           music={ui.music}

@@ -43,7 +43,7 @@ export function MusicModal({ music, onAdd, onSkip, onRemove, onStop, onClose }: 
             <button onClick={onSkip} title="Pular pra próxima">⏭</button>
           </div>
         ) : (
-          <p className="muted-text">Nada tocando. Cole um link do YouTube pra começar.</p>
+          <p className="muted-text">📻 A rádio lo-fi está tocando na sala. Cole um link do YouTube pra tocar a sua música (quando acabar, a rádio volta).</p>
         )}
 
         {queue.length > 0 && (
@@ -89,6 +89,7 @@ interface YTPlayer {
   playVideo: () => void;
   unMute: () => void;
   getPlayerState?: () => number;
+  getDuration?: () => number;
   destroy: () => void;
 }
 interface YTNamespace {
@@ -121,10 +122,14 @@ function loadYT(): Promise<YTNamespace> {
 }
 
 /** Player que aparece só pra quem está na Sala de Música, no ponto certo; quando acaba, chama a próxima. */
-export function LazerPlayer({ music, onOpen, onEnded }: {
+export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, onError }: {
   music: MusicState;
+  /** rádio ao vivo (sem posição): sempre começa do "agora" */
+  live?: boolean;
   onOpen: () => void;
   onEnded: (videoId: string) => void;
+  onDuration?: (videoId: string, seconds: number) => void;
+  onError?: () => void;
 }) {
   const [small, setSmall] = useState(false);
   const [fallback, setFallback] = useState(false);
@@ -135,8 +140,12 @@ export function LazerPlayer({ music, onOpen, onEnded }: {
   const player = useRef<YTPlayer | null>(null);
   const endedRef = useRef(onEnded);
   endedRef.current = onEnded;
+  const durationRef = useRef(onDuration);
+  durationRef.current = onDuration;
+  const errorRef = useRef(onError);
+  errorRef.current = onError;
   const videoId = music.videoId!;
-  const start = () => Math.max(0, Math.floor((Date.now() - music.startedAt) / 1000));
+  const start = () => live ? 0 : Math.max(0, Math.floor((Date.now() - music.startedAt) / 1000));
 
   useEffect(() => {
     let cancelled = false;
@@ -158,9 +167,15 @@ export function LazerPlayer({ music, onOpen, onEnded }: {
           playerVars: { autoplay: 1, playsinline: 1, rel: 0, start: start() },
           events: {
             onStateChange: (e: { data: number }) => {
-              if (e.data === 1) { playingRef.current = true; setBlocked(false); } // 1 = tocando
-              if (e.data === 0) endedRef.current(videoId); // 0 = acabou
+              if (e.data === 1) {
+                playingRef.current = true;
+                setBlocked(false); // 1 = tocando
+                const d = player.current?.getDuration?.();
+                if (d && !live) durationRef.current?.(videoId, d);
+              }
+              if (e.data === 0 && !live) endedRef.current(videoId); // 0 = acabou
             },
+            onError: () => errorRef.current?.(),
           },
         });
       })
@@ -187,7 +202,7 @@ export function LazerPlayer({ music, onOpen, onEnded }: {
   return (
     <div className={`lazer-player ${small ? "small" : ""}`}>
       <div className="lp-head">
-        <span>🎵 {music.title || "Tocando"} · {music.by}</span>
+        <span>🎵 {music.title || "Tocando"}{live ? "" : ` · ${music.by}`}</span>
         <button onClick={onOpen} title="Fila e próxima música">＋ Fila{music.queue.length ? ` (${music.queue.length})` : ""}</button>
         <button onClick={() => setSmall((s) => !s)} title={small ? "Mostrar vídeo" : "Esconder vídeo"}>{small ? "▢" : "–"}</button>
       </div>
