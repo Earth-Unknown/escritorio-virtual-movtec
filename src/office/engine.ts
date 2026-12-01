@@ -110,6 +110,7 @@ export class OfficeEngine {
   private boards: Record<string, BoardState> = {};
   private music: MusicState | null = null;
   private pongRank: PongRank = {};
+  private pongTick = 0;
   private pongApplied: string[] = [];
   private pongGame: PongGameUi | null = null;
   private pongInvites = new Map<string, string>();
@@ -231,6 +232,7 @@ export class OfficeEngine {
       this.updateVoice();
       this.checkEntries();
       this.emitUi();
+      if (this.subscribed && ++this.pongTick % 100 === 0) this.sharePongRank();
     }, VOICE_TICK_MS);
   }
 
@@ -410,6 +412,7 @@ export class OfficeEngine {
     const loser = hostWon ? opponent.name : this.me.name;
     this.applyPongResult(g.id, winner, loser);
     this.broadcast("pong-result", { id: g.id, winner, loser });
+    this.sharePongRank();
   }
   /** Partida contra a máquina: conta só pra você (a máquina não entra no ranking). */
   pongReportCpu(won: boolean) {
@@ -417,6 +420,7 @@ export class OfficeEngine {
     const winner = won ? this.me.name : MACHINE, loser = won ? MACHINE : this.me.name;
     this.applyPongResult(id, winner, loser);
     this.broadcast("pong-result", { id, winner, loser });
+    this.sharePongRank();
   }
   private applyPongResult(id: string, winner: string, loser: string) {
     if (this.pongApplied.includes(id)) return;
@@ -430,6 +434,9 @@ export class OfficeEngine {
     bump(winner, "wins");
     bump(loser, "losses");
     this.savePong();
+  }
+  private sharePongRank() {
+    if (Object.keys(this.pongRank).length) this.broadcast("pong-sync", { rank: this.pongRank, applied: this.pongApplied });
   }
   private savePong() {
     save(PONG_KEY, { rank: this.pongRank, applied: this.pongApplied });
@@ -832,12 +839,13 @@ export class OfficeEngine {
     on("hello", (payload) => {
       const from = (payload as { id?: string })?.id ?? "";
       this.sendPos(true);
+      // o ranking é mesclado por máximo: todo mundo manda o seu, ninguém perde partida
+      this.sharePongRank();
       // só uma pessoa (a de menor id, fora quem chegou) manda o estado compartilhado
       const leader = this.presenceIds.find((id) => id !== from);
       if (leader !== this.myId) return;
       if (this.daily.updatedAt > 0) this.broadcast("daily", this.daily);
       if (this.music) this.broadcast("music", this.music);
-      if (Object.keys(this.pongRank).length) this.broadcast("pong-sync", { rank: this.pongRank, applied: this.pongApplied });
       for (const tv of Object.values(this.tvs)) this.broadcast("tv", tv);
       for (const [boardId, b] of Object.entries(this.boards)) this.broadcast("board-sync", { boardId, ...b });
       if (this.mural.items.length || this.mural.deleted.length) this.broadcast("mural-sync", this.mural);
