@@ -46,3 +46,16 @@ export const ICE_SERVERS: RTCIceServer[] = [
     credential: "openrelayproject",
   },
 ];
+
+/**
+ * TURN do Metered (conta grátis): defina VITE_METERED_APP (ex.: "movtec") e VITE_METERED_KEY.
+ * As credenciais são buscadas ao abrir e entram na lista que a voz usa nas próximas conexões.
+ */
+if (env.VITE_METERED_APP && env.VITE_METERED_KEY) {
+  fetch(`https://${env.VITE_METERED_APP}.metered.live/api/v1/turn/credentials?apiKey=${env.VITE_METERED_KEY}`)
+    .then((r) => (r.ok ? r.json() : []))
+    .then((list: RTCIceServer[]) => {
+      if (Array.isArray(list)) ICE_SERVERS.unshift(...list);
+    })
+    .catch(() => {});
+}

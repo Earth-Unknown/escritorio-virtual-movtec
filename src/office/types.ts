@@ -70,6 +70,8 @@ export interface PersonInfo {
   inPrivate: boolean;
   nearby: boolean;
   voice: VoiceState | null;
+  /** detalhe técnico da conexão de voz (pra diagnóstico) */
+  voiceInfo?: string;
   isMe: boolean;
 }
 

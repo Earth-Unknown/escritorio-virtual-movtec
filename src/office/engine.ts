@@ -1043,6 +1043,7 @@ export class OfficeEngine {
   debugWalk(x: number, y: number) {
     this.walkTo({ x, y }, false);
   }
+  voicePeers() { return this.voice.debugPeers(); }
   debugState() {
     return { me: { ...this.me }, zone: zoneAt(this.me).id, others: [...this.others.entries()].map(([id, o]) => ({ name: o.name, x: o.tx, y: o.ty, sitting: o.sitting, link: o.link ?? 0, voice: this.voice.state(id) })), music: this.music, tvs: Object.keys(this.tvs), boards: Object.fromEntries(Object.entries(this.boards).map(([k, v]) => [k, v.strokes.length])) };
   }
@@ -1350,7 +1351,7 @@ export class OfficeEngine {
         id, name: o.name, look: o.look, team: o.team, status: o.status, muted: o.muted,
         zone: z?.name ?? "…", inPrivate: !!z?.private,
         nearby: o.hasPos && audibility(this.me, { ...pos, status: o.status }) > 0,
-        voice: this.voice.state(id), isMe: false,
+        voice: this.voice.state(id), voiceInfo: this.voice.diag(id), isMe: false,
       });
     }
     const tvInfo: OfficeUiState["tvInfo"] = {};

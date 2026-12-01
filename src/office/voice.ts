@@ -14,6 +14,9 @@ interface Peer {
   /** desde quando não está "connected" (ms) */
   stuckSince: number;
   lastKick: number;
+  /** candidatos juntados por tipo (se "relay" fica 0, o servidor TURN não respondeu) */
+  cands: { host: number; srflx: number; relay: number };
+  errors: string[];
 }
 
 interface VoiceOptions {
@@ -60,6 +63,7 @@ export class VoiceMesh {
       pc, polite: myId > id, makingOffer: false, ignoreOffer: false,
       track: null, el: null, analyser: null, state: "conectando",
       pendingCandidates: [], stuckSince: performance.now(), lastKick: 0,
+      cands: { host: 0, srflx: 0, relay: 0 }, errors: [],
     };
     this.peers.set(id, p);
 
@@ -84,7 +88,18 @@ export class VoiceMesh {
       }
     };
     pc.onicecandidate = ({ candidate }) => {
-      if (candidate) sendSignal(id, { candidate: candidate.toJSON() });
+      if (!candidate) return;
+      const m = / typ (host|srflx|relay)/.exec(candidate.candidate);
+      if (m) p.cands[m[1] as "host" | "srflx" | "relay"]++;
+      sendSignal(id, { candidate: candidate.toJSON() });
+    };
+    pc.onicecandidateerror = (e) => {
+      const ev = e as RTCPeerConnectionIceErrorEvent;
+      if (ev.errorCode >= 300 && p.errors.length < 4) p.errors.push(`${ev.errorCode} ${ev.url?.split(":")[1]?.split("?")[0] ?? ""}`.trim());
+    };
+    pc.oniceconnectionstatechange = () => {
+      if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") { p.state = "connected"; p.stuckSince = 0; }
+      if (pc.iceConnectionState === "failed") this.kick(id, p);
     };
     pc.onconnectionstatechange = () => {
       p.state = pc.connectionState;
@@ -145,6 +160,8 @@ export class VoiceMesh {
   private kick(id: string, p: Peer) {
     p.lastKick = performance.now();
     try {
+      p.pc.setConfiguration({ iceServers: this.opts.iceServers }); // pega servidores que chegaram depois
+
       if (p.pc.signalingState === "have-local-offer" && p.pc.localDescription) {
         this.opts.sendSignal(id, { description: p.pc.localDescription.toJSON() });
       } else {
@@ -187,6 +204,18 @@ export class VoiceMesh {
     } catch {
       return 0;
     }
+  }
+
+  debugPeers() {
+    return [...this.peers].map(([id, p]) => ({ id, polite: p.polite, conn: p.pc.connectionState, ice: p.pc.iceConnectionState, sig: p.pc.signalingState, hasRemote: !!p.pc.remoteDescription, pend: p.pendingCandidates.length, cands: p.cands, mk: p.makingOffer, ign: p.ignoreOffer }));
+  }
+
+  /** Texto curto pra diagnosticar por que não conecta. */
+  diag(id: string): string {
+    const p = this.peers.get(id);
+    if (!p) return "";
+    const c = p.cands;
+    return `ice ${p.pc.iceConnectionState} · host ${c.host} · srflx ${c.srflx} · relay ${c.relay}` + (p.errors.length ? ` · erro ${p.errors.join(", ")}` : "");
   }
 
   state(id: string): VoiceState {
