@@ -72,7 +72,7 @@ export function Office({ session }: { session: MediaSession }) {
       },
       onToast: (t) => {
         setToasts((list) => [...list.filter((x) => x.id !== t.id).slice(-3), t]);
-        setTimeout(() => dismiss(t.id), t.kind === "knock" ? 30000 : 9000);
+        setTimeout(() => dismiss(t.id), t.kind === "knock" || t.kind === "poke" ? 30000 : 9000);
       },
       onKnockPrompt: setKnock,
       onScreen: (id) => (id === "lazer" ? setMusicOpen(true) : setTvOpen(id)),
@@ -154,6 +154,7 @@ export function Office({ session }: { session: MediaSession }) {
               </div>
               <div className="am-sub">{STATUS_LABELS[menuPerson.status]} · {menuPerson.zone}</div>
               <button onClick={() => engine()?.wave(menuPerson.id)}>👋 Acenar</button>
+              <button onClick={() => engine()?.poke(menuPerson.id)}>👉 Cutucar</button>
               {menuPerson.nearby && <button onClick={() => engine()?.requestHug(menuPerson.id)}>Abraçar</button>}
               <button onClick={() => engine()?.goTo(menuPerson.id)}>🚶 Ir até lá</button>
               <button onClick={() => messageTo(menuPerson.id)}>💬 Mensagem</button>
@@ -181,6 +182,13 @@ export function Office({ session }: { session: MediaSession }) {
                 {t.kind === "enter" && (
                   <div className="toast-actions">
                     <button className="primary" onClick={() => { engine()?.wave(t.fromId); dismiss(t.id); }}>👋 Acenar</button>
+                  </div>
+                )}
+                {t.kind === "poke" && (
+                  <div className="toast-actions">
+                    <button className="primary" onClick={() => { engine()?.setStatus("disponivel"); dismiss(t.id); }}>✅ Ficar disponível</button>
+                    <button onClick={() => { engine()?.goTo(t.fromId); dismiss(t.id); }}>🚶 Ir até lá</button>
+                    <button onClick={() => { messageTo(t.fromId); dismiss(t.id); }}>💬 Responder</button>
                   </div>
                 )}
                 {(t.kind === "wave" || t.kind === "dm") && (
@@ -269,6 +277,7 @@ export function Office({ session }: { session: MediaSession }) {
               <PeoplePanel
                 people={ui.people}
                 onWave={(id) => engine()?.wave(id)}
+                onPoke={(id) => engine()?.poke(id)}
                 onGoTo={(id) => engine()?.goTo(id)}
                 onMessage={messageTo}
               />

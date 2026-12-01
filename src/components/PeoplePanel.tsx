@@ -6,11 +6,12 @@ import { AvatarCanvas } from "./AvatarCanvas";
 interface Props {
   people: PersonInfo[];
   onWave: (id: string) => void;
+  onPoke: (id: string) => void;
   onGoTo: (id: string) => void;
   onMessage: (id: string) => void;
 }
 
-export function PeoplePanel({ people, onWave, onGoTo, onMessage }: Props) {
+export function PeoplePanel({ people, onWave, onPoke, onGoTo, onMessage }: Props) {
   const sorted = [...people].sort((a, b) =>
     a.isMe ? -1 : b.isMe ? 1 : Number(b.nearby) - Number(a.nearby) || a.name.localeCompare(b.name));
   return (
@@ -37,6 +38,7 @@ export function PeoplePanel({ people, onWave, onGoTo, onMessage }: Props) {
           {!p.isMe && (
             <div className="person-actions">
               <button title="Acenar" onClick={() => onWave(p.id)}>👋</button>
+              <button title="Cutucar (avisa mesmo quem está focado)" onClick={() => onPoke(p.id)}>👉</button>
               <button title="Ir até lá" onClick={() => onGoTo(p.id)}>🚶</button>
               <button title="Mensagem" onClick={() => onMessage(p.id)}>💬</button>
             </div>

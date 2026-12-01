@@ -9,7 +9,7 @@ import { normalizeLook } from "./look";
 import type {
   Avatar, OfficeInteraction, AvatarClick, BoardState, ChatMessage, ChatPayload, ChatScope, DailyConfig, Dir, KnockPayload,
   KnockPrompt, KnockReplyPayload, MediaSession, MuralItem, MuralState, MusicState, OfficeUiState, QueueItem, PersonInfo, Point, PosPayload,
-  PresenceMeta, Profile, RemoteAvatar, SignalData, Status, Stroke, Toast, TvState, WavePayload,
+  PresenceMeta, Profile, RemoteAvatar, SignalData, Status, Stroke, Toast, TvState, PokePayload, WavePayload,
 } from "./types";
 import { VoiceMesh, audioLevel } from "./voice";
 import { cleanDecor, defaultDecor, ownerKey, type DeskDecor } from "./decor";
@@ -353,6 +353,13 @@ export class OfficeEngine {
     a.running = false;
     a.hugUntil = performance.now() + HUG_DURATION;
     a.hugWith = toward.id;
+  }
+
+  /** Cutuca alguém (principalmente quem está focado): aparece um aviso pra pessoa. */
+  poke(id: string) {
+    this.broadcast("poke", { from: this.myId, to: id } satisfies PokePayload);
+    this.cb.onAvatarClick(null);
+    this.notify({ id: officeId(), kind: "info", fromId: id, title: `Você cutucou ${this.others.get(id)?.name ?? "a pessoa"} 👉` });
   }
 
   wave(id = "") {
@@ -838,6 +845,14 @@ export class OfficeEngine {
       if (!other?.hasPos || this.consuming() || this.playing || this.cafeOpen || !this.closeEnoughToHug(this.me, other)) return;
       this.poseHug(this.me, other);
       this.poseHug(other, this.me);
+    });
+
+    on("poke", (payload) => {
+      const k = payload as PokePayload;
+      const from = this.others.get(k.from);
+      if (k.to !== this.myId || !from) return;
+      this.notify({ id: officeId(), kind: "poke", fromId: k.from, title: `${from.name} quer falar com você 👉`, body: this.me.status === "disponivel" ? undefined : "Você está " + (this.me.status === "focado" ? "focado" : "ausente") + " e não escuta ninguém. Quer ficar disponível?" });
+      try { navigator.vibrate?.([200, 100, 200]); } catch { /* sem vibração */ }
     });
 
     on("wave", (payload) => {

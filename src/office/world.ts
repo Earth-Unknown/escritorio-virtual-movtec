@@ -466,23 +466,18 @@ interface Hearer extends Point {
 
 /**
  * Volume (0–1) com que A ouve B.
- * Salas fechadas: só quem está dentro, e todos se ouvem. Focado/ausente: sem voz (menos na Daily).
+ * Mesmo ambiente (salas, Copa, Lazer): todos se ouvem; no corredor vale a distância. Focado/ausente: sem voz (menos na Daily).
  */
 export function audibility(a: Hearer, b: Hearer): number {
   // Sala de Música: só ouvir, ninguém fala (nem ouve quem está fora)
   if (zoneAt(a).silent || zoneAt(b).silent) return 0;
-  // espaço de mesa: só quem está no mesmo espaço
-  const sa = spaceAt(a), sb = spaceAt(b);
-  if (sa || sb) {
-    if (!sa || !sb || sa.id !== sb.id) return 0;
-    return a.status === "disponivel" && b.status === "disponivel" ? 1 : 0;
-  }
   const za = zoneAt(a), zb = zoneAt(b);
-  if (za.private || zb.private) {
-    if (!(za.private && za.id === zb.id)) return 0;
+  // mesmo ambiente (sala, Copa, Lazer): todos se ouvem, sem depender da distância
+  if (za.id === zb.id && za.id !== "corredor") {
     if (za.id === "daily") return 1;
     return a.status === "disponivel" && b.status === "disponivel" ? 1 : 0;
   }
+  if (za.private || zb.private) return 0;
   if (a.status !== "disponivel" || b.status !== "disponivel") return 0;
   const d = Math.hypot(a.x - b.x, a.y - b.y);
   if (d <= HEAR_FULL) return 1;

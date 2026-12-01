@@ -202,7 +202,7 @@ export interface ChatMessage {
 
 export interface Toast {
   id: string;
-  kind: "wave" | "hug" | "dm" | "knock" | "info" | "enter";
+  kind: "wave" | "poke" | "hug" | "dm" | "knock" | "info" | "enter";
   fromId: string;
   title: string;
   body?: string;
@@ -272,6 +272,11 @@ export interface ChatPayload {
   to: string[];
   toName?: string;
   ts: number;
+}
+
+export interface PokePayload {
+  from: string;
+  to: string;
 }
 
 export interface WavePayload {
