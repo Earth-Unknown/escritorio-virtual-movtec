@@ -38,7 +38,7 @@ interface Props {
 /** Lojinha: pega uma mesa da sua equipe e monta do seu jeito. Só a sua mesa muda. */
 export function Shop({ myTeam, myDesk, owners, onClaim, onRelease, onChange, onFocus, onClose }: Props) {
   const [tab, setTab] = useState<"mesa" | "itens" | "cadeira">("itens");
-  const mine = DESKS.filter((d) => d.team === myTeam);
+  const mine = [...DESKS].sort((a, b) => Number(b.team === myTeam) - Number(a.team === myTeam));
 
   const executive = DESKS.some(d => d.id === myDesk?.deskId && d.team === "chefes");
 
@@ -59,7 +59,7 @@ export function Shop({ myTeam, myDesk, owners, onClaim, onRelease, onChange, onF
       {!myDesk ? (
         <>
           <p className="muted-text" style={{ margin: "4px 0 8px" }}>
-            Escolha a sua mesa na equipe {teamName(myTeam)}. Só você mexe nela, o resto do escritório ninguém altera.
+            Escolha a sua mesa (as da equipe {teamName(myTeam)} vêm primeiro). Só você mexe nela, o resto do escritório ninguém altera.
           </p>
           <div className="shop-desks">
             {mine.length === 0 && <div className="muted-text">Sua equipe não tem mesa de trabalho.</div>}
@@ -72,7 +72,7 @@ export function Shop({ myTeam, myDesk, owners, onClaim, onRelease, onChange, onF
                   disabled={!!owner}
                   onClick={() => { if (onClaim(d.id)) onFocus(d.id); }}
                 >
-                  <b>Mesa {d.n}</b>
+                  <b>Mesa {d.n}{d.team === myTeam ? "" : ` · ${teamName(d.team as TeamId)}`}</b>
                   <span>{owner ? `de ${owner}` : "livre — pegar"}</span>
                 </button>
               );
