@@ -8,8 +8,8 @@ export const ROWS = 46;
 export const BUILDING_RIGHT = 65;
 export const BUILDING_BOTTOM = 27;
 export const FOUNTAIN={x:83.5,y:10.5,r:1.25};
-export const OUTDOOR_TREES=[{x:93,y:5},{x:110,y:6},{x:96,y:21},{x:109,y:22},{x:91,y:27},{x:104,y:27},{x:70,y:4},{x:87,y:9},{x:70,y:26},{x:88,y:28},{x:85,y:14},{x:72,y:10}];
-export const OUTDOOR_BENCHES=[{x:77,y:10},{x:80,y:22}];
+export const OUTDOOR_TREES=[{x:70,y:2},{x:76,y:2},{x:88,y:3},{x:91,y:2},{x:97,y:3},{x:107,y:3},{x:113,y:4},{x:113,y:10},{x:113,y:23},{x:110,y:28},{x:93,y:32},{x:99,y:33},{x:107,y:33},{x:113,y:33},{x:68,y:42},{x:76,y:43},{x:85,y:42},{x:94,y:43},{x:105,y:43},{x:93,y:5},{x:110,y:6},{x:96,y:21},{x:109,y:22},{x:91,y:27},{x:104,y:27},{x:70,y:4},{x:87,y:9},{x:70,y:26},{x:88,y:28},{x:85,y:14},{x:72,y:10}];
+export const OUTDOOR_BENCHES=[{x:77,y:10},{x:80,y:22},{x:96,y:17},{x:99,y:17},{x:107,y:7}];
 export const WORLD_W = COLS * TILE;
 export const WORLD_H = ROWS * TILE;
 
@@ -98,6 +98,8 @@ fill(91,12,113,14,"gardenPath");fill(101,2,103,30,"gardenPath");
 fill(93,8,99,10,"soil");fill(105,16,112,19,"soil");fill(94,23,99,26,"soil");
 fill(91,29,113,30,"gardenPath");fill(1,37,114,39,"gardenPath");
 fill(96,15,99,19,"deck");fill(105,6,111,8,"gardenPath");
+// Small paved clearing surrounding the original fountain and connecting to the main path.
+for(let y=8;y<=12;y++)for(let x=80;x<=86;x++)if(Math.hypot(x+.5-83.5,y+.5-10.5)<3.3)FLOOR[y][x]="gardenPath";
 
 // fileira de cima: Chefes | Processos | Desenvolvimento | Daily
 fill(1, 1, 8, 10, "darkWood");

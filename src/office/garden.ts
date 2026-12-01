@@ -74,8 +74,18 @@ export function gardenSprites(time:number):Sprite[]{
   rect(c,"#252e3655",-31,-3,66,12);rect(c,"#24282d",-21,-6,12,9);rect(c,"#24282d",15,-6,12,9);rect(c,"#33363b",-32,-19,64,16);rect(c,color,-31,-18,62,13);
   rect(c,color,-18,-29,36,13);rect(c,"#abc2ca",-12,-27,24,10);rect(c,"#354c5b",-1,-27,2,10);rect(c,"#e3d7aa",27,-16,5,4);rect(c,"#8b3e3a",-32,-16,5,4);rect(c,"#cbd1d0",-28,-6,56,2);c.restore();
  }});}
- for(const t of [{x:69,y:13},{x:89,y:13},{x:73,y:30},{x:64,y:30}]){const x=(t.x+.5)*TILE,y=(t.y+.5)*TILE;result.push({x,y,paint:c=>{rect(c,"#40505a",x-2,y-44,4,44);rect(c,"#70818a",x-1,y-43,1,40);rect(c,"#3c4a54",x-8,y-49,16,6);rect(c,"#e8d5a7",x-6,y-43,12,4);}});}
+ for(const t of [{x:69,y:13},{x:89,y:13},{x:73,y:30},{x:64,y:30},{x:92,y:13},{x:100,y:13},{x:104,y:13},{x:111,y:13},{x:102,y:29}]){const x=(t.x+.5)*TILE,y=(t.y+.5)*TILE;result.push({x,y,paint:c=>{rect(c,"#40505a",x-2,y-44,4,44);rect(c,"#70818a",x-1,y-43,1,40);rect(c,"#3c4a54",x-8,y-49,16,6);rect(c,"#e8d5a7",x-6,y-43,12,4);const halo=c.createRadialGradient(x,y-43,2,x,y-43,22);halo.addColorStop(0,"#ffd58a55");halo.addColorStop(1,"#ffd58a00");c.fillStyle=halo;c.fillRect(x-22,y-65,44,44);rect(c,"#ffe9b7",x-3,y-43,6,4);}});}
  for(const t of OUTDOOR_BENCHES){const x=(t.x+.5)*TILE,y=(t.y+.5)*TILE;result.push({x,y,paint:c=>{rect(c,"#484843",x-19,y-4,4,7);rect(c,"#484843",x+15,y-4,4,7);rect(c,"#99775a",x-20,y-15,40,6);rect(c,"#b38d68",x-20,y-8,40,6);rect(c,"#b38d68",x-20,y-21,40,5);}});}
+ // Layered flowers and potted shrubs around the edges, never on crop tiles.
+ for(const [tx,ty] of [[70,6],[73,6],[76,6],[77,2],[87,6],[89,8],[79,11],[87,11],[81,14],[87,15],[73,15],[70,19],[88,19],[82,22],[87,24],[92,7],[100,7],[104,8],[112,9],[92,16],[94,15],[100,16],[110,15],[93,28],[105,27],[112,27],[100,31],[106,31]]){
+  if(FLOOR[ty]?.[tx]!=="grass")continue;
+  const x=(tx+.5)*TILE,y=(ty+.5)*TILE;
+  result.push({x,y,paint:c=>{
+   const colors=["#345b3c","#537c48","#79a056","#b0c277"];
+   for(let j=0;j<12;j++){const dx=(j*13%23)-11,dy=(j*17%12);rect(c,colors[j%4],x+dx,y-8-dy,6+(j%3),5+(j%4));}
+   for(let j=0;j<5;j++){const dx=(j*19%21)-10,dy=(j*11%13);const color=(tx+ty)%2?"#e8a0b3":"#f1dfaa";rect(c,color,x+dx,y-17-dy,3,5);rect(c,color,x+dx-1,y-16-dy,5,3);rect(c,"#f4cb73",x+dx+1,y-16-dy,1,1);}
+  }});
+ }
  const fx=FOUNTAIN.x*TILE,fy=FOUNTAIN.y*TILE;
  result.push({x:fx,y:fy,paint:c=>{
   const oval=(color:string,x:number,y:number,rx:number,ry:number)=>{c.fillStyle=color;c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fill();};
@@ -85,6 +95,11 @@ export function gardenSprites(time:number):Sprite[]{
   c.strokeStyle="#d8fcf0aa";c.lineWidth=1;for(let i=0;i<7;i++){const dx=(i-3)*5;c.beginPath();c.moveTo(fx+dx,fy-38);c.quadraticCurveTo(fx+dx*1.35,fy-22,fx+dx*1.4,fy-9);c.stroke();const t=(time/520+i*.19)%1;rect(c,"#f4f9da",fx+dx*1.3,fy-38+t*29,2,3);}
  }});
  for(let i=0;i<48;i++){const x=(69+(i*17%45))*TILE+Math.sin(i*13+time/3600)*18,y=(2+(i*11%27))*TILE;result.push({x,y,paint:c=>{const a=(Math.sin(time/500+i)+1)/2;if(a>.4){rect(c,"#eacb7c55",x-3,y-18,7,7);rect(c,"#fff0b5",x,y-15,2,2);}}});}
+ // Falling petals: deterministic positions around each cherry tree, not screen-space confetti.
+ for(const [i,t] of TREES.entries()){if((t.x+t.y)%3===1)continue;for(let n=0;n<4;n++){
+  const phase=(time/3800+n*.26+i*.11)%1,x=(t.x+.5)*TILE+Math.sin(phase*5+i+n)*26,y=(t.y+.5)*TILE+Math.sin(i+n)*8;
+  result.push({x,y,paint:c=>{const h=67*(1-phase);rect(c,"#f6bdc9",x,y-h,3,2);rect(c,"#ffe3d6",x+1,y-h-1,1,2);}});
+ }}
  return result;
 }
 export function paintGarden(ctx:CanvasRenderingContext2D,time:number){for(const item of gardenSprites(time).sort((a,b)=>a.y-b.y))item.paint(ctx);}
