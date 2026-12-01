@@ -16,7 +16,7 @@ export interface PongApi {
   invite: (id: string) => void;
   send: (data: object) => void;
   listen: (fn: (data: unknown) => void) => () => void;
-  report: (hostWon: boolean) => void;
+  report: (hostWon: boolean, round?: number) => void;
   reportCpu: (won: boolean) => void;
 }
 
@@ -104,9 +104,20 @@ function Match({ api, game, close }: { api: PongApi; game: PongGameUi | null; cl
   const [score, setScore] = useState([0, 0]);
   const [over, setOver] = useState<"won" | "lost" | "left" | null>(null);
   const [round, setRound] = useState(0);
+  const [want, setWant] = useState(false);
+  const [oppWant, setOppWant] = useState(false);
   const role = game?.role ?? "cpu";
   const leftName = role === "guest" ? game!.opponentName : "Você";
   const rightName = role === "cpu" ? "Máquina" : role === "host" ? game!.opponentName : "Você";
+
+  useEffect(() => {
+    if (!game) return;
+    return api.listen((raw) => { if ((raw as { again?: boolean })?.again) setOppWant(true); });
+  }, [api, game]);
+  useEffect(() => {
+    if (!game || !want || !oppWant) return;
+    setWant(false); setOppWant(false); setOver(null); setScore([0, 0]); setRound((n) => n + 1);
+  }, [want, oppWant, game]);
 
   useEffect(() => {
     if (game?.status === "left") setOver((o) => o ?? "left");
@@ -131,7 +142,7 @@ function Match({ api, game, close }: { api: PongApi; game: PongGameUi | null; cl
     const finish = (leftWon: boolean) => {
       if (finished) return;
       finished = true;
-      if (role === "host") { api.report(leftWon); api.send({ end: true, pts: [...pts] }); }
+      if (role === "host") { api.report(leftWon, round); api.send({ end: true, pts: [...pts] }); }
       if (role === "cpu") api.reportCpu(leftWon);
       setOver(role === "guest" ? (leftWon ? "lost" : "won") : leftWon ? "won" : "lost");
     };
@@ -238,6 +249,11 @@ function Match({ api, game, close }: { api: PongApi; game: PongGameUi | null; cl
       {over ? (
         <div className="pong-over">
           <b>{over === "won" ? "🎉 Você ganhou!" : over === "lost" ? "Você perdeu desta vez." : "O adversário saiu da partida."}</b>
+          {role !== "cpu" && over !== "left" && (
+            <button className="primary" disabled={want} onClick={() => { setWant(true); api.send({ again: true }); }}>
+              {want ? "Esperando o adversário…" : oppWant ? "🔄 O adversário quer jogar de novo" : "🔄 Jogar novamente"}
+            </button>
+          )}
           {role === "cpu" && <button className="primary" onClick={() => { setOver(null); setScore([0, 0]); setRound((n) => n + 1); }}>Jogar de novo</button>}
         </div>
       ) : (

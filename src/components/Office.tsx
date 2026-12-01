@@ -317,7 +317,7 @@ export function Office({ session }: { session: MediaSession }) {
             people: ui.people.filter(x => !x.isMe).map(x => ({ id: x.id, name: x.name, zone: x.zone })),
             rank: ui.pongRank ?? {}, game: ui.pongGame ?? null, myName: (ui.people.find(x => x.isMe)?.name ?? ""),
             invite: (id) => engine()?.pongInvite(id), send: (d) => engine()?.pongSend(d),
-            listen: (fn) => engine()?.pongListen(fn) ?? (() => {}), report: (w) => engine()?.pongReport(w), reportCpu: (w) => engine()?.pongReportCpu(w),
+            listen: (fn) => engine()?.pongListen(fn) ?? (() => {}), report: (w, r) => engine()?.pongReport(w, r), reportCpu: (w) => engine()?.pongReportCpu(w),
           }} /> : <div className="office-actions">
             {ui.interaction && <button onClick={() => engine()?.interact()}><kbd>E</kbd> {INTERACTIONS[ui.interaction]}</button>}
             <button aria-pressed={!!ui.runMode} onClick={() => engine()?.toggleRun()} title="Segure Shift para correr temporariamente">Correr</button>

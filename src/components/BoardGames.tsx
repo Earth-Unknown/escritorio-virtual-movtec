@@ -78,21 +78,50 @@ export function BoardGames({ kind, close, api }: { kind: BoardKind; close: () =>
 /** Partida: contra a máquina (game = null) ou online. Quem convidou joga de X/brancas. */
 function Match({ kind, api, game, close }: { kind: BoardKind; api: BoardApi; game: BoardGameUi | null; close: () => void }) {
   const [round, setRound] = useState(0);
-  const gameId = useRef(game?.id ?? newId());
-  const first = !game || game.role === "host";
+  const [finished, setFinished] = useState(false);
+  const [want, setWant] = useState(false);
+  const [oppWant, setOppWant] = useState(false);
+  const cpuId = useRef(newId());
+  // online: a cada revanche as cores trocam; o id é igual nos dois lados (id do convite + rodada)
+  const first = !game || (game.role === "host") !== (round % 2 === 1);
+  const id = game ? `${game.id}-${round}` : cpuId.current;
   const opponent = game ? game.opponentName : MACHINE;
 
+  useEffect(() => {
+    if (!game) return;
+    return api.listen((d) => { if ((d as { again?: boolean })?.again) setOppWant(true); });
+  }, [api, game]);
+
+  useEffect(() => {
+    if (!game || !want || !oppWant) return;
+    setRound((r) => r + 1);
+    setFinished(false); setWant(false); setOppWant(false);
+  }, [want, oppWant, game]);
+
+  function again() {
+    if (game) {
+      setWant(true);
+      api.send({ again: true });
+    } else {
+      cpuId.current = newId();
+      setRound((r) => r + 1);
+      setFinished(false);
+    }
+  }
+
+  const matchProps = { api, game, first, id, opponent, onEnd: () => setFinished(true) };
   return (
     <>
       <strong>{TITLE[kind]} · você vs {opponent}</strong>
       {game?.status === "left" && <p className="muted-text">{opponent} saiu da partida.</p>}
-      {kind === "chess" ? (
-        <ChessMatch key={round} api={api} game={game} first={first} id={gameId.current} opponent={opponent} onEnd={() => { gameId.current = newId(); }} />
-      ) : (
-        <TttMatch key={round} api={api} game={game} first={first} id={gameId.current} opponent={opponent} onEnd={() => { gameId.current = newId(); }} />
-      )}
+      {kind === "chess" ? <ChessMatch key={round} {...matchProps} /> : <TttMatch key={round} {...matchProps} />}
       <div className="pong-over">
-        {!game && <button onClick={() => setRound((r) => r + 1)}>🔄 Nova partida</button>}
+        {finished && game && game.status !== "left" && (
+          <button className="primary" onClick={again} disabled={want}>
+            {want ? `Esperando ${opponent}…` : oppWant ? `🔄 ${opponent} quer jogar de novo` : "🔄 Jogar novamente"}
+          </button>
+        )}
+        {!game && <button onClick={again}>🔄 Nova partida</button>}
         <button onClick={close}>{game ? "Sair da partida" : "← Voltar"}</button>
       </div>
     </>

@@ -416,15 +416,16 @@ export class OfficeEngine {
     return () => { this.pongListeners.delete(fn); };
   }
   /** Quem hospeda a partida informa quem ganhou: o ranking é atualizado pra todo mundo. */
-  pongReport(hostWon: boolean) {
+  pongReport(hostWon: boolean, round = 0) {
     const g = this.pongGame;
     if (!g || g.role !== "host") return;
     const opponent = this.others.get(g.opponentId);
     if (!opponent) return;
     const winner = hostWon ? this.me.name : opponent.name;
     const loser = hostWon ? opponent.name : this.me.name;
-    this.applyPongResult(g.id, winner, loser);
-    this.broadcast("pong-result", { id: g.id, winner, loser });
+    const rid = round ? `${g.id}-${round}` : g.id;
+    this.applyPongResult(rid, winner, loser);
+    this.broadcast("pong-result", { id: rid, winner, loser });
     this.sharePongRank();
   }
   /** Partida contra a máquina: conta só pra você (a máquina não entra no ranking). */
