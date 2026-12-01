@@ -18,7 +18,7 @@ for (const [id, url] of urls) {
   images.set(id, image);
 }
 
-export const decorationSprite = (id: string) => id === "coffee" ? "mug" : id;
+export const decorationSprite = (id: string) => id === "coffee" ? "mug" : id === "cake" ? "cafe-cake" : id;
 export const chairSprite = (style: string | undefined) => style === "executiva" ? "armchair" : style === "bola" ? "beanbag" : "chair";
 export const spriteUrl = (id: string) => urls.get(id);
 

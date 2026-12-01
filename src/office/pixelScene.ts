@@ -251,7 +251,11 @@ export class OfficeScene {
     if (f.kind === "counter") { this.paintCounter(f); return; }
     if (f.kind === "poster") return; // o mural interativo usa uma textura dinâmica
     if (f.kind === "desk" && decor) {
-      paintDesk(ctx, decor, x, depth(f), executive);
+      const rgb = [1, 3, 5].map(i => parseInt(decor.color.slice(i, i + 2), 16));
+      const pink = rgb[0] > 200 && rgb[1] < 150 && rgb[2] > 100;
+      const anaDesk = this.party && zoneOfTile(Math.floor(f.x), Math.floor(f.y)).id === "processos"
+        && (/\bbia\b/i.test(decor.ownerName) || (pink && !decor.ownerName));
+      paintDesk(ctx, anaDesk ? { ...decor, items: ["cake", "gift", ...decor.items.filter(i => i !== "cake" && i !== "gift")].slice(0, 5) } : decor, x, depth(f), executive);
       if (decor.ownerName) {
         const [px,py]=projected(15,-1,19);
         ctx.save();
@@ -377,7 +381,9 @@ export class OfficeScene {
     const seated = new Map<string, Seat>();
     for (const avatar of this.avatars) {
       if (!avatar.sitting) continue;
-      const seat = SEATS.find(s => Math.hypot(avatar.x - s.x, avatar.y - s.y) < 8);
+      const seat = SEATS.find(s => Math.hypot(avatar.x - s.x, avatar.y - s.y) < 8)
+        ?? SEATS.reduce<Seat | undefined>((best, s) => Math.hypot(avatar.x - s.x, avatar.y - s.y) < 44
+          && (!best || Math.hypot(avatar.x - s.x, avatar.y - s.y) < Math.hypot(avatar.x - best.x, avatar.y - best.y)) ? s : best, undefined);
       if (!seat) continue;
       seated.set(avatar.id, seat);
       if (this.seatTransitions.get(avatar.id)?.seat !== seat) {
