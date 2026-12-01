@@ -20,7 +20,7 @@ export const DAILY_SCREEN = { x: 32, w: 7 };
 /** TVs nas paredes: da Daily, de cada equipe (foto) e da Sala de Lazer (YouTube). Em tiles. */
 export interface WallScreen {
   id: string; // "daily" | zoneId da equipe | "lazer"
-  kind: "daily" | "team" | "lazer";
+  kind: "daily" | "team" | "lazer" | "pong";
   x: number; // tile inicial
   w: number; // largura em tiles
   wallRow: number; // linha da parede (a TV fica na face sul dela)
@@ -34,6 +34,7 @@ export const SCREENS: WallScreen[] = [
   { id: "infra", kind: "team", x: 12.5, w: 3, wallRow: 15 },
   { id: "marketing", kind: "team", x: 30, w: 2.6, wallRow: 15 },
   { id: "lazer", kind: "lazer", x: 45, w: 7, wallRow: 0 },
+  { id: "pong", kind: "pong", x: 49.3, w: 2.6, wallRow: 11 },
 ];
 
 /** Quadros brancos colaborativos (na face sul da parede). */

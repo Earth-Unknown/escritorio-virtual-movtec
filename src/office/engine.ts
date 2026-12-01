@@ -9,7 +9,7 @@ import { normalizeLook } from "./look";
 import type {
   Avatar, OfficeInteraction, AvatarClick, BoardState, ChatMessage, ChatPayload, ChatScope, DailyConfig, Dir, KnockPayload,
   KnockPrompt, KnockReplyPayload, MediaSession, MuralItem, MuralState, MusicState, OfficeUiState, QueueItem, PersonInfo, Point, PosPayload,
-  PresenceMeta, Profile, RemoteAvatar, SignalData, Status, Stroke, Toast, TvState, PokePayload, WavePayload,
+  PresenceMeta, Profile, RemoteAvatar, SignalData, Status, Stroke, Toast, TvState, PokePayload, WavePayload, PongGameUi, PongRank,
 } from "./types";
 import { VoiceMesh, audioLevel } from "./voice";
 import { cleanDecor, defaultDecor, ownerKey, type DeskDecor } from "./decor";
@@ -34,6 +34,7 @@ const DAILY_KEY = "movtec-daily";
 const TVS_KEY = "movtec-tvs";
 const BOARDS_KEY = "movtec-boards";
 const MUSIC_KEY = "movtec-music";
+const PONG_KEY = "movtec-pong";
 const MURAL_KEY = "movtec-mural";
 const DECOR_KEY = "movtec-mesas";
 export const MURAL_COLORS = ["#fde68a", "#bbf7d0", "#bfdbfe", "#fbcfe8", "#ddd6fe", "#fed7aa"];
@@ -107,6 +108,11 @@ export class OfficeEngine {
   private tvs: Record<string, TvState> = {};
   private boards: Record<string, BoardState> = {};
   private music: MusicState | null = null;
+  private pongRank: PongRank = {};
+  private pongApplied: string[] = [];
+  private pongGame: PongGameUi | null = null;
+  private pongInvites = new Map<string, string>();
+  private pongListeners = new Set<(data: unknown) => void>();
   private mural: MuralState = { items: [], deleted: [] };
   private images = new Map<string, HTMLImageElement>();
 
@@ -188,6 +194,9 @@ export class OfficeEngine {
     this.tvs = load<Record<string, TvState>>(TVS_KEY, {});
     this.boards = load<Record<string, BoardState>>(BOARDS_KEY, {});
     this.music = load<MusicState | null>(MUSIC_KEY, null);
+    const savedPong = load<{ rank?: PongRank; applied?: string[] }>(PONG_KEY, {});
+    this.pongRank = savedPong.rank && typeof savedPong.rank === "object" ? savedPong.rank : {};
+    this.pongApplied = Array.isArray(savedPong.applied) ? savedPong.applied.slice(-300) : [];
     if (this.music && !Array.isArray(this.music.queue)) this.music.queue = [];
     const mu = load<MuralState | null>(MURAL_KEY, null);
     if (mu && Array.isArray(mu.items)) this.mural = { items: mu.items.filter(validMural), deleted: Array.isArray(mu.deleted) ? mu.deleted : [] };
@@ -353,6 +362,108 @@ export class OfficeEngine {
     a.running = false;
     a.hugUntil = performance.now() + HUG_DURATION;
     a.hugWith = toward.id;
+  }
+
+  // ---------------- ping pong: convite, partida online e ranking
+  /** Quem joga contra a máquina não mexe no ranking; só partidas entre pessoas contam. */
+  pongInvite(toId: string) {
+    const other = this.others.get(toId);
+    if (!other) return;
+    this.pongLeave(false);
+    const id = officeId();
+    this.pongGame = { id, role: "host", opponentId: toId, opponentName: other.name, status: "waiting" };
+    this.broadcast("pong-invite", { id, from: this.myId, fromName: this.me.name, to: toId });
+    this.emitUi();
+  }
+  acceptPong(inviteId: string) {
+    const from = this.pongInvites.get(inviteId);
+    const other = from ? this.others.get(from) : undefined;
+    this.pongInvites.delete(inviteId);
+    if (!from || !other) return;
+    this.pongGame = { id: inviteId, role: "guest", opponentId: from, opponentName: other.name, status: "playing" };
+    this.playing = true;
+    this.keys.clear();
+    this.broadcast("pong-reply", { id: inviteId, from: this.myId, to: from, ok: true });
+    this.emitUi();
+  }
+  declinePong(inviteId: string) {
+    const from = this.pongInvites.get(inviteId);
+    this.pongInvites.delete(inviteId);
+    if (from) this.broadcast("pong-reply", { id: inviteId, from: this.myId, to: from, ok: false });
+  }
+  /** Dados rápidos da partida (posição da bola/raquetes) direto pro adversário. */
+  pongSend(data: object) {
+    if (!this.pongGame) return;
+    this.broadcast("pong-data", { id: this.pongGame.id, from: this.myId, to: this.pongGame.opponentId, data });
+  }
+  pongListen(fn: (data: unknown) => void) {
+    this.pongListeners.add(fn);
+    return () => { this.pongListeners.delete(fn); };
+  }
+  /** Quem hospeda a partida informa quem ganhou: o ranking é atualizado pra todo mundo. */
+  pongReport(hostWon: boolean) {
+    const g = this.pongGame;
+    if (!g || g.role !== "host") return;
+    const opponent = this.others.get(g.opponentId);
+    if (!opponent) return;
+    const winner = hostWon ? this.me.name : opponent.name;
+    const loser = hostWon ? opponent.name : this.me.name;
+    this.applyPongResult(g.id, winner, loser);
+    this.broadcast("pong-result", { id: g.id, winner, loser });
+  }
+  private applyPongResult(id: string, winner: string, loser: string) {
+    if (this.pongApplied.includes(id)) return;
+    this.pongApplied = [...this.pongApplied, id].slice(-300);
+    const bump = (name: string, key: "wins" | "losses") => {
+      const k = ownerKey(name);
+      const cur = this.pongRank[k] ?? { name: name.slice(0, 20), wins: 0, losses: 0 };
+      this.pongRank = { ...this.pongRank, [k]: { ...cur, name: name.slice(0, 20), [key]: cur[key] + 1 } };
+    };
+    bump(winner, "wins");
+    bump(loser, "losses");
+    this.savePong();
+  }
+  private savePong() {
+    save(PONG_KEY, { rank: this.pongRank, applied: this.pongApplied });
+    this.drawPongBoard();
+    this.emitUi();
+  }
+  pongLeave(notify = true) {
+    const g = this.pongGame;
+    if (!g) return;
+    if (notify) this.broadcast("pong-leave", { id: g.id, from: this.myId, to: g.opponentId });
+    this.pongGame = null;
+  }
+  private rankingList() {
+    return Object.values(this.pongRank).sort((a, b) => b.wins - a.wins || a.losses - b.losses || a.name.localeCompare(b.name));
+  }
+  private drawPongBoard() {
+    const list = this.rankingList().slice(0, 5);
+    this.scene.drawScreen("pong", (ctx, w, h) => {
+      ctx.fillStyle = "#0f3d3d";
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = "#1f6f6f";
+      ctx.fillRect(0, 0, w, h * 0.2);
+      ctx.fillStyle = "#fff2ce";
+      ctx.textAlign = "center";
+      ctx.font = `800 ${Math.round(h * 0.13)}px system-ui, sans-serif`;
+      ctx.fillText("🏓 Ranking Ping Pong", w / 2, h * 0.15);
+      ctx.font = `700 ${Math.round(h * 0.1)}px system-ui, sans-serif`;
+      if (!list.length) {
+        ctx.fillStyle = "#cfe9e0";
+        ctx.fillText("Ninguém jogou ainda!", w / 2, h * 0.55);
+        ctx.fillText("Convide alguém na mesa", w / 2, h * 0.72);
+        return;
+      }
+      list.forEach((r, i) => {
+        const y = h * (0.33 + i * 0.15);
+        ctx.fillStyle = i === 0 ? "#ffd54a" : "#e7f5ef";
+        ctx.textAlign = "left";
+        ctx.fillText(`${["🥇", "🥈", "🥉", "4º", "5º"][i]} ${r.name.length > 12 ? r.name.slice(0, 11) + "…" : r.name}`, w * 0.06, y);
+        ctx.textAlign = "right";
+        ctx.fillText(`${r.wins}V · ${r.losses}D`, w * 0.94, y);
+      });
+    });
   }
 
   /** Cutuca alguém (principalmente quem está focado): aparece um aviso pra pessoa. */
@@ -718,6 +829,7 @@ export class OfficeEngine {
       if (leader !== this.myId) return;
       if (this.daily.updatedAt > 0) this.broadcast("daily", this.daily);
       if (this.music) this.broadcast("music", this.music);
+      if (Object.keys(this.pongRank).length) this.broadcast("pong-sync", { rank: this.pongRank, applied: this.pongApplied });
       for (const tv of Object.values(this.tvs)) this.broadcast("tv", tv);
       for (const [boardId, b] of Object.entries(this.boards)) this.broadcast("board-sync", { boardId, ...b });
       if (this.mural.items.length || this.mural.deleted.length) this.broadcast("mural-sync", this.mural);
@@ -852,6 +964,55 @@ export class OfficeEngine {
       if (!other?.hasPos || this.consuming() || this.playing || this.cafeOpen || !this.closeEnoughToHug(this.me, other)) return;
       this.poseHug(this.me, other);
       this.poseHug(other, this.me);
+    });
+
+    on("pong-invite", (payload) => {
+      const k = payload as { id?: string; from?: string; fromName?: string; to?: string };
+      if (k.to !== this.myId || !k.id || !k.from || !this.others.has(k.from)) return;
+      this.pongInvites.set(k.id, k.from);
+      this.notify({ id: k.id, kind: "pong", fromId: k.from, requestId: k.id,
+        title: `${String(k.fromName ?? "Alguém").slice(0, 20)} te chamou pra jogar ping pong 🏓` });
+    });
+    on("pong-reply", (payload) => {
+      const k = payload as { id?: string; from?: string; to?: string; ok?: boolean };
+      const g = this.pongGame;
+      if (!g || k.to !== this.myId || k.id !== g.id || k.from !== g.opponentId) return;
+      this.pongGame = { ...g, status: k.ok ? "playing" : "declined" };
+      this.emitUi();
+    });
+    on("pong-data", (payload) => {
+      const k = payload as { id?: string; from?: string; to?: string; data?: unknown };
+      const g = this.pongGame;
+      if (!g || k.to !== this.myId || k.id !== g.id || k.from !== g.opponentId) return;
+      for (const fn of this.pongListeners) fn(k.data);
+    });
+    on("pong-leave", (payload) => {
+      const k = payload as { id?: string; from?: string; to?: string };
+      const g = this.pongGame;
+      if (!g || k.to !== this.myId || k.id !== g.id) return;
+      this.pongGame = { ...g, status: "left" };
+      this.emitUi();
+    });
+    on("pong-result", (payload) => {
+      const k = payload as { id?: string; winner?: string; loser?: string };
+      if (typeof k.id !== "string" || typeof k.winner !== "string" || typeof k.loser !== "string") return;
+      this.applyPongResult(k.id.slice(0, 40), k.winner.slice(0, 20), k.loser.slice(0, 20));
+    });
+    on("pong-sync", (payload) => {
+      const k = payload as { rank?: PongRank; applied?: string[] };
+      if (!k.rank || typeof k.rank !== "object") return;
+      let changed = false;
+      for (const [key, r] of Object.entries(k.rank)) {
+        if (!r || typeof r.name !== "string") continue;
+        const mine = this.pongRank[key];
+        const wins = Math.max(mine?.wins ?? 0, Number(r.wins) || 0), losses = Math.max(mine?.losses ?? 0, Number(r.losses) || 0);
+        if (!mine || mine.wins !== wins || mine.losses !== losses) {
+          this.pongRank = { ...this.pongRank, [key.slice(0, 30)]: { name: r.name.slice(0, 20), wins, losses } };
+          changed = true;
+        }
+      }
+      if (Array.isArray(k.applied)) this.pongApplied = [...new Set([...this.pongApplied, ...k.applied.filter((x) => typeof x === "string").map((x) => x.slice(0, 40))])].slice(-300);
+      if (changed) this.savePong();
     });
 
     on("poke", (payload) => {
@@ -1166,6 +1327,7 @@ export class OfficeEngine {
   }
 
   closePong() {
+    this.pongLeave();
     this.playing = false;
     this.keys.clear();
     this.emitUi();
@@ -1497,6 +1659,7 @@ export class OfficeEngine {
     for (const s of SCREENS) if (s.kind === "team") this.drawTv(s.id);
     for (const b of BOARDS) this.drawBoard(b.id);
     this.drawMural();
+    this.drawPongBoard();
   }
 
   /** Mural de cortiça: título em faixa de madeira e cartões com pino, nome e endereço. */
@@ -1697,6 +1860,7 @@ export class OfficeEngine {
     const ui: OfficeUiState = {
       online: this.online, reconnecting: this.reconnecting, people,
       interaction: this.consuming() ? undefined : this.interaction(), playing: this.playing,
+      pongGame: this.pongGame, pongRank: this.pongRank,
       cafeOpen: this.cafeOpen, cafeFridge: this.cafeFridge, cafeSound: this.cafeSound, runMode: this.runMode,
       zone: meZone.name, inPrivate: !!meZone.private, status: this.me.status,
       muted: this.me.muted, hasMic: !!this.session.stream, needTap: this.needTap,

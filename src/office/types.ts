@@ -97,6 +97,8 @@ export type OfficeInteraction = "sit" | "stand" | "coffee" | "fridge" | "pong";
 export interface OfficeUiState {
   interaction?: OfficeInteraction;
   playing?: boolean;
+  pongGame?: PongGameUi | null;
+  pongRank?: PongRank;
   runMode?: boolean;
   cafeOpen?: boolean;
   cafeFridge?: boolean;
@@ -204,7 +206,7 @@ export interface ChatMessage {
 
 export interface Toast {
   id: string;
-  kind: "wave" | "poke" | "hug" | "dm" | "knock" | "info" | "enter";
+  kind: "wave" | "poke" | "pong" | "hug" | "dm" | "knock" | "info" | "enter";
   fromId: string;
   title: string;
   body?: string;
@@ -279,6 +281,18 @@ export interface ChatPayload {
 export interface PokePayload {
   from: string;
   to: string;
+}
+
+/** Ranking do ping pong (só partidas entre pessoas). */
+export interface PongRankEntry { name: string; wins: number; losses: number }
+export type PongRank = Record<string, PongRankEntry>;
+/** Partida online em andamento (do ponto de vista de quem está vendo). */
+export interface PongGameUi {
+  id: string;
+  role: "host" | "guest";
+  opponentId: string;
+  opponentName: string;
+  status: "waiting" | "playing" | "declined" | "left";
 }
 
 export interface WavePayload {

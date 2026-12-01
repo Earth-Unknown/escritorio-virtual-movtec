@@ -779,3 +779,10 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .desk-card { align-items:center; text-align:center; transition:transform .12s, background .12s; }
 .desk-card:not(.taken):active { transform:scale(.96); }
 .desk-card b { font-size:15px; }
+.pong-menu, .pong-people { display:flex; flex-direction:column; gap:8px; width:100%; }
+.pong-people button small { display:block; opacity:.7; font-size:11px; }
+.pong-rank { list-style:none; margin:0; padding:0; width:100%; display:flex; flex-direction:column; gap:6px; }
+.pong-rank li { display:grid; grid-template-columns:34px 1fr auto; align-items:center; gap:8px; padding:8px 10px; border-radius:10px; background:rgba(127,127,127,.15); }
+.pong-rank li.me { outline:2px solid #7c5cff; }
+.pong-rank small { opacity:.75; }
+.pong-over { display:flex; flex-direction:column; gap:8px; align-items:center; }

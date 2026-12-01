@@ -8,7 +8,7 @@ import { MusicModal, LazerPlayer } from "./Music";
 const RADIO_IDS = ["jfKfPfyJRdk", "5qap5aO4i9A", "4xDzrJKXOOY"];
 import { MuralPanel } from "./MuralPanel";
 import { CafeMenu } from "./CafeMenu";
-import { Pong } from "./Pong";
+import { Pong, RankList } from "./Pong";
 import { Shop } from "./Shop";
 import { TvModal } from "./TvModal";
 import { WhiteboardModal } from "./WhiteboardModal";
@@ -40,6 +40,7 @@ export function Office({ session }: { session: MediaSession }) {
   const [, setBoardVersion] = useState(0);
   const [musicOpen, setMusicOpen] = useState(false);
   const [radioIndex, setRadioIndex] = useState(0);
+  const [rankOpen, setRankOpen] = useState(false);
   const [muralOpen, setMuralOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
   const engineRef = useRef<OfficeEngine | null>(null);
@@ -85,10 +86,10 @@ export function Office({ session }: { session: MediaSession }) {
       },
       onToast: (t) => {
         setToasts((list) => [...list.filter((x) => x.id !== t.id).slice(-3), t]);
-        setTimeout(() => dismiss(t.id), t.kind === "knock" || t.kind === "poke" ? 30000 : 9000);
+        setTimeout(() => dismiss(t.id), t.kind === "knock" || t.kind === "poke" || t.kind === "pong" ? 30000 : 9000);
       },
       onKnockPrompt: setKnock,
-      onScreen: (id) => (id === "lazer" ? setMusicOpen(true) : setTvOpen(id)),
+      onScreen: (id) => (id === "lazer" ? setMusicOpen(true) : id === "pong" ? setRankOpen(true) : setTvOpen(id)),
       onBoard: setBoardOpen,
       onBoardChange: () => setBoardVersion((v) => v + 1),
       onMural: () => setMuralOpen(true),
@@ -197,6 +198,12 @@ export function Office({ session }: { session: MediaSession }) {
                     <button className="primary" onClick={() => { engine()?.wave(t.fromId); dismiss(t.id); }}>👋 Acenar</button>
                   </div>
                 )}
+                {t.kind === "pong" && (
+                  <div className="toast-actions">
+                    <button className="primary" onClick={() => { engine()?.acceptPong(t.requestId ?? ""); dismiss(t.id); }}>🏓 Jogar</button>
+                    <button onClick={() => { engine()?.declinePong(t.requestId ?? ""); dismiss(t.id); }}>Agora não</button>
+                  </div>
+                )}
                 {t.kind === "poke" && (
                   <div className="toast-actions">
                     <button className="primary" onClick={() => { engine()?.setStatus("disponivel"); dismiss(t.id); }}>✅ Ficar disponível</button>
@@ -261,7 +268,12 @@ export function Office({ session }: { session: MediaSession }) {
             </button>
           </div>
 
-          {ui.playing ? <Pong close={() => engine()?.closePong()} /> : <div className="office-actions">
+          {ui.playing ? <Pong close={() => engine()?.closePong()} api={{
+            people: ui.people.filter(x => !x.isMe).map(x => ({ id: x.id, name: x.name, zone: x.zone })),
+            rank: ui.pongRank ?? {}, game: ui.pongGame ?? null, myName: (ui.people.find(x => x.isMe)?.name ?? ""),
+            invite: (id) => engine()?.pongInvite(id), send: (d) => engine()?.pongSend(d),
+            listen: (fn) => engine()?.pongListen(fn) ?? (() => {}), report: (w) => engine()?.pongReport(w),
+          }} /> : <div className="office-actions">
             {ui.interaction && <button onClick={() => engine()?.interact()}><kbd>E</kbd> {INTERACTIONS[ui.interaction]}</button>}
             <button aria-pressed={!!ui.runMode} onClick={() => engine()?.toggleRun()} title="Segure Shift para correr temporariamente">Correr</button>
             <button onClick={() => engine()?.wave()}><kbd>F</kbd> Acenar</button>
@@ -317,6 +329,15 @@ export function Office({ session }: { session: MediaSession }) {
           onOpen={() => setMusicOpen(true)} onEnded={() => {}}
           onError={() => setRadioIndex((i) => i + 1)} />
       ))}
+      {rankOpen && (
+        <div className="modal-bg" onClick={() => setRankOpen(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="board-head"><h3>🏆 Ranking do Ping Pong</h3><button className="x" onClick={() => setRankOpen(false)}>×</button></div>
+            <RankList rank={ui.pongRank ?? {}} me={(ui.people.find(x => x.isMe)?.name ?? "")} />
+            <p className="muted-text">Pra jogar, chegue na mesa de ping pong e toque em "Jogar pingue-pongue".</p>
+          </div>
+        </div>
+      )}
       {musicOpen && (
         <MusicModal
           music={ui.music}
