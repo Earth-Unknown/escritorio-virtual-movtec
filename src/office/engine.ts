@@ -35,6 +35,7 @@ const TVS_KEY = "movtec-tvs";
 const BOARDS_KEY = "movtec-boards";
 const MUSIC_KEY = "movtec-music";
 const PONG_KEY = "movtec-pong";
+const MACHINE = "Máquina";
 const MURAL_KEY = "movtec-mural";
 const DECOR_KEY = "movtec-mesas";
 export const MURAL_COLORS = ["#fde68a", "#bbf7d0", "#bfdbfe", "#fbcfe8", "#ddd6fe", "#fed7aa"];
@@ -365,8 +366,7 @@ export class OfficeEngine {
   }
 
   // ---------------- ping pong: convite, partida online e ranking
-  /** Quem joga contra a máquina não mexe no ranking; só partidas entre pessoas contam. */
-  pongInvite(toId: string) {
+    pongInvite(toId: string) {
     const other = this.others.get(toId);
     if (!other) return;
     this.pongLeave(false);
@@ -411,10 +411,18 @@ export class OfficeEngine {
     this.applyPongResult(g.id, winner, loser);
     this.broadcast("pong-result", { id: g.id, winner, loser });
   }
+  /** Partida contra a máquina: conta só pra você (a máquina não entra no ranking). */
+  pongReportCpu(won: boolean) {
+    const id = officeId();
+    const winner = won ? this.me.name : MACHINE, loser = won ? MACHINE : this.me.name;
+    this.applyPongResult(id, winner, loser);
+    this.broadcast("pong-result", { id, winner, loser });
+  }
   private applyPongResult(id: string, winner: string, loser: string) {
     if (this.pongApplied.includes(id)) return;
     this.pongApplied = [...this.pongApplied, id].slice(-300);
     const bump = (name: string, key: "wins" | "losses") => {
+      if (name === MACHINE) return;
       const k = ownerKey(name);
       const cur = this.pongRank[k] ?? { name: name.slice(0, 20), wins: 0, losses: 0 };
       this.pongRank = { ...this.pongRank, [k]: { ...cur, name: name.slice(0, 20), [key]: cur[key] + 1 } };

@@ -17,6 +17,7 @@ export interface PongApi {
   send: (data: object) => void;
   listen: (fn: (data: unknown) => void) => () => void;
   report: (hostWon: boolean) => void;
+  reportCpu: (won: boolean) => void;
 }
 
 export const sortedRank = (rank: PongRank) =>
@@ -88,7 +89,7 @@ export function Pong({ close, api }: { close: () => void; api: PongApi }) {
             <button onClick={() => setView("cpu")}>🤖 Jogar contra a máquina</button>
             <button onClick={() => setView("rank")}>🏆 Ver ranking</button>
           </div>
-          <small>Só partidas entre pessoas valem no ranking. Vence quem fizer {WIN_SCORE} pontos.</small>
+          <small>Vitórias e derrotas (também contra a máquina) entram no ranking. Vence quem fizer {WIN_SCORE} pontos.</small>
           <button onClick={close}>Sair</button>
         </>
       )}
@@ -131,6 +132,7 @@ function Match({ api, game, close }: { api: PongApi; game: PongGameUi | null; cl
       if (finished) return;
       finished = true;
       if (role === "host") { api.report(leftWon); api.send({ end: true, pts: [...pts] }); }
+      if (role === "cpu") api.reportCpu(leftWon);
       setOver(role === "guest" ? (leftWon ? "lost" : "won") : leftWon ? "won" : "lost");
     };
 
