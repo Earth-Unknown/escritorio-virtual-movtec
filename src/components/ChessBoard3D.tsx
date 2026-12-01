@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArcRotateCamera, Camera, Color3, Color4, Engine, HemisphericLight, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector3, type AbstractMesh } from "@babylonjs/core";
-import type { Square } from "chess.js";
+import type { Square } from "../vendor/chess";
 type Piece={square:Square;color:"w"|"b";type:string};
 type Props={pieces:Piece[];selected:Square|null;targets:Set<string>;color:"w"|"b";onSquare:(s:Square)=>void;onFallback:()=>void};
 const FILES="abcdefgh";

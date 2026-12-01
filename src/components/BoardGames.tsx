@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { GameBoundary } from "./GameBoundary";
 import { ArcadeGames } from "./ArcadeGames";
 const ChessBoard3D = lazy(() => import("./ChessBoard3D"));
-import { Chess, type Square } from "chess.js";
+import { Chess, type Square } from "../vendor/chess";
 import type { BoardGameUi, BoardKind, PongRank } from "../office/types";
 import { RankList } from "./Pong";
 
