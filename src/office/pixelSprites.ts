@@ -5,6 +5,7 @@ import { avatarFit, type AvatarFrame } from "./avatarFit";
 import { paintTop } from "./wardrobeLayers";
 import { paintAccessories } from "./pixelAccessories";
 import { paintLayeredHair } from "./layeredHair";
+import { paintSDR } from "./sdrSprites";
 import { drawLayer, FACES, paintHeadGear, uncoverFace, type Face } from "./headLayers";
 import type { Dir, Look } from "./types";
 
@@ -268,6 +269,7 @@ function paintChibi(ctx: CanvasRenderingContext2D, body: string, dir: Dir, movin
 export function paintCharacter(ctx: CanvasRenderingContext2D, look: Look, name: string, dir: Dir, moving: boolean,
   pose: "stand" | "sit" | "wave" | "hug", time: number, x: number, y: number, scale = 1, order?: CafeOrder,
   running = false, travel?: number, detailed = false) {
+  if(look.model===15) return paintSDR(ctx,dir,moving,pose,time,x,y,scale,travel,running);
   const identity = name.trim().toLowerCase().split(/\s+/)[0];
   const body = avatarSprite(look);
   if (body.startsWith("chibi-")) return paintChibi(ctx, body, dir, moving, pose, time, x, y, scale, travel, running, detailed);

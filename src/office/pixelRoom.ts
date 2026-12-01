@@ -1,17 +1,12 @@
-import { type Zone, COLS, FLOOR, ROWS, TILE, WORLD_H, WORLD_W, type Floor } from "./world";
+import { type Zone, BUILDING_RIGHT, BUILDING_BOTTOM, COLS, FLOOR, ROWS, TILE, WORLD_H, WORLD_W, type Floor } from "./world";
 
-const colors: Record<Floor, [string, string, string]> = {
-  grass: ["#739d57", "#628747", "#86ad65"],
-  gardenPath: ["#bda887", "#a18f70", "#d1be9b"],
-  wood: ["#bb956d", "#a17c58", "#d1ac7e"],
-  darkWood: ["#997056", "#795840", "#b48865"],
-  carpet: ["#6f858f", "#617883", "#7a919b"],
-  carpetBlue: ["#59798c", "#4e6b7e", "#678699"],
-  carpetGreen: ["#667b67", "#566e5c", "#758a71"],
-  purple: ["#71688d", "#615a7c", "#81769c"],
-  meeting: ["#667d81", "#556b73", "#798f8f"],
-  tile: ["#b4bab0", "#919f9c", "#c4c9bd"],
-  wall: ["#293845", "#1e2b36", "#677986"],
+const colors: Record<Floor, [string,string,string]> = {
+  grass:["#829e66","#6d8957","#a0b67a"],gardenPath:["#bcad91","#a69b83","#d7cbb0"],
+  asphalt:["#505863","#454d58","#69717a"],sidewalk:["#c3c4ba","#a5a99f","#dedfd5"],soil:["#9b7758","#795a40","#bd9470"],
+  wood:["#c6af91","#b7a083","#d7c1a6"],darkWood:["#aa907a","#987e68","#bda48d"],
+  carpet:["#a0a7ac","#939ba1","#b0b7bb"],carpetBlue:["#879ca8","#7d919f","#98aab3"],
+  carpetGreen:["#9ba99a","#8d9d8c","#acb9a9"],purple:["#a29fae","#9492a1","#b1aebd"],
+  meeting:["#a4b0ad","#939e9d","#b8c2bd"],tile:["#d4d8d2","#b8c2bf","#e4e7e0"],wall:["#5a666e","#414b53","#7a848b"],
 };
 
 export function rectangle(ctx: CanvasRenderingContext2D, fill: string, x: number, y: number, w: number, h: number) {
@@ -55,8 +50,17 @@ export function makeRoomFloor() {
       }
       continue;
     }
-    if (kind === "grass") {
-      for(let i=0;i<8;i++) fill(i%2?dark:light,roll(30),roll(28),1+roll(2),2+roll(3));
+    if(kind==="asphalt"){
+      if(ty===33 && tx%4<2) fill("#dfd2a2",0,30,TILE,2);
+      if(ty===34 && tx%4<2) fill("#dfd2a2",0,0,TILE,2);
+      if(tx>=72&&tx<=73) for(let i=3;i<32;i+=10) fill("#e5e4da",i,0,5,32);
+    } else if(kind==="sidewalk"||kind==="gardenPath"){
+      fill(dark,0,0,32,1);fill(dark,0,0,1,32);fill(light,2,2,28,1);
+      if(ty===31||ty===36) fill(light,0,ty===31?29:0,32,3);
+    } else if(kind==="soil"){
+      for(let row=2;row<32;row+=8){fill(dark,0,row,32,2);fill(light,0,row+2,32,1);}
+    } else if (kind === "grass") {
+      for(let i=0;i<5;i++) fill(i%2?dark:light,roll(30),roll(28),1+roll(2),2+roll(3));
     } else if (kind === "wood" || kind === "darkWood") {
       for (let row = 0; row < TILE; row += 8) {
         fill(dark, 0, row, TILE, 1);
@@ -70,7 +74,7 @@ export function makeRoomFloor() {
       fill(dark, 0, 0, 1, TILE);
       fill(light, 2, 2, TILE - 3, 1);
     }
-    for (let i = 0; i < 9; i++) fill(roll(2) ? "#f8ebe51c" : "#15273318", roll(30), roll(31), 1 + roll(3), 1);
+    for (let i = 0; i < 3; i++) fill(roll(2) ? "#f8ebe50d" : "#1527330d", roll(30), roll(31), 1 + roll(3), 1);
     if (FLOOR[ty - 1]?.[tx] === "wall") {
       fill("#12192456", 0, 0, TILE, 7);
       fill("#101e3035", 0, 7, TILE, 6);
@@ -185,11 +189,11 @@ export function makeWallFaces(zones: Zone[], fixtures: {wallRow: number; x: numb
       side, elevation, art:panel(height-elevation,side,window,picture) });
   }
   for (const zone of zones) {
-    if (zone.id === "jardim") continue;
+    if (zone.id === "jardim" || zone.id === "rua") continue;
     for (const row of [zone.y0-1, zone.y1+1]) {
       const height = row===0 ? 80 : 60;
       for(let col=zone.x0-1;col<=zone.x1+1;col++) {
-        const solid = FLOOR[row][col]==="wall";
+        const solid = FLOOR[row]?.[col]==="wall";
         if (!solid && (col<zone.x0 || col>zone.x1)) continue;
         const mounted = fixtures.some(s=>s.wallRow===row && col<s.x+s.w && col+1>s.x);
         const window = solid && !mounted && row===0 && (col-zone.x0)%4===0;
@@ -199,13 +203,13 @@ export function makeWallFaces(zones: Zone[], fixtures: {wallRow: number; x: numb
     }
     for (const col of [zone.x0-1,zone.x1+1]) {
       for(let row=zone.y0;row<=zone.y1+1;row++) {
-        if (FLOOR[row][col]!=="wall") continue;
+        if (FLOOR[row]?.[col]!=="wall") continue;
         segment(col,row,true,zone.y0===1 ? 80 : 60,col===0 && row%4===2);
       }
     }
   }
   // Continue the exterior faces past the shared corridor.
-  for (const col of [0,COLS-1]) for (let row=1;row<ROWS;row++)
-    segment(col,row,true,60);
+  for (const col of [0,BUILDING_RIGHT]) for (let row=1;row<BUILDING_BOTTOM;row++)
+    if(FLOOR[row]?.[col]==="wall") segment(col,row,true,60);
   return faces;
 }

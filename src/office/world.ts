@@ -3,8 +3,10 @@ import type { Point, Status } from "./types";
 
 export const TILE = 32;
 export const HUG_DURATION = 1250;
-export const COLS = 70;
-export const ROWS = 28;
+export const COLS = 92;
+export const ROWS = 38;
+export const BUILDING_RIGHT = 65;
+export const BUILDING_BOTTOM = 27;
 export const WORLD_W = COLS * TILE;
 export const WORLD_H = ROWS * TILE;
 
@@ -35,6 +37,7 @@ export const SCREENS: WallScreen[] = [
   { id: "marketing", kind: "team", x: 30, w: 2.6, wallRow: 15 },
   { id: "lazer", kind: "lazer", x: 45, w: 7, wallRow: 0 },
   { id: "pong", kind: "pong", x: 49.3, w: 2.6, wallRow: 11 },
+  { id: "sdr", kind: "team", x: 58, w: 3.2, wallRow: 0 },
 ];
 
 /** Quadros brancos colaborativos (na face sul da parede). */
@@ -56,9 +59,9 @@ export const SPAWN: Point = { x: 22 * TILE, y: 13.5 * TILE };
 
 // ------------------------------------------------------------------ chão e paredes
 export type Floor =
-  | "grass" | "gardenPath" | "wall" | "wood" | "darkWood" | "carpet" | "carpetBlue" | "carpetGreen" | "purple" | "meeting" | "tile";
+  | "grass" | "gardenPath" | "asphalt" | "sidewalk" | "soil" | "wall" | "wood" | "darkWood" | "carpet" | "carpetBlue" | "carpetGreen" | "purple" | "meeting" | "tile";
 
-export const FLOOR: Floor[][] = Array.from({ length: ROWS }, () => Array<Floor>(COLS).fill("wood"));
+export const FLOOR: Floor[][] = Array.from({ length: ROWS }, () => Array<Floor>(COLS).fill("grass"));
 
 function fill(x0: number, y0: number, x1: number, y1: number, f: Floor) {
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) FLOOR[y][x] = f;
@@ -70,11 +73,23 @@ function wallV(x: number, y0: number, y1: number) {
   for (let y = y0; y <= y1; y++) FLOOR[y][x] = "wall";
 }
 
-// bordas
-wallH(0, 0, COLS - 1);
-wallH(ROWS - 1, 0, COLS - 1);
-wallV(0, 0, ROWS - 1);
-wallV(COLS - 1, 0, ROWS - 1);
+// Edifício contínuo, com o exterior ao leste e ao sul.
+fill(1,1,64,26,"wood");
+wallH(0,0,BUILDING_RIGHT); wallH(BUILDING_BOTTOM,0,BUILDING_RIGHT);
+wallV(0,0,BUILDING_BOTTOM); wallV(BUILDING_RIGHT,0,BUILDING_BOTTOM);
+for (const y of [12,13,14]) FLOOR[y][BUILDING_RIGHT]="sidewalk";
+fill(66,12,90,14,"sidewalk");
+fill(66,1,68,30,"sidewalk");
+fill(1,28,90,30,"sidewalk");
+fill(1,31,90,31,"sidewalk");
+fill(1,32,90,35,"asphalt");
+fill(1,36,90,36,"sidewalk");
+fill(74,2,75,30,"gardenPath");
+fill(69,7,89,8,"gardenPath");
+fill(69,20,89,21,"gardenPath");
+fill(78,3,86,5,"soil");
+fill(78,16,86,18,"soil");
+fill(72,23,80,25,"soil");
 
 // fileira de cima: Chefes | Processos | Desenvolvimento | Daily
 fill(1, 1, 8, 10, "darkWood");
@@ -103,14 +118,13 @@ fill(44, 1, 52, 26, "purple");
 wallV(43, 1, 26);
 for (const y of [12, 13, 14]) FLOOR[y][43] = "wood";
 wallH(11, 44, 52, [47, 48]); // parede entre as duas, com porta
-fill(54, 1, 68, 26, "grass");
-fill(54, 13, 68, 14, "gardenPath");
-fill(60, 8, 61, 22, "gardenPath");
-wallV(53, 1, 26);
-FLOOR[13][53] = FLOOR[14][53] = "gardenPath";
-fill(55, 2, 62, 7, "carpetBlue");
-wallH(1, 54, 63); wallH(8, 54, 63, [57, 58]);
-wallV(54, 2, 7); wallV(63, 2, 7);
+// Sala SDR e espaço de expansão integrados ao corredor interno.
+wallV(53,1,26);
+for (const y of [12,13,14]) FLOOR[y][53]="wood";
+fill(54,1,64,10,"carpetBlue");
+wallH(11,54,64,[58,59]);
+fill(54,16,64,26,"carpet");
+wallH(15,54,64,[58,59]);
 
 // ------------------------------------------------------------------ áreas
 export interface Zone {
@@ -145,9 +159,11 @@ export const ZONES: Zone[] = [
   { id: "marketing", name: "Marketing", team: "marketing", x0: 25, y0: 16, x1: 32, y1: 26, private: true, door: door(28, 14, 16) },
   { id: "copa", name: "Copa", x0: 34, y0: 16, x1: 42, y1: 26, door: door(37.5, 14, 16) },
   { id: "musica", name: "Sala de Música", x0: 44, y0: 1, x1: 52, y1: 10, silent: true },
-  { id: "lazer", name: "Sala de Lazer", x0: 44, y0: 12, x1: 52, y1: 26 },
-  { id: "sdr", name: "Sala SDR", team: "sdr", x0: 55, y0: 2, x1: 62, y1: 7, private: true, door: door(57, 9, 7) },
-  { id: "jardim", name: "Jardim", x0: 54, y0: 9, x1: 68, y1: 26 },
+  { id: "lazer", name: "Sala de Lazer", x0: 44, y0: 15, x1: 52, y1: 26 },
+  { id: "sdr", name: "Sala SDR", team: "sdr", x0: 54, y0: 1, x1: 64, y1: 10, private: true, door: door(58,12,10) },
+  { id: "flex", name: "Espaço de expansão", x0: 54, y0: 16, x1: 64, y1: 26, door: door(58,14,16) },
+  { id: "jardim", name: "Praça e jardim", x0: 69, y0: 1, x1: 90, y1: 30 },
+  { id: "rua", name: "Rua Movtec", x0: 1, y0: 28, x1: 90, y1: 36 },
 ];
 
 /** "Cada mesa é um espaço": quem está dentro conversa só entre si (como no Spot). */
@@ -166,6 +182,7 @@ export const SPACES: DeskSpace[] = [
   { id: "m-helpdesk", name: "Mesa do HelpDesk", x0: 1, y0: 17, x1: 9, y1: 23 },
   { id: "m-infra", name: "Mesa de Infra", x0: 12, y0: 17, x1: 19, y1: 23 },
   { id: "m-marketing", name: "Mesa de Marketing", x0: 25, y0: 17, x1: 32, y1: 19 },
+  { id:"m-sdr",name:"Estações SDR",x0:54,y0:2,x1:64,y1:5 },
 ];
 export function spaceAt(p: Point): DeskSpace | null {
   const tx = Math.floor(p.x / TILE), ty = Math.floor(p.y / TILE);
@@ -323,8 +340,8 @@ add("beanbag", 45, 10, 1, 1, true, { color: "#22c55e" });
 add("beanbag", 51, 10, 1, 1, true, { color: "#facc15" });
 // Sala de Lazer — pingue-pongue, fliperamas e sofá pra conversar
 add("pingpong", 46, 16, 4, 2);
-add("arcade", 52, 12);
-add("arcade", 52, 15);
+add("arcade", 51, 15);
+add("arcade", 52, 19);
 add("bigPlant", 44, 1);
 add("bigPlant", 52, 1);
 add("bigPlant", 44, 26);
@@ -341,10 +358,11 @@ add("chair", 49, 24, 1, 1, false, { facing: "right", seatStyle: "conference" });
 add("chair", 51, 24, 1, 1, false, { facing: "left", seatStyle: "conference" });
 
 // Nova sala SDR: três estações fixas.
-desk(55, 3, "#3b82f6", "headset"); desk(58, 3, "#14b8a6", "headset");
-desk(61, 3, "#f59e0b", "laptop");
-add("bigPlant", 62, 6);
-for (const [x,y] of [[55,10],[66,10],[55,24],[67,24],[65,19]]) add("bigPlant", x, y);
+desk(55,3,"#3b82f6","headset"); desk(58,3,"#14b8a6","headset"); desk(61,3,"#f59e0b","laptop");
+add("shelf",54,6,1,2,true,{facing:"right"}); add("plant",64,1);
+add("sofa",60,8,3,1,true,{color:"#a69b86",facing:"up"});
+add("coffeeTable",61,6,2,1); add("plant",54,10);
+add("plant",54,16); add("shelf",64,23,1,2,true,{facing:"right"});
 /** Mesas de trabalho (cada pessoa pode pegar uma da sua equipe e decorar). */
 export interface DeskInfo {
   id: string;
@@ -513,7 +531,7 @@ export function audibility(a: Hearer, b: Hearer): number {
   if (zoneAt(a).silent || zoneAt(b).silent) return 0;
   const za = zoneAt(a), zb = zoneAt(b);
   // mesmo ambiente (sala, Copa, Lazer): todos se ouvem, sem depender da distância
-  if (za.id === zb.id && za.id !== "corredor") {
+  if (za.id === zb.id && !["corredor","jardim","rua"].includes(za.id)) {
     if (za.id === "daily") return 1;
     return a.status === "disponivel" && b.status === "disponivel" ? 1 : 0;
   }

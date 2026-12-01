@@ -16,10 +16,10 @@ export function plantAt(p:Point){
 }
 export type PetKind="capivara"|"gato"|"cachorro"|"coelho";
 export const PETS:{kind:PetKind;color:string;x:number;y:number;phase:number}[]=[
-  {kind:"capivara",color:"#986c43",x:64.5,y:16.5,phase:0},
-  {kind:"gato",color:"#a7a3a0",x:57.5,y:18.5,phase:1},
-  {kind:"cachorro",color:"#c49760",x:65.5,y:21.5,phase:2},
-  {kind:"coelho",color:"#e2d7ca",x:57.5,y:23.5,phase:3},
+  {kind:"capivara",color:"#986c43",x:83.5,y:11.5,phase:0},
+  {kind:"gato",color:"#a7a3a0",x:71.5,y:17.5,phase:1},
+  {kind:"cachorro",color:"#c49760",x:88.5,y:23.5,phase:2},
+  {kind:"coelho",color:"#e2d7ca",x:84.5,y:27.5,phase:3},
 ];
 export function petPosition(p:typeof PETS[number],time:number){const t=time/2200+p.phase;return{x:(p.x+Math.sin(t)*.65)*TILE,y:(p.y+Math.cos(t)*.5)*TILE};}
 export function paintGarden(ctx:CanvasRenderingContext2D,time:number){

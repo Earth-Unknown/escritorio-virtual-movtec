@@ -6,7 +6,7 @@ import { SKINS, HAIR_COLORS, SHIRTS, PANTS } from "../office/look";
 import { PETS, petPosition, gardenPlants } from "../office/garden";
 import type { AvatarState } from "../office/pixelScene";
 const unit=(x:number)=>x/TILE;
-const COLORS:Record<string,string>={wall:"#c5beb2",wood:"#bb956d",darkWood:"#997056",carpet:"#6f858f",carpetBlue:"#59798c",carpetGreen:"#667b67",purple:"#71688d",meeting:"#667d81",tile:"#b4bab0",grass:"#739d57",gardenPath:"#bda887"};
+const COLORS:Record<string,string>={wall:"#c5beb2",wood:"#bb956d",darkWood:"#997056",carpet:"#6f858f",carpetBlue:"#59798c",carpetGreen:"#667b67",purple:"#71688d",meeting:"#667d81",tile:"#b4bab0",grass:"#739d57",gardenPath:"#bcad91",asphalt:"#505863",sidewalk:"#c3c4ba",soil:"#9b7758"};
 export default function BabylonView({mode,office,onExit}:{mode:"top"|"first";office:OfficeEngine;onExit:()=>void}) {
  const ref=useRef<HTMLCanvasElement>(null);
  const [error,setError]=useState(false);
