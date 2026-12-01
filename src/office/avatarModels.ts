@@ -6,7 +6,11 @@ export const AVATAR_MODELS = [
   "Beatriz Melo", "Ana Beatriz", "Diego", "Jeans e corrente", "Brenno", "Lorraine",
 ];
 
-export const avatarModelSprite = (model: number) => model === 13 ? "brenno" : model === 14 ? "lorraine" : "team-" + model;
+/** Brenno e Lorraine são sprites "chibi" de frente (cabeça grande), com versão em dobro de resolução para o provador. */
+export const avatarModelSprite = (model: number) => model === 13 ? "chibi-brenno" : model === 14 ? "chibi-lorraine" : "team-" + model;
+
+/** Sprite pronto do personagem (ou nada, quando ele é montado com as peças). */
+export const premadeSprite = (look: Look) => look.model ? avatarModelSprite(look.model) : undefined;
 
 // As combinações vestem o corpo escolhido usando as mesmas peças do provador.
 export const modelOutfits: Partial<Look>[] = [
@@ -19,5 +23,5 @@ export const modelOutfits: Partial<Look>[] = [
 ];
 
 export function withOutfit(look: Look, index: number): Look {
-  return { ...look, model: index, hat: 0, beard: 0, neck: 0, detail: 0, glasses: 0, ...modelOutfits[index] };
+  return { ...look, model: index, hat: 0, beard: 0, neck: 0, detail: 0, glasses: 0, hairLength: 0, ...modelOutfits[index] };
 }

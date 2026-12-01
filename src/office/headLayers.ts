@@ -181,6 +181,14 @@ function beard(L: Layer, look: HeadLook, fit: Fit, face: Face, row: number) {
       L.clipToBody();
       L.erase(mid - 1.3, mouth - .25, 2.6, .9);
     }
+    if (look.beard === 3) {
+      // cavanhaque: bigode fino e o queixo
+      L.rect(c, mid - 1.4, mouth - 1, 2.8, .35);
+      L.ellipse(c, mid, chin - .35, 1.25, .95);
+      L.rect(c, mid - .3, mouth + .45, .6, .7);
+      L.clipToBody();
+      return;
+    }
     L.rect(dark, mid - 2, mouth - 1.25, 4, 1);
     L.rect(c, mid - 1.7, mouth - 1.25, 3.4, .7);
   } else {
@@ -190,6 +198,12 @@ function beard(L: Layer, look: HeadLook, fit: Fit, face: Face, row: number) {
       L.ellipse(c, front - 2.6, mouth - .6, 3.2, chin - mouth + 2, mouth - 1.2);
       L.clipToBody();
       L.erase(front - 1.8, mouth - .2, 2.4, .8);
+    }
+    if (look.beard === 3) {
+      L.rect(c, front - 2.4, mouth - 1, 1.8, .35);
+      L.ellipse(c, front - 1.5, chin - .35, 1.1, .95);
+      L.clipToBody();
+      return;
     }
     L.rect(dark, front - 3, mouth - 1.25, 2.6, 1);
     L.rect(c, front - 2.8, mouth - 1.25, 2.2, .7);
@@ -263,6 +277,22 @@ function hat(L: Layer, look: HeadLook, fit: Fit, face: Face, row: number) {
         L.rect("#56616a", mouthX - .4, mouthY - .55, 1.3, 1.1);
       }
     }
+  } else if (h === 12) {
+    // faixa elástica na testa: o cabelo fofo sobra por cima
+    const dark = shade(c, -30), light = shade(c, 70);
+    const band = (u: number, v: number) => {
+      if (side) {
+        const along = (u - (x - 6.8)) / (x + face.sideFront - .4 - (x - 6.8));
+        if (along < 0 || along > 1) return null;
+        const top = t + 5.8 - along * 3;
+        return v < top ? null : v < top + .5 ? light : v < top + 1.8 ? c : v < top + 2.2 ? dark : null;
+      }
+      const du = u - x;
+      if (Math.abs(du) > 6.5) return null;
+      const top = t + (back ? 5.2 : 2.9) + (du / 6) ** 2 * 1.5;
+      return v < top ? null : v < top + .5 ? light : v < top + 1.8 ? c : v < top + 2.2 ? dark : null;
+    };
+    L.fill(x - 8, t - 1, x + 8, t + 10, band);
   } else if (h === 2) {
     // boné
     const dark = shade(c, -35), light = shade(c, 45);

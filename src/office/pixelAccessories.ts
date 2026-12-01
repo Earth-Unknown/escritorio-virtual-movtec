@@ -49,6 +49,12 @@ export function paintAccessories(ctx: CanvasRenderingContext2D, look: Look, dir:
     box("#c28e5e",-8,-23,10,3);
     box("#e7c78b",-4,-21,2,2);
   }
+  if (look.detail === 6 && front) {
+    // logo da Movtec bordado no peito (lado esquerdo de quem veste)
+    box("#2f9fd0", 3, -28, 6, 2);
+    box("#68d0e8", 4, -26, 6, 2);
+    box("#2f9fd0", 3, -24, 5, 1);
+  }
   if (look.detail === 4) {
     box("#503126", 11, -35, 9, 8);
     box("#91613b", 14, -36, 6, 7);

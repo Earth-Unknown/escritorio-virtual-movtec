@@ -7,13 +7,13 @@ export const SKINS = ["#f6d3b3", "#e8b48f", "#c98a5e", "#9b6141", "#6b4029"];
 export const HAIR_STYLES = ["Curto", "Longo", "Cacheado", "Coque", "Careca", "Degradê", "Dois coques", "Tranças", "Bob em camadas", "Raspado", "Liso comprido", "Rabo de cavalo", "Moicano", "Black power", "Franja cortina", "Maria-chiquinha", "Pixie lateral"];
 export const HAIR_COLORS = ["#2b1d14", "#5a3a22", "#a0522d", "#d8b25a", "#b0b0b8", "#c2185b", "#151821", "#784c36", "#c47c4f", "#eed49d", "#f0e6d9", "#864552", "#9665bb", "#778ed5", "#398a83", "#eaa9c0"];
 export const SHIRTS = ["#3b82f6", "#ef4444", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#14b8a6", "#334155", "#e7d8bf", "#172029", "#a35340", "#73835c", "#8da8bd", "#d8b1bf"];
-export const PANTS = ["#1f2a44", "#4b5563", "#6b4423", "#111827", "#2563eb", "#e5e7eb", "#85a9bd"];
+export const PANTS = ["#1f2a44", "#4b5563", "#6b4423", "#111827", "#2563eb", "#e5e7eb", "#85a9bd", "#a9c4da", "#d8ccb0"];
 export const TOPS = ["Camiseta", "Moletom", "Social", "Jaqueta", "Polo", "Cardigã", "Jardineira", "Suéter listrado", "Colete social", "Jaqueta jeans", "Camisa floral"];
 export const GLASSES = ["Sem óculos", "Óculos", "Escuros", "Redondos"];
-export const HATS = ["Nada", "Headset", "Boné", "Gorro", "Laço", "Fone clássico", "Headset gamer", "Grampos", "Boina", "Tiara de pérolas", "Lenço com nó", "Presilha de flor"];
+export const HATS = ["Nada", "Headset", "Boné", "Gorro", "Laço", "Fone clássico", "Headset gamer", "Grampos", "Boina", "Tiara de pérolas", "Lenço com nó", "Presilha de flor", "Faixa"];
 export const NECKS = ["Nada", "Choker", "Colar", "Crachá", "Gravata"];
-export const DETAILS = ["Nada", "Smartwatch", "Corrente", "Pulseira", "Águia", "Bolsa transversal"];
-export const BEARDS = ["Nada", "Barba", "Bigode"];
+export const DETAILS = ["Nada", "Smartwatch", "Corrente", "Pulseira", "Águia", "Bolsa transversal", "Logo Movtec"];
+export const BEARDS = ["Nada", "Barba", "Bigode", "Cavanhaque"];
 export const ACC_COLORS = ["#111827", "#ef4444", "#3b82f6", "#22c55e", "#f59e0b", "#ec4899", "#ffffff", "#7c5cff"];
 
 /** Completa campos que não existiam em versões antigas do bonequinho. */

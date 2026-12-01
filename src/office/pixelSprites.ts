@@ -1,5 +1,5 @@
 import { ACC_COLORS, HAIR_COLORS, PANTS, SHIRTS, SKINS } from "./look";
-import { avatarModelSprite } from "./avatarModels";
+import { avatarModelSprite, premadeSprite } from "./avatarModels";
 import { CAFE_DURATION, cafeSprite, type CafeOrder } from "./cafe";
 import { avatarFit, type AvatarFrame } from "./avatarFit";
 import { paintTop } from "./wardrobeLayers";
@@ -82,7 +82,8 @@ const hairArt: Record<number, string> = { 2: "curls", 6: "buns", 7: "braids", 8:
 const croppedBases: Record<number, number> = { 4: 5, 5: 8, 9: 1, 10: 2 };
 
 export function avatarSprite(look: Look) {
-  if (look.model) return avatarModelSprite(look.model);
+  const premade = premadeSprite(look);
+  if (premade) return premade;
   if (look.body) return "body-" + look.body;
   const model = croppedBases[look.hair] || (hairArt[look.hair] ? 5 : 0);
   return model ? avatarModelSprite(model) : look.hair === 1 || look.hair === 3 ? "lorraine" : "brenno";
@@ -157,6 +158,7 @@ function hairSheet(image: HTMLImageElement, color: string) {
 
 export function avatarLayerIds(look: Look, detailed = false) {
   const body = avatarSprite(look);
+  if (body.startsWith("chibi-")) return [body, body + "-detail"];
   const art = !(look.body && look.hairLength) && (hairArt[look.hair] ?? (look.body && bodyHair[look.hair]));
   return [body, body+"-motion", ...(detailed && body.startsWith("body-") ? [body+"-detail",body+"-motion-detail"] : []), ...(art ? ["hair-"+art] : [])];
 }
@@ -227,11 +229,40 @@ function paintFood(ctx: CanvasRenderingContext2D, look: Look, order: CafeOrder, 
   }
 }
 
+/**
+ * Personagens de arte própria (Brenno e Lorraine): um sprite de frente só, então o movimento é
+ * um balanço de passos, e sentado mostra só o tronco. Com `detailed` usa a versão em dobro de resolução.
+ */
+function paintChibi(ctx: CanvasRenderingContext2D, body: string, dir: Dir, moving: boolean, pose: string, time: number,
+  x: number, y: number, scale: number, travel?: number, running = false, detailed = false) {
+  const fine = sprite(body + "-detail");
+  const image = fine ?? sprite(body);
+  if (!image) return;
+  const k = fine ? 2 : 1;
+  const w = image.width / k, h = image.height / k;
+  const walking = moving && pose === "stand";
+  const phase = Math.floor(travel === undefined ? time / (running ? 73 : 112) : travel / (running ? 16 : 13)) % 4;
+  const bob = walking ? (phase % 2 ? -1 : 0) : 0;
+  const lean = walking ? (phase === 1 ? -.5 : phase === 3 ? .5 : 0) : 0;
+  const seated = pose === "sit";
+  const keep = seated ? .76 : 1;
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+  ctx.scale(dir === "left" ? -scale : scale, scale);
+  // no jogo a versão grande é reduzida com suavização (guarda o rosto); no provador fica nítida
+  ctx.imageSmoothingEnabled = !detailed;
+  ctx.imageSmoothingQuality = "high";
+  const sh = image.height * keep;
+  ctx.drawImage(image, 0, 0, image.width, sh, -Math.round(w / 2) + lean, -Math.round(h * keep) + bob, w, sh / k);
+  ctx.restore();
+}
+
 export function paintCharacter(ctx: CanvasRenderingContext2D, look: Look, name: string, dir: Dir, moving: boolean,
   pose: "stand" | "sit" | "wave" | "hug", time: number, x: number, y: number, scale = 1, order?: CafeOrder,
   running = false, travel?: number, detailed = false) {
   const identity = name.trim().toLowerCase().split(/\s+/)[0];
   const body = avatarSprite(look);
+  if (body.startsWith("chibi-")) return paintChibi(ctx, body, dir, moving, pose, time, x, y, scale, travel, running, detailed);
   const team = body.startsWith("body-") || body.startsWith("team-");
   const seated = pose === "sit";
   const elapsed = order ? time - order.started : Infinity;
@@ -249,7 +280,7 @@ export function paintCharacter(ctx: CanvasRenderingContext2D, look: Look, name: 
   const resolution = detail ? 3 : 1;
   const sheet = gesture ?? waving ?? run ?? sprite(detail ? body+"-detail" : body);
   if (!sheet) return;
-  const isPreset = !!look.model || (!look.body && identity === body && look.skin === 1 && look.hairColor === (body === "lorraine" ? 1 : 0)
+  const isPreset = !!premadeSprite(look) || (!look.body && identity === body && look.skin === 1 && look.hairColor === (body === "lorraine" ? 1 : 0)
     && look.shirt === (body === "lorraine" ? 4 : 7) && look.pants === 1);
   const source = isPreset ? sheet : recolor(sheet, look.body ? "neutral" : team ? "cropped" : body, look,resolution);
   const motion = team ? sprite(body + (detail ? "-motion-detail" : "-motion")) : undefined;
@@ -288,7 +319,7 @@ export function paintCharacter(ctx: CanvasRenderingContext2D, look: Look, name: 
     fit.headWidth = 12.5;
     fit.chestY = fit.top+19;
   }
-  if (!look.model) {
+  if (!premadeSprite(look)) {
     if (face && look.hairLength) paintLayeredHair(ctx, { length: look.hairLength, texture: look.hairTexture ?? 0, bangs: look.bangs ?? 0 },
       HAIR_COLORS[look.hairColor], row, fit, frame, k, face);
     else paintHair(ctx, look, row, fit, frame, k, face);
