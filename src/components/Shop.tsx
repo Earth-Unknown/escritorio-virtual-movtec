@@ -38,7 +38,8 @@ interface Props {
 /** Lojinha: pega uma mesa da sua equipe e monta do seu jeito. Só a sua mesa muda. */
 export function Shop({ myTeam, myDesk, owners, onClaim, onRelease, onChange, onFocus, onClose }: Props) {
   const [tab, setTab] = useState<"mesa" | "itens" | "cadeira">("itens");
-  const mine = [...DESKS].sort((a, b) => Number(b.team === myTeam) - Number(a.team === myTeam));
+  const mine = DESKS.filter((d) => d.team === myTeam);
+  const [picking, setPicking] = useState(false);
 
   const executive = DESKS.some(d => d.id === myDesk?.deskId && d.team === "chefes");
 
@@ -56,10 +57,10 @@ export function Shop({ myTeam, myDesk, owners, onClaim, onRelease, onChange, onF
         <button className="x" aria-label="Fechar lojinha" onClick={onClose}>×</button>
       </div>
 
-      {!myDesk ? (
+      {!myDesk || picking ? (
         <>
           <p className="muted-text" style={{ margin: "4px 0 8px" }}>
-            Escolha a sua mesa (as da equipe {teamName(myTeam)} vêm primeiro). Só você mexe nela, o resto do escritório ninguém altera.
+            Escolha a sua mesa da equipe {teamName(myTeam)}. Só você mexe nela, o resto do escritório ninguém altera.
           </p>
           <div className="shop-desks">
             {mine.length === 0 && <div className="muted-text">Sua equipe não tem mesa de trabalho.</div>}
@@ -68,19 +69,24 @@ export function Shop({ myTeam, myDesk, owners, onClaim, onRelease, onChange, onF
               return (
                 <button
                   key={d.id}
-                  className={owner ? "desk-card taken" : "desk-card"}
-                  disabled={!!owner}
-                  onClick={() => { if (onClaim(d.id)) onFocus(d.id); }}
+                  className={owner && d.id !== myDesk?.deskId ? "desk-card taken" : "desk-card"}
+                  disabled={!!owner && d.id !== myDesk?.deskId}
+                  onClick={() => { if (d.id === myDesk?.deskId || onClaim(d.id)) { onFocus(d.id); setPicking(false); } }}
                 >
-                  <b>Mesa {d.n}{d.team === myTeam ? "" : ` · ${teamName(d.team as TeamId)}`}</b>
-                  <span>{owner ? `de ${owner}` : "livre — pegar"}</span>
+                  <b>Mesa {d.n}</b>
+                  <span>{d.id === myDesk?.deskId ? "sua mesa atual" : owner ? `de ${owner}` : "livre — pegar"}</span>
                 </button>
               );
             })}
           </div>
+          {myDesk && <div className="modal-actions"><button onClick={() => setPicking(false)}>← Voltar pra minha mesa</button></div>}
         </>
       ) : (
         <>
+          <div className="shop-switch">
+            <span>Mesa {DESKS.find(d => d.id === myDesk.deskId)?.n}</span>
+            <button onClick={() => setPicking(true)}>🔁 Trocar de mesa</button>
+          </div>
           <DeskPreview decor={myDesk} executive={executive} />
           <div className="shop-tabs">
             <button className={tab === "mesa" ? "on" : ""} onClick={() => setTab("mesa")}>🖥️ Telas</button>

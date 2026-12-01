@@ -500,7 +500,7 @@ export class OfficeEngine {
   /** Pega uma mesa livre da própria equipe (solta a anterior). */
   claimDesk(deskId: string): boolean {
     const d = DESKS.find((k) => k.id === deskId);
-    if (!d) return false;
+    if (!d || d.team !== this.me.team) return false;
     const cur = this.decors[deskId];
     const me = ownerKey(this.me.name);
     if (cur?.owner && cur.owner !== me) return false;
