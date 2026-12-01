@@ -31,8 +31,8 @@ export function gardenAction(p:Point,action:GardenAction,kind:Seed){
  }
  if(zoneAt(p).id!=="jardim"||!nearby.length)return {message:"Aproxime-se de um canteiro de terra.",changed:false};
  nearby.sort((a,b)=>a.d-b.d);
- const spot=nearby.find(q=>{const v=plants.get(key(q.x,q.y));return action==="plantar"?(!v||v.removed):!!v&&!v.removed;});
- if(!spot)return {message:action==="plantar"?"Canteiro ocupado.":"Não há planta próxima.",changed:false};
+ const spot=nearby.find(q=>{const v=plants.get(key(q.x,q.y));return action==="plantar"?(!v||v.removed):!!v&&!v.removed&&(action==="regar"?!v.watered:growth(v)>=3);});
+ if(!spot)return {message:action==="plantar"?"Canteiro ocupado.":action==="regar"?"Nenhuma planta próxima precisa de água.":"Nenhuma planta próxima está pronta para colher.",changed:false};
  const k=key(spot.x,spot.y),old=plants.get(k),now=Math.max(Date.now(),(old?.updated??0)+1);
  if(action==="plantar"){plants.set(k,{x:spot.x,y:spot.y,ts:now,updated:now,watered:0,kind,removed:false});}
  else if(old){if(action==="regar"){if(old.watered)return {message:"Já foi regada.",changed:false};plants.set(k,{...old,watered:now,updated:now});}else{if(growth(old)<3)return {message:"Ainda está crescendo.",changed:false};plants.set(k,{...old,removed:true,updated:now});}}

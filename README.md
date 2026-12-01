@@ -63,3 +63,23 @@ src/
 - Sua voz só é enviada para quem está perto (a trilha fica desligada para quem está longe).
 - Na Sala de Reunião, só quem está dentro se ouve.
 - Status Focado ou Ausente desliga a voz por proximidade.
+
+## Atualização do escritório e mundo externo
+
+- O prédio foi ampliado; SDR e a sala de expansão ficam dentro, junto ao corredor. Praça, rua e canteiros ficam do lado externo.
+- Em Minha mesa, crie até nove estações adicionais compartilhadas; a decoração e a posição são salvas localmente e sincronizadas por Realtime entre clientes ativos.
+- No jardim, escolha flor, horta ou árvore, aproxime-se do canteiro e plante, regue ou colha. As plantas crescem em etapas (aproximadamente 75 s sem rega). O estado é mesclado entre clientes e mantido no armazenamento local, não em um banco central.
+- Isométrica e top-down funcionam com Canvas 2D. Primeira pessoa usa Babylon.js ou o modo leve (raycasting), com WASD e arrastar para olhar. O 3D requer WebGL e dependências instaladas.
+- O motor de regras do xadrez é chess.js standalone, incorporado em src/vendor sob licença BSD, sem importação do pacote npm.
+- Todos devem recarregar após a mudança de versão da sala Realtime (v6), para que clientes com mapas antigos não se misturem.
+
+### Validação
+
+```bash
+npm install
+npm run test:smoke
+npm run build
+npm run dev -- --force --port 5174
+```
+
+Os testes de fumaça cobrem regras do xadrez, colisões, caminhos, assentos e criação de mesas. O workflow de validação roda no GitHub Actions; aparência, WebGL e voz multiplayer exigem teste no navegador. Os carros são tráfego decorativo e os pets ainda não são adotáveis.
