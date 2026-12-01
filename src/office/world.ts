@@ -47,7 +47,7 @@ export const BOARDS = [
 /** Mural de cortiça de pé (links e recados), no lado direito da Sala do HelpDesk. Em tiles. */
 export const MURALS = [
   { id: "mural", x: 8.2, w: 2.6, z: 20.45, name: "Mural do HelpDesk" },
-  { id: "infra", x: 12.2, w: 2.6, z: 20.45, name: "Mural da Infra" },
+  { id: "infra", x: 20.2, w: 2.6, z: 20.45, name: "Mural da Infra" },
   { id: "marketing", x: 27.2, w: 2.6, z: 20.45, name: "Mural do Marketing" },
   { id: "dev", x: 21.2, w: 2.6, z: 8.45, name: "Mural do Dev" },
 ];
@@ -269,11 +269,9 @@ desk(13, 18, "#64748b", "dual");
 desk(17, 18, "#0ea5e9", "dual");
 desk(13, 22, "#f97316", "laptop");
 desk(17, 22, "#a855f7", "dual");
-desk(19, 20, "#10b981", "laptop");
-add("poster", 12, 20, 3, 1, true); // pés do mural da Infra
+desk(19, 23, "#10b981", "laptop");
+add("poster", 20.2, 20, 3, 1, true); // pés do mural da Infra (onde ficavam 2 servidores)
 add("server", 21, 17, 2, 1);
-add("server", 21, 20, 2, 1);
-add("server", 21, 23, 2, 1);
 add("plant", 12, 16);
 add("bigPlant", 23, 26);
 
