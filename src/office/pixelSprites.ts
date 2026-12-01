@@ -229,31 +229,39 @@ function paintFood(ctx: CanvasRenderingContext2D, look: Look, order: CafeOrder, 
   }
 }
 
-/**
- * Personagens de arte própria (Brenno e Lorraine): um sprite de frente só, então o movimento é
- * um balanço de passos, e sentado mostra só o tronco. Com `detailed` usa a versão em dobro de resolução.
- */
+/** Motion fallback for custom front-only art. Retains the original face and clothing. */
 function paintChibi(ctx: CanvasRenderingContext2D, body: string, dir: Dir, moving: boolean, pose: string, time: number,
   x: number, y: number, scale: number, travel?: number, running = false, detailed = false) {
-  const fine = sprite(body + "-detail");
-  const image = fine ?? sprite(body);
-  if (!image) return;
-  const k = fine ? 2 : 1;
-  const w = image.width / k, h = image.height / k;
-  const walking = moving && pose === "stand";
-  const phase = Math.floor(travel === undefined ? time / (running ? 73 : 112) : travel / (running ? 16 : 13)) % 4;
-  const bob = walking ? (phase % 2 ? -1 : 0) : 0;
-  const lean = walking ? (phase === 1 ? -.5 : phase === 3 ? .5 : 0) : 0;
-  const seated = pose === "sit";
-  const keep = seated ? .76 : 1;
-  ctx.save();
-  ctx.translate(Math.round(x), Math.round(y));
-  ctx.scale(dir === "left" ? -scale : scale, scale);
-  // no jogo a versão grande é reduzida com suavização (guarda o rosto); no provador fica nítida
-  ctx.imageSmoothingEnabled = !detailed;
-  ctx.imageSmoothingQuality = "high";
-  const sh = image.height * keep;
-  ctx.drawImage(image, 0, 0, image.width, sh, -Math.round(w / 2) + lean, -Math.round(h * keep) + bob, w, sh / k);
+  const fine=sprite(body+"-detail"), image=fine??sprite(body);
+  if(!image) return;
+  const k=fine?2:1, w=image.width/k, h=image.height/k;
+  const walking=moving&&pose==="stand", phase=Math.floor((travel??time/(running?6:9))/10)%4;
+  const seated=pose==="sit", bob=walking&&phase%2?-1:0;
+  const keep=seated?.78:1;
+  const legStart=Math.floor(image.height*.76), legH=image.height-legStart;
+  ctx.save();ctx.translate(Math.round(x),Math.round(y));ctx.scale(dir==="left"?-scale:scale,scale);
+  ctx.imageSmoothingEnabled=false;
+  if(detailed) ctx.imageSmoothingEnabled=false;
+  if(walking){
+    const half=Math.floor(image.width/2), dh=legH/k;
+    const left=phase===1?-2:0,right=phase===3?-2:0;
+    ctx.drawImage(image,0,legStart,half,legH,-w/2,-dh+left,half/k,dh);
+    ctx.drawImage(image,half,legStart,image.width-half,legH,-w/2+half/k,-dh+right,(image.width-half)/k,dh);
+    ctx.drawImage(image,0,0,image.width,legStart,-w/2,-h+bob,w,legStart/k);
+  } else {
+    ctx.drawImage(image,0,0,image.width,image.height*keep,-w/2,-h*keep,w,h*keep);
+  }
+  if(pose==="wave"||pose==="hug"){
+    const skin=body.includes("lorraine")?"#c98a76":"#d5a17e", sleeve=body.includes("lorraine")?"#303443":"#344150";
+    const arm=(side:number, wave:boolean)=>{
+      ctx.save();ctx.translate(side*w*.23,-h*.40);
+      ctx.rotate(side*(wave?(-1.95+Math.sin(time/105)*.28):-1.15));
+      ctx.fillStyle="#282431";ctx.fillRect(-3,-2,7,15);
+      ctx.fillStyle=sleeve;ctx.fillRect(-2,-1,5,9);
+      ctx.fillStyle=skin;ctx.fillRect(-2,8,5,5);ctx.restore();
+    };
+    arm(1,pose==="wave");if(pose==="hug")arm(-1,false);
+  }
   ctx.restore();
 }
 

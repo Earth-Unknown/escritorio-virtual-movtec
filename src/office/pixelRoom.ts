@@ -1,6 +1,8 @@
 import { type Zone, COLS, FLOOR, ROWS, TILE, WORLD_H, WORLD_W, type Floor } from "./world";
 
 const colors: Record<Floor, [string, string, string]> = {
+  grass: ["#739d57", "#628747", "#86ad65"],
+  gardenPath: ["#bda887", "#a18f70", "#d1be9b"],
   wood: ["#bb956d", "#a17c58", "#d1ac7e"],
   darkWood: ["#997056", "#795840", "#b48865"],
   carpet: ["#6f858f", "#617883", "#7a919b"],
@@ -53,7 +55,9 @@ export function makeRoomFloor() {
       }
       continue;
     }
-    if (kind === "wood" || kind === "darkWood") {
+    if (kind === "grass") {
+      for(let i=0;i<8;i++) fill(i%2?dark:light,roll(30),roll(28),1+roll(2),2+roll(3));
+    } else if (kind === "wood" || kind === "darkWood") {
       for (let row = 0; row < TILE; row += 8) {
         fill(dark, 0, row, TILE, 1);
         const plank = 76;
@@ -181,6 +185,7 @@ export function makeWallFaces(zones: Zone[], fixtures: {wallRow: number; x: numb
       side, elevation, art:panel(height-elevation,side,window,picture) });
   }
   for (const zone of zones) {
+    if (zone.id === "jardim") continue;
     for (const row of [zone.y0-1, zone.y1+1]) {
       const height = row===0 ? 80 : 60;
       for(let col=zone.x0-1;col<=zone.x1+1;col++) {

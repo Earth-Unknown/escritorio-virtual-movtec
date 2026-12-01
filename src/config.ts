@@ -6,7 +6,7 @@ export const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_KEY ?? "sb_publishable
 export const ROOM = "escritorio-movtec-v5";
 
 /** Equipes. "master": entra em qualquer sala sem pedir. */
-export type TeamId = "helpdesk" | "processos" | "dev" | "infra" | "marketing" | "chefes";
+export type TeamId = "helpdesk" | "processos" | "dev" | "infra" | "marketing" | "chefes" | "sdr";
 
 export const TEAMS: { id: TeamId; name: string; room: string; master?: boolean }[] = [
   { id: "helpdesk", name: "HelpDesk", room: "HelpDesk" },
@@ -15,6 +15,7 @@ export const TEAMS: { id: TeamId; name: string; room: string; master?: boolean }
   { id: "infra", name: "Infra", room: "Infra" },
   { id: "marketing", name: "Marketing", room: "Marketing" },
   { id: "chefes", name: "Chefes", room: "Sala dos Chefes", master: true },
+  { id: "sdr", name: "SDR", room: "Sala SDR" },
 ];
 export const teamName = (id: string) => TEAMS.find((t) => t.id === id)?.name ?? id;
 export const isMasterTeam = (id: string) => !!TEAMS.find((t) => t.id === id)?.master;

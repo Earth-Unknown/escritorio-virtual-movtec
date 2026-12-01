@@ -88,7 +88,8 @@ export function AvatarEditor({ profile, onChange }: Props) {
           <fieldset><legend>Penteado</legend><div className="wardrobe-hair">
             {HAIR_STYLES.map((label, hair) => <button type="button" key={label} title={label} aria-label={label}
               aria-pressed={!look.hairLength && look.hair === hair} onClick={() => setLook({ hair, hairLength: 0 })}>
-              <AvatarCanvas look={{ ...look, model: 0, hair, hairLength: 0, hat: 0, glasses: 0, detail: 0 }} bust />
+              <AvatarCanvas look={{ ...look, model: 0, hair, hairLength: 0, hat: 0, glasses: 0, detail: 0 }} bust detailed />
+              <small>{label}</small>
             </button>)}
           </div></fieldset>
           <fieldset className="hair-builder"><legend>Montar cabelo</legend>
@@ -100,7 +101,7 @@ export function AvatarEditor({ profile, onChange }: Props) {
                   const cut = { hairLength: look.hairLength || 2, hairTexture: look.hairTexture ?? 0, bangs: look.bangs ?? 0, [field]: value };
                   return <button type="button" key={label} title={label} aria-label={`${title}: ${label}`}
                     aria-pressed={!!look.hairLength && (look[field] ?? 0) === value} onClick={() => setLook(cut)}>
-                    <AvatarCanvas look={{ ...look, model: 0, ...cut, hat: 0, glasses: 0, detail: 0 }} bust />
+                    <AvatarCanvas look={{ ...look, model: 0, ...cut, hat: 0, glasses: 0, detail: 0 }} bust detailed />
                     <small>{label}</small>
                   </button>;
                 })}
