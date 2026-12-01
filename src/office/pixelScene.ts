@@ -5,7 +5,7 @@ import { STATUS_COLORS } from "./look";
 import { makeRoomFloor, makeRoomLight, makeWallFaces, rectangle } from "./pixelRoom";
 import { paintCharacter, prop, sprite } from "./pixelSprites";
 import { paintDesk } from "./deskSprite";
-import { gardenSprites } from "./garden";
+import { gardenSprites, paintGarden } from "./garden";
 import { partyActive, partyConfetti, partyDrawables } from "./party";
 import type { Avatar, Point } from "./types";
 import { BOARDS, DESKS, FURNITURE, HUG_DURATION, MURALS, SCREENS, SEATS, SPACES, TILE, WORLD_H, WORLD_W, ZONES, zoneOfTile,
@@ -60,6 +60,8 @@ export class OfficeScene {
   private height = 1;
   private scale = 1;
   private floorScale = FLOOR_PITCH;
+  private topDown=false;
+  setTopDown(on:boolean){if(on!==this.topDown){this.topDown=on;this.first=true;}}
   private density = 1;
   private overview = false;
   private first = true;
@@ -88,8 +90,8 @@ export class OfficeScene {
 
   setCamera(target: Point, zoom: number, overview: boolean, snap: boolean) {
     // A câmera acompanha os pés do avatar no plano do escritório.
-    this.floorScale = FLOOR_PITCH;
-    const fit = Math.min(this.width / (WORLD_W*COS + WORLD_H*SIN + 40), this.height / ((WORLD_W*SIN + WORLD_H*COS)*FLOOR_PITCH + 145));
+    this.floorScale = this.topDown?1:FLOOR_PITCH;
+    const fit = this.topDown ? Math.min(this.width/(WORLD_W+40),this.height/(WORLD_H+40)) : Math.min(this.width / (WORLD_W*COS + WORLD_H*SIN + 40), this.height / ((WORLD_W*SIN + WORLD_H*COS)*FLOOR_PITCH + 145));
     const roomScale = Math.min(this.width / 345, this.height / 395, 2);
     this.scale = overview ? fit : Math.max(fit, roomScale * zoom);
     const desired = overview ? { x: WORLD_W / 2, y: WORLD_H / 2 } : target;
@@ -102,7 +104,7 @@ export class OfficeScene {
   dragScale() { return { x: 1 / this.scale, y: 1 / (this.scale * this.floorScale) }; }
   floorDelta(dx: number, dy: number) {
     const k = this.dragScale();
-    return { x: COS * dx*k.x + SIN * dy*k.y, y: -SIN * dx*k.x + COS * dy*k.y };
+    return this.topDown?{x:dx*k.x,y:dy*k.y}:{ x: COS * dx*k.x + SIN * dy*k.y, y: -SIN * dx*k.x + COS * dy*k.y };
   }
   lookingAt() { return { ...this.center }; }
   setDeskKit(desk: DeskInfo, decor: DeskDecor) { this.decors.set(desk.id, decor); }
@@ -114,6 +116,7 @@ export class OfficeScene {
 
   private project(p: Point, elevation = 0) {
     const dx = p.x-this.center.x, dy = p.y-this.center.y;
+    if(this.topDown)return {x:this.width/2+dx*this.scale,y:this.height/2+dy*this.scale-elevation*this.scale};
     return { x: this.width/2 + (COS*dx-SIN*dy)*this.scale,
       y: this.height/2 + (FLOOR_PITCH*viewDepth(dx,dy)-elevation)*this.scale };
   }
@@ -136,6 +139,12 @@ export class OfficeScene {
     const cursor = { x: sx, y: sy };
     const delta = this.floorDelta(sx - this.width / 2, sy - this.height / 2);
     const p = { x: this.center.x + delta.x, y: this.center.y + delta.y };
+    if(this.topDown){
+      const person=[...this.avatars].reverse().find(a=>!a.isMe&&Math.hypot(a.x-p.x,a.y-p.y)<18);if(person)return {kind:"avatar",id:person.id};
+      const seat=SEATS.find(s=>Math.hypot(s.cx-p.x,s.cy-p.y)<15);if(seat)return {kind:"seat",seat};
+      const screen=this.screens.find(s=>Math.abs(s.x+s.w/2-p.x)<s.w/2&&Math.abs(s.y+s.h-p.y)<12);if(screen)return {kind:screen.kind,id:screen.id.split(":").pop()!};
+      return inside(p,{x:0,y:0,w:WORLD_W,h:WORLD_H})?{kind:"floor",...p}:null;
+    }
     for (const a of [...this.avatars].reverse()) {
       if (!a.isMe && this.hits(cursor, a.x, a.y + 2, 34, a.sitting ? 44 : 52,"front"))
         return { kind: "avatar", id: a.id };
@@ -339,6 +348,7 @@ export class OfficeScene {
 
   render(avatars: AvatarState[], time: number) {
     this.avatars = avatars.sort((a, b) => a.y - b.y);
+    if(this.topDown){this.renderTop(time);return;}
     const ctx = this.ctx;
     const origin = this.project({ x: 0, y: 0 });
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -546,6 +556,26 @@ export class OfficeScene {
     }
   }
 
+  private renderTop(time:number){
+    const ctx=this.ctx,z=this.scale*this.density,o=this.project({x:0,y:0});
+    ctx.setTransform(1,0,0,1,0,0);rectangle(ctx,"#26343d",0,0,this.canvas.width,this.canvas.height);
+    ctx.setTransform(z,0,0,z,o.x*this.density,o.y*this.density);ctx.imageSmoothingEnabled=false;ctx.drawImage(this.floor,0,0);
+    for(const f of FURNITURE){
+      const x=f.x*TILE,y=f.y*TILE,w=f.w*TILE,h=f.h*TILE;
+      if(f.kind==="rug"){rectangle(ctx,f.color??"#a6aba8",x,y,w,h);continue;}
+      if(f.kind==="chair"){rectangle(ctx,"#344957",x+w/2-11,y+h/2-10,22,20);rectangle(ctx,"#6e7e8c",x+w/2-8,y+h/2-7,16,14);continue;}
+      const color=f.color??(f.kind==="desk"||f.kind.includes("Table")?"#b69b80":f.kind==="plant"||f.kind==="bigPlant"?"#527b4c":"#6d7984");
+      rectangle(ctx,"#434b4d44",x+2,y+3,w-1,h-1);rectangle(ctx,color,x+2,y+2,w-4,h-4);
+      if(f.kind==="desk"){rectangle(ctx,"#263b4a",x+w/2-10,y+5,20,9);rectangle(ctx,"#9dc3d2",x+w/2-8,y+6,16,5);}
+    }
+    paintGarden(ctx,time);
+    for(const a of this.avatars){ctx.fillStyle=a.isMe?"#d8e7bd":"#eee5d1";ctx.beginPath();ctx.arc(a.x,a.y,11,0,Math.PI*2);ctx.fill();ctx.strokeStyle=STATUS_COLORS[a.status];ctx.lineWidth=2;ctx.stroke();
+      paintCharacter(ctx,a.look,a.name,a.dir,a.moving,a.sitting?"sit":(a.hugUntil??0)>time?"hug":a.waveUntil>time?"wave":"stand",time,a.x,a.y+7,.56,a.order,a.running,a.travel);
+    }
+    for(const {element,point,space} of this.labels){const p=this.project(point);element.hidden=space&&(this.overview||this.scale<.85);element.style.transform=`translate(${p.x}px,${p.y}px) translate(-50%,-50%)`;}
+    const ids=new Set(this.avatars.map(a=>a.id));for(const [id,el] of this.avatarLabels)if(!ids.has(id)){el.remove();this.avatarLabels.delete(id);}
+    for(const a of this.avatars){let el=this.avatarLabels.get(a.id);if(!el){el=document.createElement("div");this.overlay.append(el);this.avatarLabels.set(a.id,el);}el.className="av-label"+(a.isMe?" me":"");el.style.setProperty("--avatar-status",STATUS_COLORS[a.status]);el.textContent=a.name;const p=this.project(a,28);el.style.transform=`translate(${p.x}px,${p.y}px) translate(-50%,-100%)`;}
+  }
   dispose() {
     for (const l of this.labels) l.element.remove();
     for (const el of this.avatarLabels.values()) el.remove();

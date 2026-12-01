@@ -1720,7 +1720,7 @@ export class OfficeEngine {
 
   private viewMode: "iso" | "top" | "first" = "iso";
   private viewYaw = 0;
-  setViewMode(mode: "iso" | "top" | "first", yaw = 0) { this.viewMode=mode; this.viewYaw=yaw; }
+  setViewMode(mode: "iso" | "top" | "first", yaw = 0) { this.viewMode=mode; this.viewYaw=yaw; this.scene.setTopDown(mode==="top"); }
   getViewAvatars() { return this.avatarStates(); }
   garden(action:GardenAction,seed:Seed){const result=gardenAction(this.me,action,seed);if(result.changed)this.broadcast("garden-sync",gardenState());return result.message;}
 
@@ -1742,7 +1742,7 @@ export class OfficeEngine {
       this.step(dt);
       this.sendPos(false);
       this.scene.setCamera(this.camFree ?? this.me, this.userZoom, this.overview, !!this.drag?.moved);
-      this.scene.render(this.avatarStates(), t);
+      if(this.viewMode!=="first") this.scene.render(this.avatarStates(), t);
     } catch (e) {
       console.error(e);
     }

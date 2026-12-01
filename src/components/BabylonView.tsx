@@ -3,7 +3,7 @@ import { Engine, Scene, UniversalCamera, Vector3, Color3, Color4, HemisphericLig
 import type { OfficeEngine } from "../office/engine";
 import { FLOOR, FURNITURE, COLS, ROWS, TILE } from "../office/world";
 import { SKINS, HAIR_COLORS, SHIRTS, PANTS } from "../office/look";
-import { PETS, petPosition, gardenPlants } from "../office/garden";
+import { PETS, petPosition, gardenPlants, carPositions, TREES, growth } from "../office/garden";
 import type { AvatarState } from "../office/pixelScene";
 const unit=(x:number)=>x/TILE;
 const COLORS:Record<string,string>={wall:"#c5beb2",wood:"#bb956d",darkWood:"#997056",carpet:"#6f858f",carpetBlue:"#59798c",carpetGreen:"#667b67",purple:"#71688d",meeting:"#667d81",tile:"#b4bab0",grass:"#739d57",gardenPath:"#bcad91",asphalt:"#505863",sidewalk:"#c3c4ba",soil:"#9b7758"};
@@ -60,7 +60,9 @@ export default function BabylonView({mode,office,onExit}:{mode:"top"|"first";off
    for(const dz of [-.07,.07])cube("pet-ear",.24,rabbit?.56:.47,dz,.07,rabbit?.28:.10,.07,p.color,root);
    return {p,root};
   });
-  const planted=new Set<string>();
+  const cars=Array.from({length:6},(_,i)=>{const root=new TransformNode("car-"+i,scene),color=carPositions(0)[i].color;cube("car-body",0,.35,0,1.9,.45,.85,color,root);cube("car-roof",0,.78,0,1.05,.5,.72,color,root);cube("windshield",.49,.79,0,.08,.36,.64,"#96b1bc",root);for(const dx of [-.62,.62])for(const dz of [-.43,.43])cube("wheel",dx,.20,dz,.34,.34,.14,"#262b30",root);return root;});
+  for(const t of TREES){cube("tree-trunk",t.x+.5,.85,-t.y-.5,.26,1.7,.26,"#896648");cube("tree-crown",t.x+.5,2,-t.y-.5,1.3,1.4,1.3,"#5d854b");}
+  const planted=new Map<string,{stage:number;root:TransformNode}>();
   type Body={root:TransformNode;left:TransformNode;right:TransformNode;armL:TransformNode;armR:TransformNode;signature:string};
   const bodies=new Map<string,Body>();
   const makeBody=(a:AvatarState):Body=>{
@@ -85,7 +87,10 @@ export default function BabylonView({mode,office,onExit}:{mode:"top"|"first";off
    const avatars=office.getViewAvatars(),me=avatars.find(a=>a.isMe);if(!me)return;
    const now=performance.now();
    for(const {p,root} of petMeshes){const q=petPosition(p,now);root.position.set(unit(q.x),0,-unit(q.y));}
-   for(const p of gardenPlants()){const key=p.x+":"+p.y;if(planted.has(key))continue;planted.add(key);cube("soil",p.x+.5,.015,-p.y-.5,.46,.03,.46,"#805e3f");cube("sprout",p.x+.5,.16,-p.y-.5,.1,.3,.1,"#346941");cube("leaf",p.x+.5,.31,-p.y-.5,.25,.11,.18,"#6ca452");}
+   carPositions(now).forEach((p,i)=>{cars[i].position.set(unit(p.x),0,-unit(p.y));cars[i].rotation.y=p.reverse?Math.PI:0;});
+   const plants=gardenPlants(),plantKeys=new Set(plants.map(p=>p.x+":"+p.y));
+   for(const [k,v] of planted)if(!plantKeys.has(k)){v.root.dispose();planted.delete(k);}
+   for(const p of plants){const key=p.x+":"+p.y,stage=growth(p),old=planted.get(key);if(old?.stage===stage)continue;if(old)old.root.dispose();const root=new TransformNode("plant-"+key,scene);root.position.set(p.x+.5,0,-p.y-.5);const h=.08+stage*.18;cube("sprout",0,h/2,0,.09,h,.09,"#346941",root);cube("leaf",0,h,0,.15+stage*.09,.12+stage*.06,.17+stage*.07,stage===3&&p.kind==="flor"?"#d6a0a4":"#6ca452",root);planted.set(key,{stage,root});}
    const ids=new Set(avatars.map(a=>a.id));
    for(const [id,b] of bodies)if(!ids.has(id)){b.root.dispose();bodies.delete(id);}
    for(const a of avatars){
@@ -106,9 +111,9 @@ export default function BabylonView({mode,office,onExit}:{mode:"top"|"first";off
     camera.orthoLeft=-half*ratio;camera.orthoRight=half*ratio;camera.orthoTop=half;camera.orthoBottom=-half;
     camera.position.set(unit(me.x),22,-unit(me.y)-.001);camera.setTarget(new Vector3(unit(me.x),0,-unit(me.y)));
    }
-   scene.render();
+   try{scene.render();}catch(err){console.warn("WebGL render error",err);engine.stopRenderLoop();setError(true);}
   });
   return()=>{observer.disconnect();canvas.removeEventListener("pointerdown",down);canvas.removeEventListener("pointermove",move);canvas.removeEventListener("pointerup",up);canvas.removeEventListener("pointercancel",up);canvas.removeEventListener("click",click);engine.stopRenderLoop();scene.dispose();engine.dispose();};
  },[mode,office]);
- return <><canvas className="babylon-canvas" ref={ref} aria-label="Escritório em 3D" />{error&&<div className="babylon-loading"><button onClick={onExit}>WebGL indisponível — voltar à visão isométrica</button></div>}</>;
+ return <><canvas className="babylon-canvas" ref={ref} aria-label="Escritório em 3D" />{error&&<div className="babylon-loading"><button onClick={onExit}>WebGL indisponível — usar primeira pessoa leve</button></div>}</>;
 }

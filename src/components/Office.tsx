@@ -4,6 +4,7 @@ import { OfficeEngine } from "../office/engine";
 import { DEFAULT_DAILY, TEAMS } from "../config";
 import { BOARDS, zoneById } from "../office/world";
 import type { Seed } from "../office/garden";
+import { FirstPersonFallback } from "./FirstPersonFallback";
 import { MusicModal, LazerPlayer } from "./Music";
 
 /** Rádio lo-fi ao vivo: toca na Sala de Música sempre que ninguém colocou música própria. */
@@ -54,6 +55,7 @@ export function Office({ session }: { session: MediaSession }) {
   const [view, setView] = useState<"iso" | "top" | "first">("iso");
   const [gardenMessage,setGardenMessage]=useState("");
   const [seed,setSeed]=useState<Seed>("flor");
+  const [software3D,setSoftware3D]=useState(false);
   useEffect(()=>{engineRef.current?.setViewMode(view);},[view]);
   useEffect(() => {
     const m = ui.music;
@@ -195,13 +197,16 @@ export function Office({ session }: { session: MediaSession }) {
 
       <div className="main">
         <div className="stage">
-          <canvas ref={canvasRef} style={{visibility:view==="iso"?"visible":"hidden"}} />
-          <div className="overlay" ref={overlayRef} style={{visibility:view==="iso"?"visible":"hidden"}} />
-          {view!=="iso" && engineRef.current && <Suspense fallback={<div className="babylon-loading">Carregando visualização 3D…</div>}>
-            <BabylonView mode={view} office={engineRef.current} onExit={()=>setView("iso")} />
-          </Suspense>}
+          <canvas ref={canvasRef} style={{visibility:view!=="first"?"visible":"hidden"}} />
+          <div className="overlay" ref={overlayRef} style={{visibility:view!=="first"?"visible":"hidden"}} />
+          {view==="first" && engineRef.current && (software3D?<FirstPersonFallback office={engineRef.current}/>:<GameBoundary fallback={<FirstPersonFallback office={engineRef.current}/>}>
+            <Suspense fallback={<div className="babylon-loading"><span>Carregando 3D…</span><button onClick={()=>setSoftware3D(true)}>Usar modo leve</button></div>}>
+              <BabylonView mode="first" office={engineRef.current} onExit={()=>setSoftware3D(true)} />
+            </Suspense>
+          </GameBoundary>)}
           <div className="view-switch" role="group" aria-label="Câmera">
             {([ ["iso","Isométrica"],["top","Top-down"],["first","1ª pessoa"] ] as const).map(([id,label])=><button type="button" key={id} aria-pressed={view===id} onClick={()=>setView(id)}>{label}</button>)}
+            {view==="first"&&<button onClick={()=>setSoftware3D(v=>!v)}>{software3D?"Babylon":"Modo leve"}</button>}
           </div>
           <div className="hint" style={{ opacity: showHint ? 1 : 0 }}>
             Arraste para olhar o escritório · toque para andar · numa cadeira para sentar
@@ -306,7 +311,7 @@ export function Office({ session }: { session: MediaSession }) {
             </div>
           )}
 
-          <div className="zoom" style={{display:view==="iso"?undefined:"none"}}>
+          <div className="zoom" style={{display:view!=="first"?undefined:"none"}}>
             <button onClick={() => engine()?.zoomBy(1.2)} title="Aproximar">＋</button>
             <button onClick={() => engine()?.zoomBy(1 / 1.2)} title="Afastar">－</button>
             {(ui.freeCam || ui.overview) && (
