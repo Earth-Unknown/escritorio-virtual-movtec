@@ -1715,6 +1715,11 @@ export class OfficeEngine {
     this.sendPos(true);
   }
 
+  private viewMode: "iso" | "top" | "first" = "iso";
+  private viewYaw = 0;
+  setViewMode(mode: "iso" | "top" | "first", yaw = 0) { this.viewMode=mode; this.viewYaw=yaw; }
+  getViewAvatars() { return this.avatarStates(); }
+
   /** Usado nos testes automáticos. */
   debugWalk(x: number, y: number) {
     this.walkTo({ x, y }, false);
@@ -1768,7 +1773,9 @@ export class OfficeEngine {
       this.standUp();
       if (me.sitting) return;
       before = { x: me.x, y: me.y };
-      const ground = this.scene.floorDelta(vx, vy);
+      const ground = this.viewMode==="iso" ? this.scene.floorDelta(vx,vy) : this.viewMode==="top" ? {x:vx,y:vy} : {
+        x:vx*Math.cos(this.viewYaw)-vy*Math.sin(this.viewYaw), y:vx*Math.sin(this.viewYaw)+vy*Math.cos(this.viewYaw)
+      };
       vx = ground.x; vy = ground.y;
       const n = Math.hypot(vx, vy);
       vx = (vx / n) * speed * dt;
