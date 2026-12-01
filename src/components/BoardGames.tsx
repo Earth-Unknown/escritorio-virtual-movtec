@@ -1,0 +1,332 @@
+import { useEffect, useRef, useState } from "react";
+import { Chess, type Square } from "chess.js";
+import type { BoardGameUi, BoardKind, PongRank } from "../office/types";
+import { RankList } from "./Pong";
+
+export interface BoardApi {
+  people: { id: string; name: string; zone: string }[];
+  rank: PongRank;
+  game: BoardGameUi | null;
+  myName: string;
+  invite: (id: string) => void;
+  send: (data: object) => void;
+  listen: (fn: (data: unknown) => void) => () => void;
+  report: (kind: BoardKind, id: string, winner: string, loser: string) => void;
+}
+
+const TITLE: Record<BoardKind, string> = { chess: "♟️ Xadrez", ttt: "⭕ Jogo da velha" };
+const MACHINE = "Máquina";
+const newId = () => (globalThis.crypto?.randomUUID?.() ?? String(Math.random()).slice(2) + Date.now()).slice(0, 24);
+
+type View = "menu" | "invite" | "rank" | "cpu";
+
+export function BoardGames({ kind, close, api }: { kind: BoardKind; close: () => void; api: BoardApi }) {
+  const [view, setView] = useState<View>("menu");
+  const game = api.game;
+  return (
+    <div className="pong-panel board-panel" role="dialog" aria-label={TITLE[kind]}>
+      {game ? (
+        game.status === "waiting" ? (
+          <>
+            <strong>{TITLE[kind]} · convite enviado!</strong>
+            <p className="muted-text">Esperando {game.opponentName} aceitar…</p>
+            <button onClick={close}>Cancelar</button>
+          </>
+        ) : game.status === "declined" ? (
+          <>
+            <strong>{game.opponentName} não pôde jogar agora.</strong>
+            <button onClick={close}>Fechar</button>
+          </>
+        ) : (
+          <Match key={game.id} kind={kind} api={api} game={game} close={close} />
+        )
+      ) : view === "cpu" ? (
+        <Match kind={kind} api={api} game={null} close={() => setView("menu")} />
+      ) : view === "rank" ? (
+        <>
+          <strong>🏆 Ranking · {TITLE[kind]}</strong>
+          <RankList rank={api.rank} me={api.myName} />
+          <button onClick={() => setView("menu")}>← Voltar</button>
+        </>
+      ) : view === "invite" ? (
+        <>
+          <strong>Convidar quem?</strong>
+          <div className="pong-people">
+            {api.people.length === 0 && <p className="muted-text">Ninguém online agora.</p>}
+            {api.people.map((p) => (
+              <button key={p.id} onClick={() => api.invite(p.id)}>{p.name}<small>{p.zone}</small></button>
+            ))}
+          </div>
+          <button onClick={() => setView("menu")}>← Voltar</button>
+        </>
+      ) : (
+        <>
+          <strong>{TITLE[kind]}</strong>
+          <div className="pong-menu">
+            <button className="primary" onClick={() => setView("invite")}>👥 Convidar alguém</button>
+            <button onClick={() => setView("cpu")}>🤖 Jogar contra a máquina</button>
+            <button onClick={() => setView("rank")}>🏆 Ver ranking</button>
+          </div>
+          <small>Vitórias e derrotas (também contra a máquina) entram no ranking. Empate não conta.</small>
+          <button onClick={close}>Sair</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Partida: contra a máquina (game = null) ou online. Quem convidou joga de X/brancas. */
+function Match({ kind, api, game, close }: { kind: BoardKind; api: BoardApi; game: BoardGameUi | null; close: () => void }) {
+  const [round, setRound] = useState(0);
+  const gameId = useRef(game?.id ?? newId());
+  const first = !game || game.role === "host";
+  const opponent = game ? game.opponentName : MACHINE;
+
+  return (
+    <>
+      <strong>{TITLE[kind]} · você vs {opponent}</strong>
+      {game?.status === "left" && <p className="muted-text">{opponent} saiu da partida.</p>}
+      {kind === "chess" ? (
+        <ChessMatch key={round} api={api} game={game} first={first} id={gameId.current} opponent={opponent} onEnd={() => { gameId.current = newId(); }} />
+      ) : (
+        <TttMatch key={round} api={api} game={game} first={first} id={gameId.current} opponent={opponent} onEnd={() => { gameId.current = newId(); }} />
+      )}
+      <div className="pong-over">
+        {!game && <button onClick={() => setRound((r) => r + 1)}>🔄 Nova partida</button>}
+        <button onClick={close}>{game ? "Sair da partida" : "← Voltar"}</button>
+      </div>
+    </>
+  );
+}
+
+interface MatchProps {
+  api: BoardApi;
+  game: BoardGameUi | null;
+  first: boolean;
+  id: string;
+  opponent: string;
+  onEnd: () => void;
+}
+
+// ------------------------------------------------------------------ jogo da velha
+const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+const tttWinner = (b: string[]) => {
+  for (const [a, c, d] of LINES) if (b[a] && b[a] === b[c] && b[a] === b[d]) return b[a];
+  return b.every(Boolean) ? "-" : "";
+};
+function tttScore(b: string[], turn: string, me: string): number {
+  const w = tttWinner(b);
+  if (w === me) return 1;
+  if (w === "-") return 0;
+  if (w) return -1;
+  const other = turn === "X" ? "O" : "X";
+  const scores = b.map((v, i) => (v ? null : tttScore(b.map((x, j) => (j === i ? turn : x)), other, me)));
+  const valid = scores.filter((s): s is number => s !== null);
+  return turn === me ? Math.max(...valid) : Math.min(...valid);
+}
+function tttCpuMove(b: string[], me: string): number {
+  const free = b.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
+  if (Math.random() < 0.2) return free[Math.floor(Math.random() * free.length)]; // às vezes erra, dá pra ganhar
+  const other = me === "X" ? "O" : "X";
+  let best = free[0], bestScore = -2;
+  for (const i of free) {
+    const s = tttScore(b.map((x, j) => (j === i ? me : x)), other, me);
+    if (s > bestScore) { bestScore = s; best = i; }
+  }
+  return best;
+}
+
+function TttMatch({ api, game, first, id, opponent, onEnd }: MatchProps) {
+  const mine = first ? "X" : "O";
+  const theirs = first ? "O" : "X";
+  const [board, setBoard] = useState<string[]>(Array(9).fill(""));
+  const [turn, setTurn] = useState("X");
+  const result = tttWinner(board);
+  const done = useRef(false);
+
+  useEffect(() => {
+    if (!game) return;
+    return api.listen((d) => {
+      const m = (d as { m?: number })?.m;
+      if (typeof m !== "number" || m < 0 || m > 8) return;
+      setBoard((b) => (b[m] || tttWinner(b) ? b : b.map((v, i) => (i === m ? theirs : v))));
+      setTurn(mine);
+    });
+  }, [api, game, mine, theirs]);
+
+  useEffect(() => {
+    if (!result || done.current) return;
+    done.current = true;
+    if (result === mine) api.report("ttt", id, api.myName, opponent);
+    else if (result === theirs && !game) api.report("ttt", id, MACHINE, api.myName);
+    onEnd();
+  }, [result]);
+
+  useEffect(() => {
+    if (game || result || turn !== theirs) return;
+    const t = setTimeout(() => {
+      const m = tttCpuMove(board, theirs);
+      setBoard((b) => b.map((v, i) => (i === m ? theirs : v)));
+      setTurn(mine);
+    }, 450);
+    return () => clearTimeout(t);
+  }, [turn, board, result, game, mine, theirs]);
+
+  function play(i: number) {
+    if (result || board[i] || turn !== mine) return;
+    setBoard(board.map((v, k) => (k === i ? mine : v)));
+    setTurn(theirs);
+    if (game) api.send({ m: i });
+  }
+
+  const status = result === "-" ? "Deu velha! Empate 🤝"
+    : result === mine ? "Você ganhou! 🎉"
+    : result ? `${opponent} ganhou.`
+    : turn === mine ? "Sua vez" : `Vez de ${opponent}…`;
+  return (
+    <>
+      <div className="ttt-grid">
+        {board.map((v, i) => (
+          <button key={i} className={`ttt-cell ${v === "X" ? "x" : "o"}`} onClick={() => play(i)} disabled={!!v || !!result || turn !== mine}>
+            {v}
+          </button>
+        ))}
+      </div>
+      <small>Você é {mine} · {status}</small>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ xadrez
+const GLYPH: Record<string, string> = {
+  wp: "♙", wn: "♘", wb: "♗", wr: "♖", wq: "♕", wk: "♔",
+  bp: "♟", bn: "♞", bb: "♝", br: "♜", bq: "♛", bk: "♚",
+};
+const VALUE: Record<string, number> = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+
+function evaluate(chess: Chess): number {
+  // positivo = bom pras brancas
+  let s = 0;
+  for (const row of chess.board()) {
+    row.forEach((sq, c) => {
+      if (!sq) return;
+      const centre = 6 - Math.abs(c - 3.5) * 1.2;
+      const v = VALUE[sq.type] + (sq.type === "p" || sq.type === "n" || sq.type === "b" ? centre : 0);
+      s += sq.color === "w" ? v : -v;
+    });
+  }
+  return s;
+}
+function search(chess: Chess, depth: number, alpha: number, beta: number): number {
+  if (chess.isCheckmate()) return chess.turn() === "w" ? -99999 - depth : 99999 + depth;
+  if (chess.isDraw()) return 0;
+  if (depth === 0) return evaluate(chess);
+  const moves = chess.moves({ verbose: true }).sort((a, b) => Number(!!b.captured) - Number(!!a.captured));
+  const white = chess.turn() === "w";
+  let best = white ? -Infinity : Infinity;
+  for (const m of moves) {
+    chess.move(m);
+    const v = search(chess, depth - 1, alpha, beta);
+    chess.undo();
+    if (white) { best = Math.max(best, v); alpha = Math.max(alpha, v); } else { best = Math.min(best, v); beta = Math.min(beta, v); }
+    if (beta <= alpha) break;
+  }
+  return best;
+}
+function chessCpuMove(chess: Chess) {
+  const white = chess.turn() === "w";
+  const scored = chess.moves({ verbose: true }).map((m) => {
+    chess.move(m);
+    const v = search(chess, 1, -Infinity, Infinity) + Math.random() * 12;
+    chess.undo();
+    return { m, v };
+  });
+  scored.sort((a, b) => (white ? b.v - a.v : a.v - b.v));
+  return scored[0]?.m;
+}
+
+function ChessMatch({ api, game, first, id, opponent, onEnd }: MatchProps) {
+  const chess = useRef(new Chess());
+  const [fen, setFen] = useState(chess.current.fen());
+  const [sel, setSel] = useState<Square | null>(null);
+  const done = useRef(false);
+  const myColor = first ? "w" : "b";
+  const g = chess.current;
+  const turn = g.turn();
+  const mate = g.isCheckmate();
+  const draw = g.isDraw();
+  const over = mate || draw;
+
+  function apply(from: string, to: string) {
+    try {
+      g.move({ from, to, promotion: "q" });
+      setFen(g.fen());
+      setSel(null);
+      return true;
+    } catch { return false; }
+  }
+
+  useEffect(() => {
+    if (!game) return;
+    return api.listen((d) => {
+      const m = d as { from?: string; to?: string };
+      if (typeof m?.from === "string" && typeof m?.to === "string" && chess.current.turn() !== myColor) apply(m.from, m.to);
+    });
+  }, [api, game, myColor]);
+
+  useEffect(() => {
+    if (!over || done.current) return;
+    done.current = true;
+    if (mate) {
+      const loserColor = g.turn();
+      if (loserColor !== myColor) api.report("chess", id, api.myName, opponent);
+      else if (!game) api.report("chess", id, MACHINE, api.myName);
+    }
+    onEnd();
+  }, [over]);
+
+  useEffect(() => {
+    if (game || over || turn === myColor) return;
+    const t = setTimeout(() => {
+      const m = chessCpuMove(chess.current);
+      if (m) apply(m.from, m.to);
+    }, 500);
+    return () => clearTimeout(t);
+  }, [fen]);
+
+  const targets = sel ? new Set(g.moves({ square: sel, verbose: true }).map((m) => m.to)) : new Set<string>();
+
+  function tap(sq: Square) {
+    if (over || turn !== myColor) return;
+    const piece = g.get(sq);
+    if (sel && targets.has(sq)) {
+      if (apply(sel, sq) && game) api.send({ from: sel, to: sq });
+      return;
+    }
+    setSel(piece && piece.color === myColor ? sq : null);
+  }
+
+  const files = "abcdefgh";
+  const ranks = myColor === "w" ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
+  const cols = myColor === "w" ? [...files] : [...files].reverse();
+  const status = mate ? (turn === myColor ? `Xeque-mate. ${opponent} ganhou.` : "Xeque-mate! Você ganhou! 🎉")
+    : draw ? "Empate 🤝"
+    : (turn === myColor ? "Sua vez" : `Vez de ${opponent}…`) + (g.inCheck() ? " · xeque!" : "");
+  return (
+    <>
+      <div className="chess-grid">
+        {ranks.flatMap((r) => cols.map((c) => {
+          const sq = (c + r) as Square;
+          const p = g.get(sq);
+          const dark = (files.indexOf(c) + r) % 2 === 1;
+          return (
+            <button key={sq} className={`chess-sq ${dark ? "dark" : "light"}${sel === sq ? " sel" : ""}${targets.has(sq) ? " tgt" : ""}`} onClick={() => tap(sq)}>
+              {p ? <span className={p.color === "w" ? "pw" : "pb"}>{GLYPH[p.color + p.type]}</span> : null}
+            </button>
+          );
+        }))}
+      </div>
+      <small>Você joga de {myColor === "w" ? "brancas" : "pretas"} · {status}</small>
+    </>
+  );
+}

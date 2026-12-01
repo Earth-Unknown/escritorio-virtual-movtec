@@ -78,7 +78,7 @@ export function chairModel(ctx: Ctx, facing: Dir, style: ChairKind | "cafe" | "c
 }
 
 function table(ctx: Ctx, f:Furn,w:number,d:number,executive:boolean) {
-  const pong=f.kind==="pingpong", meeting=f.kind==="meetingTable", coffee=f.kind==="coffeeTable";
+  const pong=f.kind==="pingpong", meeting=f.kind==="meetingTable", coffee=f.kind==="coffeeTable"||f.kind==="gameTable";
   const h=coffee ? 16 : 27;
   const wood=executive ? "#a07050" : "#be936d";
   const top=finish(pong ? "#388880" : wood);
@@ -98,6 +98,16 @@ function table(ctx: Ctx, f:Furn,w:number,d:number,executive:boolean) {
     if(pong) {
       for(const y of [-hd+1,0,hd-2]) mark(ctx,"#eee7cb",-hw+1,y,2*hw-2,1);
       for(const x of [-hw+1,hw-2]) mark(ctx,"#eee7cb",x,-hd+1,1,2*hd-2);
+    } else if(f.kind==="gameTable") {
+      if(f.game==="chess") {
+        const n=8, cell=Math.floor((2*hw-4)/n), o=-cell*n/2;
+        for(let r=0;r<n;r++) for(let c=0;c<n;c++) mark(ctx,(r+c)%2?"#5b3a29":"#ecd9b0",o+c*cell,o+r*cell,cell,cell);
+      } else {
+        const a=2*hw-8, o=-a/2;
+        mark(ctx,"#f4ead0",o,o,a,a);
+        for(const t of [1,2]) { mark(ctx,"#4a3426",o+a*t/3-.5,o,1,a); mark(ctx,"#4a3426",o,o+a*t/3-.5,a,1); }
+        mark(ctx,"#d9534f",o+1,o+1,3,3); mark(ctx,"#3b82f6",o+a/3+3,o+a/3+3,3,3);
+      }
     } else {
       for(let y=-hd+2;y<hd-1;y+=5) mark(ctx,"#62452922",-hw+2,y,2*hw-4,.6);
       if(meeting) {
@@ -142,7 +152,7 @@ export function solidFurniture(ctx:Ctx,f:Furn,w:number,d:number,executive:boolea
     if(f.facing==="up") back();
     return;
   }
-  if(["meetingTable","coffeeTable","cafeTable","pingpong"].includes(f.kind)) {
+  if(["meetingTable","coffeeTable","cafeTable","pingpong","gameTable"].includes(f.kind)) {
     table(ctx,f,w,d,executive); return;
   }
   const server=f.kind==="server", fridge=f.kind==="fridge", arcade=f.kind==="arcade", cooler=f.kind==="cooler";

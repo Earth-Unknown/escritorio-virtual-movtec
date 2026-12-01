@@ -786,3 +786,17 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .pong-rank li.me { outline:2px solid #7c5cff; }
 .pong-rank small { opacity:.75; }
 .pong-over { display:flex; flex-direction:column; gap:8px; align-items:center; }
+
+.board-panel { max-height: 92%; overflow: auto; }
+.ttt-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; width:min(100%,260px); margin:0 auto; }
+.ttt-cell { aspect-ratio:1; font-size:40px; font-family:system-ui,sans-serif; font-weight:800; line-height:1; border-radius:10px; background:#17302e; border:1px solid #648985; color:#fff3d8; padding:0; }
+.ttt-cell.x { color:#ff8a7a; } .ttt-cell.o { color:#7cc4ff; }
+.chess-grid { display:grid; grid-template-columns:repeat(8,1fr); width:min(100%,336px); margin:0 auto; border:2px solid #4a3426; border-radius:4px; overflow:hidden; }
+.pong-panel .chess-sq, .pong-panel .ttt-cell { min-width:0; min-height:0; width:auto; padding:0; border:0; border-radius:0; }
+.pong-panel .ttt-cell { border:1px solid #648985; border-radius:10px; }
+.chess-sq { aspect-ratio:1; padding:0; border:0; border-radius:0; font-size:min(8.4vw,32px); line-height:1; display:flex; align-items:center; justify-content:center; }
+.chess-sq.light { background:#ecd9b0; } .chess-sq.dark { background:#a8744f; }
+.chess-sq.sel { background:#f2d94e !important; }
+.chess-sq.tgt { box-shadow: inset 0 0 0 3px #3fbf7f; }
+.chess-sq .pw { color:#fff; text-shadow:0 0 2px #000,0 0 2px #000,0 0 1px #000; }
+.chess-sq .pb { color:#111; text-shadow:0 0 1px #fff; }

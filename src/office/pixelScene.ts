@@ -405,7 +405,7 @@ export class OfficeScene {
           side ? 6 : f.w*TILE*.43, side ? f.h*TILE*.45 : 6);
         continue;
       }
-      if (["desk","sofa","meetingTable","cafeTable","coffeeTable","pingpong","fridge","server","cabinet","arcade"].includes(f.kind)) {
+      if (["desk","sofa","meetingTable","cafeTable","coffeeTable","gameTable","pingpong","fridge","server","cabinet","arcade"].includes(f.kind)) {
         const x=f.x*TILE+3, y=f.y*TILE+3, width=f.w*TILE-6, span=f.h*TILE-6;
         ctx.fillStyle="#27304225";
         ctx.beginPath();

@@ -10,6 +10,7 @@ import { MuralPanel } from "./MuralPanel";
 import { MURALS } from "../office/world";
 import { CafeMenu } from "./CafeMenu";
 import { Pong, RankList } from "./Pong";
+import { BoardGames } from "./BoardGames";
 import { Shop } from "./Shop";
 import { TvModal } from "./TvModal";
 import { WhiteboardModal } from "./WhiteboardModal";
@@ -29,7 +30,7 @@ const INITIAL_UI: OfficeUiState = {
   myTeam: TEAMS[0].id, music: null, tvInfo: {}, mural: [], freeCam: false, myDesk: null, deskOwners: {},
 };
 
-const INTERACTIONS = { sit: "Sentar", stand: "Levantar", coffee: "Abrir cardápio", fridge: "Abrir geladeira", pong: "Jogar pingue-pongue" };
+const INTERACTIONS = { sit: "Sentar", stand: "Levantar", coffee: "Abrir cardápio", fridge: "Abrir geladeira", pong: "Jogar pingue-pongue", chess: "Jogar xadrez", ttt: "Jogar jogo da velha" };
 
 type Panel = "people" | "chat" | null;
 
@@ -111,7 +112,7 @@ export function Office({ session }: { session: MediaSession }) {
       },
       onToast: (t) => {
         setToasts((list) => [...list.filter((x) => x.id !== t.id).slice(-3), t]);
-        setTimeout(() => dismiss(t.id), t.kind === "knock" || t.kind === "poke" || t.kind === "pong" ? 30000 : 9000);
+        setTimeout(() => dismiss(t.id), t.kind === "knock" || t.kind === "poke" || t.kind === "pong" || t.kind === "board" ? 30000 : 9000);
       },
       onKnockPrompt: setKnock,
       onScreen: (id) => (id === "lazer" ? setMusicOpen(true) : id === "pong" ? setRankOpen(true) : setTvOpen(id)),
@@ -237,6 +238,12 @@ export function Office({ session }: { session: MediaSession }) {
                     <button onClick={() => { engine()?.declinePong(t.requestId ?? ""); dismiss(t.id); }}>Agora não</button>
                   </div>
                 )}
+                {t.kind === "board" && (
+                  <div className="toast-actions">
+                    <button className="primary" onClick={() => { engine()?.acceptBoard(t.requestId ?? ""); dismiss(t.id); }}>🎲 Jogar</button>
+                    <button onClick={() => { engine()?.declineBoard(t.requestId ?? ""); dismiss(t.id); }}>Agora não</button>
+                  </div>
+                )}
                 {t.kind === "poke" && (
                   <div className="toast-actions">
                     <button className="primary" onClick={() => { engine()?.setStatus("disponivel"); dismiss(t.id); }}>✅ Ficar disponível</button>
@@ -301,7 +308,12 @@ export function Office({ session }: { session: MediaSession }) {
             </button>
           </div>
 
-          {ui.playing ? <Pong close={() => engine()?.closePong()} api={{
+          {ui.playing && ui.boardOpen ? <BoardGames kind={ui.boardOpen} close={() => engine()?.closeBoard()} api={{
+            people: ui.people.filter(x => !x.isMe).map(x => ({ id: x.id, name: x.name, zone: x.zone })),
+            rank: ui.boardRank?.[ui.boardOpen] ?? {}, game: ui.boardGame ?? null, myName: (ui.people.find(x => x.isMe)?.name ?? ""),
+            invite: (id) => engine()?.boardInvite(id), send: (d) => engine()?.boardSend(d),
+            listen: (fn) => engine()?.boardListen(fn) ?? (() => {}), report: (k, id, w, l) => engine()?.boardReport(k, id, w, l),
+          }} /> : ui.playing ? <Pong close={() => engine()?.closePong()} api={{
             people: ui.people.filter(x => !x.isMe).map(x => ({ id: x.id, name: x.name, zone: x.zone })),
             rank: ui.pongRank ?? {}, game: ui.pongGame ?? null, myName: (ui.people.find(x => x.isMe)?.name ?? ""),
             invite: (id) => engine()?.pongInvite(id), send: (d) => engine()?.pongSend(d),

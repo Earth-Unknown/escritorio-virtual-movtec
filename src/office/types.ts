@@ -92,13 +92,18 @@ export interface PersonInfo {
 }
 
 /** Estado que a interface React mostra (emitido só quando muda). */
-export type OfficeInteraction = "sit" | "stand" | "coffee" | "fridge" | "pong";
+export type OfficeInteraction = "sit" | "stand" | "coffee" | "fridge" | "pong" | "chess" | "ttt";
+export type BoardKind = "chess" | "ttt";
 
 export interface OfficeUiState {
   interaction?: OfficeInteraction;
   playing?: boolean;
   pongGame?: PongGameUi | null;
   pongRank?: PongRank;
+  /** jogo de tabuleiro aberto (xadrez / jogo da velha) */
+  boardOpen?: BoardKind | null;
+  boardGame?: BoardGameUi | null;
+  boardRank?: Record<BoardKind, PongRank>;
   runMode?: boolean;
   cafeOpen?: boolean;
   cafeFridge?: boolean;
@@ -208,7 +213,7 @@ export interface ChatMessage {
 
 export interface Toast {
   id: string;
-  kind: "wave" | "poke" | "pong" | "hug" | "dm" | "knock" | "info" | "enter";
+  kind: "wave" | "poke" | "pong" | "board" | "hug" | "dm" | "knock" | "info" | "enter";
   fromId: string;
   title: string;
   body?: string;
@@ -289,6 +294,14 @@ export interface PokePayload {
 export interface PongRankEntry { name: string; wins: number; losses: number }
 export type PongRank = Record<string, PongRankEntry>;
 /** Partida online em andamento (do ponto de vista de quem está vendo). */
+export interface BoardGameUi {
+  kind: BoardKind;
+  id: string;
+  role: "host" | "guest";
+  opponentId: string;
+  opponentName: string;
+  status: "waiting" | "playing" | "declined" | "left";
+}
 export interface PongGameUi {
   id: string;
   role: "host" | "guest";

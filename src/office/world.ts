@@ -173,7 +173,7 @@ export const zoneById = (id: string) => ZONES.find((z) => z.id === id);
 export type FurnKind =
   | "desk" | "chair" | "plant" | "bigPlant" | "shelf" | "sofa" | "coffeeTable" | "meetingTable"
   | "counter" | "fridge" | "cafeTable" | "cooler" | "tv" | "whiteboard" | "rug" | "lamp" | "cabinet"
-  | "server" | "beanbag" | "poster" | "pingpong" | "arcade";
+  | "server" | "beanbag" | "poster" | "pingpong" | "arcade" | "gameTable";
 
 export interface Furn {
   kind: FurnKind;
@@ -190,6 +190,8 @@ export interface Furn {
   id?: string;
   /** cadeira que pertence a uma mesa (desenhada junto com a mesa, pode ser trocada na Lojinha) */
   deskId?: string;
+  /** mesa de jogo de tabuleiro */
+  game?: "chess" | "ttt";
 }
 
 export const FURNITURE: Furn[] = [];
@@ -320,6 +322,13 @@ add("bigPlant", 52, 26);
 add("plant", 44, 21);
 add("coffeeTable", 47, 20, 2, 1);
 add("sofa", 46.5, 22, 3, 1, true, { facing: "up" });
+// mesas de jogos de tabuleiro (xadrez e jogo da velha), cada uma com 2 cadeiras
+add("gameTable", 46, 24, 1, 1, true, { game: "chess" });
+add("chair", 45, 24, 1, 1, false, { facing: "right", seatStyle: "conference" });
+add("chair", 47, 24, 1, 1, false, { facing: "left", seatStyle: "conference" });
+add("gameTable", 50, 24, 1, 1, true, { game: "ttt" });
+add("chair", 49, 24, 1, 1, false, { facing: "right", seatStyle: "conference" });
+add("chair", 51, 24, 1, 1, false, { facing: "left", seatStyle: "conference" });
 
 /** Mesas de trabalho (cada pessoa pode pegar uma da sua equipe e decorar). */
 export interface DeskInfo {

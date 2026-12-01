@@ -9,7 +9,7 @@ import { normalizeLook } from "./look";
 import type {
   Avatar, OfficeInteraction, AvatarClick, BoardState, ChatMessage, ChatPayload, ChatScope, DailyConfig, Dir, KnockPayload,
   KnockPrompt, KnockReplyPayload, MediaSession, MuralItem, MuralState, MusicState, OfficeUiState, QueueItem, PersonInfo, Point, PosPayload,
-  PresenceMeta, Profile, RemoteAvatar, SignalData, Status, Stroke, Toast, TvState, PokePayload, WavePayload, PongGameUi, PongRank,
+  PresenceMeta, Profile, RemoteAvatar, SignalData, Status, Stroke, Toast, TvState, PokePayload, WavePayload, PongGameUi, PongRank, BoardKind, BoardGameUi,
 } from "./types";
 import { VoiceMesh, audioLevel } from "./voice";
 import { cleanDecor, defaultDecor, ownerKey, type DeskDecor } from "./decor";
@@ -35,6 +35,7 @@ const TVS_KEY = "movtec-tvs";
 const BOARDS_KEY = "movtec-boards";
 const MUSIC_KEY = "movtec-music";
 const PONG_KEY = "movtec-pong";
+const BOARD_KEY = "movtec-boards";
 const MACHINE = "Máquina";
 const MURAL_KEY = "movtec-mural";
 const DECOR_KEY = "movtec-mesas";
@@ -111,6 +112,12 @@ export class OfficeEngine {
   private music: MusicState | null = null;
   private pongRank: PongRank = {};
   private pongTick = 0;
+  private boardOpen: BoardKind | null = null;
+  private boardGame: BoardGameUi | null = null;
+  private boardInvites = new Map<string, { from: string; kind: BoardKind }>();
+  private boardListeners = new Set<(data: unknown) => void>();
+  private boardRank: Record<BoardKind, PongRank> = { chess: {}, ttt: {} };
+  private boardApplied: string[] = [];
   private pongApplied: string[] = [];
   private pongGame: PongGameUi | null = null;
   private pongInvites = new Map<string, string>();
@@ -199,6 +206,12 @@ export class OfficeEngine {
     const savedPong = load<{ rank?: PongRank; applied?: string[] }>(PONG_KEY, {});
     this.pongRank = savedPong.rank && typeof savedPong.rank === "object" ? savedPong.rank : {};
     this.pongApplied = Array.isArray(savedPong.applied) ? savedPong.applied.slice(-300) : [];
+    const savedBoards = load<{ rank?: Record<string, PongRank>; applied?: string[] }>(BOARD_KEY, {});
+    for (const k of ["chess", "ttt"] as BoardKind[]) {
+      const r = savedBoards.rank?.[k];
+      if (r && typeof r === "object") this.boardRank[k] = r;
+    }
+    this.boardApplied = Array.isArray(savedBoards.applied) ? savedBoards.applied.slice(-300) : [];
     if (this.music && !Array.isArray(this.music.queue)) this.music.queue = [];
     const mu = load<MuralState | null>(MURAL_KEY, null);
     if (mu && Array.isArray(mu.items)) this.mural = { items: mu.items.filter(validMural), deleted: Array.isArray(mu.deleted) ? mu.deleted : [] };
@@ -232,7 +245,7 @@ export class OfficeEngine {
       this.updateVoice();
       this.checkEntries();
       this.emitUi();
-      if (this.subscribed && ++this.pongTick % 100 === 0) this.sharePongRank();
+      if (this.subscribed && ++this.pongTick % 100 === 0) { this.sharePongRank(); this.shareBoardRank(); }
     }, VOICE_TICK_MS);
   }
 
@@ -448,6 +461,86 @@ export class OfficeEngine {
     if (!g) return;
     if (notify) this.broadcast("pong-leave", { id: g.id, from: this.myId, to: g.opponentId });
     this.pongGame = null;
+  }
+
+  // ---------------- xadrez e jogo da velha: convite, partida online e ranking (um por jogo)
+  boardInvite(toId: string) {
+    const kind = this.boardOpen;
+    const other = this.others.get(toId);
+    if (!kind || !other) return;
+    this.boardLeave(false);
+    const id = officeId();
+    this.boardGame = { kind, id, role: "host", opponentId: toId, opponentName: other.name, status: "waiting" };
+    this.broadcast("bg-invite", { id, kind, from: this.myId, fromName: this.me.name, to: toId });
+    this.emitUi();
+  }
+  acceptBoard(inviteId: string) {
+    const inv = this.boardInvites.get(inviteId);
+    const other = inv ? this.others.get(inv.from) : undefined;
+    this.boardInvites.delete(inviteId);
+    if (!inv || !other) return;
+    this.boardLeave(true);
+    this.boardGame = { kind: inv.kind, id: inviteId, role: "guest", opponentId: inv.from, opponentName: other.name, status: "playing" };
+    this.boardOpen = inv.kind;
+    this.playing = true;
+    this.keys.clear();
+    this.broadcast("bg-reply", { id: inviteId, from: this.myId, to: inv.from, ok: true });
+    this.emitUi();
+  }
+  declineBoard(inviteId: string) {
+    const inv = this.boardInvites.get(inviteId);
+    this.boardInvites.delete(inviteId);
+    if (inv) this.broadcast("bg-reply", { id: inviteId, from: this.myId, to: inv.from, ok: false });
+  }
+  boardSend(data: object) {
+    const g = this.boardGame;
+    if (!g) return;
+    this.broadcast("bg-data", { id: g.id, from: this.myId, to: g.opponentId, data });
+  }
+  boardListen(fn: (data: unknown) => void) {
+    this.boardListeners.add(fn);
+    return () => { this.boardListeners.delete(fn); };
+  }
+  /** Fim de partida (online ou contra a máquina). winner/loser = nome de quem ganhou/perdeu. Idempotente por id. */
+  boardReport(kind: BoardKind, id: string, winner: string, loser: string) {
+    this.applyBoardResult(kind, id, winner, loser);
+    this.broadcast("bg-result", { kind, id, winner, loser });
+    this.shareBoardRank();
+  }
+  private applyBoardResult(kind: BoardKind, id: string, winner: string, loser: string) {
+    if (kind !== "chess" && kind !== "ttt") return;
+    const key = kind + ":" + id;
+    if (this.boardApplied.includes(key)) return;
+    this.boardApplied = [...this.boardApplied, key].slice(-300);
+    const bump = (name: string, field: "wins" | "losses") => {
+      if (name === MACHINE) return;
+      const k = ownerKey(name);
+      const cur = this.boardRank[kind][k] ?? { name: name.slice(0, 20), wins: 0, losses: 0 };
+      this.boardRank = { ...this.boardRank, [kind]: { ...this.boardRank[kind], [k]: { ...cur, name: name.slice(0, 20), [field]: cur[field] + 1 } } };
+    };
+    bump(winner, "wins");
+    bump(loser, "losses");
+    this.saveBoards();
+  }
+  private shareBoardRank() {
+    if (Object.values(this.boardRank).some((r) => Object.keys(r).length)) this.broadcast("bg-sync", { rank: this.boardRank, applied: this.boardApplied });
+  }
+  private saveBoards() {
+    save(BOARD_KEY, { rank: this.boardRank, applied: this.boardApplied });
+    this.emitUi();
+  }
+  boardLeave(notify = true) {
+    const g = this.boardGame;
+    if (!g) return;
+    if (notify) this.broadcast("bg-leave", { id: g.id, from: this.myId, to: g.opponentId });
+    this.boardGame = null;
+  }
+  closeBoard() {
+    this.boardLeave();
+    this.boardOpen = null;
+    this.playing = false;
+    this.keys.clear();
+    this.emitUi();
   }
   private rankingList() {
     return Object.values(this.pongRank).sort((a, b) => b.wins - a.wins || a.losses - b.losses || a.name.localeCompare(b.name));
@@ -841,6 +934,7 @@ export class OfficeEngine {
       this.sendPos(true);
       // o ranking é mesclado por máximo: todo mundo manda o seu, ninguém perde partida
       this.sharePongRank();
+      this.shareBoardRank();
       // só uma pessoa (a de menor id, fora quem chegou) manda o estado compartilhado
       const leader = this.presenceIds.find((id) => id !== from);
       if (leader !== this.myId) return;
@@ -1029,6 +1123,60 @@ export class OfficeEngine {
       }
       if (Array.isArray(k.applied)) this.pongApplied = [...new Set([...this.pongApplied, ...k.applied.filter((x) => typeof x === "string").map((x) => x.slice(0, 40))])].slice(-300);
       if (changed) this.savePong();
+    });
+
+
+    on("bg-invite", (payload) => {
+      const k = payload as { id?: string; kind?: BoardKind; from?: string; fromName?: string; to?: string };
+      if (k.to !== this.myId || !k.id || !k.from || !this.others.has(k.from) || (k.kind !== "chess" && k.kind !== "ttt")) return;
+      this.boardInvites.set(k.id, { from: k.from, kind: k.kind });
+      this.notify({ id: k.id, kind: "board", fromId: k.from, requestId: k.id,
+        title: `${String(k.fromName ?? "Alguém").slice(0, 20)} te chamou pra jogar ${k.kind === "chess" ? "xadrez ♟️" : "jogo da velha ⭕"}` });
+    });
+    on("bg-reply", (payload) => {
+      const k = payload as { id?: string; from?: string; to?: string; ok?: boolean };
+      const g = this.boardGame;
+      if (!g || k.to !== this.myId || k.id !== g.id || k.from !== g.opponentId) return;
+      this.boardGame = { ...g, status: k.ok ? "playing" : "declined" };
+      this.emitUi();
+    });
+    on("bg-data", (payload) => {
+      const k = payload as { id?: string; from?: string; to?: string; data?: unknown };
+      const g = this.boardGame;
+      if (!g || k.to !== this.myId || k.id !== g.id || k.from !== g.opponentId) return;
+      for (const fn of this.boardListeners) fn(k.data);
+    });
+    on("bg-leave", (payload) => {
+      const k = payload as { id?: string; from?: string; to?: string };
+      const g = this.boardGame;
+      if (!g || k.to !== this.myId || k.id !== g.id) return;
+      this.boardGame = { ...g, status: "left" };
+      this.emitUi();
+    });
+    on("bg-result", (payload) => {
+      const k = payload as { kind?: BoardKind; id?: string; winner?: string; loser?: string };
+      if (typeof k.id !== "string" || typeof k.winner !== "string" || typeof k.loser !== "string" || !k.kind) return;
+      this.applyBoardResult(k.kind, k.id.slice(0, 40), k.winner.slice(0, 20), k.loser.slice(0, 20));
+    });
+    on("bg-sync", (payload) => {
+      const k = payload as { rank?: Record<string, PongRank>; applied?: string[] };
+      if (!k.rank || typeof k.rank !== "object") return;
+      let changed = false;
+      for (const kind of ["chess", "ttt"] as BoardKind[]) {
+        const theirs = k.rank[kind];
+        if (!theirs || typeof theirs !== "object") continue;
+        for (const [key, r] of Object.entries(theirs)) {
+          if (!r || typeof r.name !== "string") continue;
+          const mine = this.boardRank[kind][key];
+          const wins = Math.max(mine?.wins ?? 0, Number(r.wins) || 0), losses = Math.max(mine?.losses ?? 0, Number(r.losses) || 0);
+          if (!mine || mine.wins !== wins || mine.losses !== losses) {
+            this.boardRank = { ...this.boardRank, [kind]: { ...this.boardRank[kind], [key.slice(0, 30)]: { name: r.name.slice(0, 20), wins, losses } } };
+            changed = true;
+          }
+        }
+      }
+      if (Array.isArray(k.applied)) this.boardApplied = [...new Set([...this.boardApplied, ...k.applied.filter((x) => typeof x === "string").map((x) => x.slice(0, 50))])].slice(-300);
+      if (changed) this.saveBoards();
     });
 
     on("poke", (payload) => {
@@ -1256,7 +1404,18 @@ export class OfficeEngine {
       && p.y >= f.y * TILE - (kind === "counter" ? 28 : 12) && p.y < (f.y + f.h) * TILE);
   }
 
+  private nearGameTable() {
+    return FURNITURE.find(f => {
+      if (f.kind !== "gameTable" || !this.canEnter(zoneOfTile(Math.floor(f.x), Math.floor(f.y)))) return false;
+      const dx = Math.max(0, f.x * TILE - this.me.x, this.me.x - (f.x + f.w) * TILE);
+      const dy = Math.max(0, f.y * TILE - this.me.y, this.me.y - (f.y + f.h) * TILE);
+      return Math.hypot(dx, dy) <= 26;
+    })?.game;
+  }
+
   private interaction(): OfficeInteraction | undefined {
+    const board = this.nearGameTable();
+    if (board) return board;
     if (this.me.sitting) return "stand";
     if (this.nearFurniture("counter")) return "coffee";
     if (this.nearFurniture("fridge")) return "fridge";
@@ -1290,6 +1449,11 @@ export class OfficeEngine {
       this.keys.clear();
     }
     if (action === "pong") {
+      this.playing = true;
+      this.keys.clear();
+    }
+    if (action === "chess" || action === "ttt") {
+      this.boardOpen = action;
       this.playing = true;
       this.keys.clear();
     }
@@ -1364,7 +1528,7 @@ export class OfficeEngine {
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
     if (this.cafeOpen || this.consuming()) return;
     if (this.playing) {
-      if (e.key === "Escape") this.closePong();
+      if (e.key === "Escape") { if (this.boardOpen) this.closeBoard(); else this.closePong(); }
       if (e.key.startsWith("Arrow")) e.preventDefault();
       return;
     }
@@ -1463,6 +1627,7 @@ export class OfficeEngine {
     }
     if (pick.kind === "floor" && this.nearFurniture("counter") && this.pointOnFurniture(pick, "counter")) { this.interact(); return; }
     if (pick.kind === "floor" && this.nearFurniture("fridge") && this.pointOnFurniture(pick, "fridge")) { this.interact(); return; }
+    if (pick.kind === "floor" && this.nearGameTable() && this.pointOnFurniture(pick, "gameTable")) { this.interact(); return; }
     if (pick.kind === "floor" && this.nearFurniture("pingpong") && this.pointOnFurniture(pick, "pingpong")) { this.interact(); return; }
     this.camFree = null;
     this.walkTo(pick.kind === "seat" ? pick.seat : pick, false, pick.kind === "seat" ? pick.seat : null);
@@ -1877,6 +2042,7 @@ export class OfficeEngine {
       online: this.online, reconnecting: this.reconnecting, people,
       interaction: this.consuming() ? undefined : this.interaction(), playing: this.playing,
       pongGame: this.pongGame, pongRank: this.pongRank,
+      boardOpen: this.boardOpen, boardGame: this.boardGame, boardRank: this.boardRank,
       cafeOpen: this.cafeOpen, cafeFridge: this.cafeFridge, cafeSound: this.cafeSound, runMode: this.runMode,
       zone: meZone.name, inPrivate: !!meZone.private, status: this.me.status,
       muted: this.me.muted, hasMic: !!this.session.stream, needTap: this.needTap,
