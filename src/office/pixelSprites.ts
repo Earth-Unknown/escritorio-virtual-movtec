@@ -158,6 +158,7 @@ function hairSheet(image: HTMLImageElement, color: string) {
 }
 
 export function avatarLayerIds(look: Look, detailed = false) {
+  if(look.model===15)return ["vitoria-32"];
   const body = avatarSprite(look);
   if (body.startsWith("chibi-")) return [body, body + "-detail"];
   if (look.model===13||look.model===14) return [body,body+"-actions",body+"-gestures",body+"-run"];

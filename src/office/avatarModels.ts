@@ -3,7 +3,7 @@ import type { Look } from "./types";
 export const AVATAR_MODELS = [
   "Personalizado", "Miguel Fiel", "Maria", "Lucas", "Leonardo",
   "Leandro", "João", "George", "Gabriel",
-  "Beatriz Melo", "Ana Beatriz", "Diego", "Jeans e corrente", "Brenno", "Lorraine", "SDR (referência)",
+  "Beatriz Melo", "Ana Beatriz", "Diego", "Jeans e corrente", "Brenno", "Lorraine", "Vitória · SDR",
 ];
 
 /** Usa as folhas direcionais originais, incluindo os quadros de gesto e corrida. */
