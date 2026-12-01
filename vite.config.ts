@@ -13,7 +13,7 @@ const optionalBabylon:Plugin={
  },
  load(id){
   if(id!==optionalId)return null;
-  const names=["Engine","Scene","UniversalCamera","ArcRotateCamera","Vector3","Color3","Color4","HemisphericLight","MeshBuilder","StandardMaterial","Camera","TransformNode","Mesh"];
+  const names=["Engine","Scene","UniversalCamera","ArcRotateCamera","Vector3","Color3","Color4","HemisphericLight","MeshBuilder","StandardMaterial","Camera","TransformNode","Mesh","DynamicTexture","DirectionalLight","PointLight","Texture"];
   return "class Unavailable { constructor(){throw new Error('Babylon.js não instalado. Use o modo leve ou execute npm install.');} }\n"+names.map(n=>"export const "+n+" = Unavailable;").join("\n");
  }
 };

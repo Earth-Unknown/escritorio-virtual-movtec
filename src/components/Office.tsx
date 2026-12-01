@@ -201,7 +201,7 @@ export function Office({ session }: { session: MediaSession }) {
           <div className="overlay" ref={overlayRef} style={{visibility:view!=="first"?"visible":"hidden"}} />
           {view==="first" && engineRef.current && (software3D?<FirstPersonFallback office={engineRef.current}/>:<GameBoundary fallback={<FirstPersonFallback office={engineRef.current}/>}>
             <Suspense fallback={<div className="babylon-loading"><span>Carregando 3D…</span><button onClick={()=>setSoftware3D(true)}>Usar modo leve</button></div>}>
-              <BabylonView mode="first" office={engineRef.current} onExit={()=>setSoftware3D(true)} />
+              <BabylonView office={engineRef.current} onExit={()=>setSoftware3D(true)} />
             </Suspense>
           </GameBoundary>)}
           <div className="view-switch" role="group" aria-label="Câmera">

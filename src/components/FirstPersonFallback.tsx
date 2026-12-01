@@ -1,9 +1,9 @@
 import {useEffect,useRef} from "react";
 import type {OfficeEngine} from "../office/engine";
-import {FLOOR,TILE,FURNITURE,COLS,ROWS,zoneAt} from "../office/world";
+import {FLOOR,TILE,FURNITURE,COLS,ROWS,zoneAt,waterAt} from "../office/world";
 import {gardenSprites} from "../office/garden";
 import {paintCharacter} from "../office/pixelSprites";
-const W=400,H=240,FOV=Math.PI/3;
+const W=640,H=360,FOV=Math.PI/3;
 export function FirstPersonFallback({office}:{office:OfficeEngine}){
  const ref=useRef<HTMLCanvasElement>(null);
  useEffect(()=>{
@@ -16,8 +16,9 @@ export function FirstPersonFallback({office}:{office:OfficeEngine}){
   const draw=(t:number)=>{
    raf=requestAnimationFrame(draw);
    const avatars=office.getViewAvatars(),me=avatars.find(a=>a.isMe);if(!me)return;
-   const outside=["jardim","rua"].includes(zoneAt(me).id)||me.x>65*TILE,horizon=H*.47,eye=me.sitting?1.05:1.48,focus=W/(2*Math.tan(FOV/2));
-   ctx.fillStyle=outside?"#a1bdce":"#dedbd4";ctx.fillRect(0,0,W,horizon);ctx.fillStyle=outside?"#849968":"#b6a38d";ctx.fillRect(0,horizon,W,H-horizon);
+   const outside=["jardim","rua","resort","praia","orla"].includes(zoneAt(me).id)||me.x>65*TILE,horizon=H*.47,eye=waterAt(me)?.79:me.sitting?1.05:1.48,focus=W/(2*Math.tan(FOV/2));
+   const sky=ctx.createLinearGradient(0,0,0,horizon);sky.addColorStop(0,outside?"#7dabc4":"#a7a39b");sky.addColorStop(1,outside?"#f3d5ae":"#eee3ce");ctx.fillStyle=sky;ctx.fillRect(0,0,W,horizon);
+   const land=ctx.createLinearGradient(0,horizon,0,H);land.addColorStop(0,outside?"#a5ad7e":"#c5b9a4");land.addColorStop(1,waterAt(me)?"#428f9c":outside?"#637b4c":"#97836f");ctx.fillStyle=land;ctx.fillRect(0,horizon,W,H-horizon);
    const depth=new Float32Array(W),px=me.x/TILE,py=me.y/TILE;
    for(let col=0;col<W;col++){
     const a=yaw+Math.atan((col-W/2)/focus),dx=Math.sin(a),dy=-Math.cos(a),correction=Math.cos(a-yaw);

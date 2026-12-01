@@ -70,8 +70,11 @@ export function gardenSprites(time:number):Sprite[]{
   rect(c,"#27262b",x+9,y-13,2,2);rect(c,"#ece1c7",x+10,y-13,1,1);
  }});}
  for(const t of TREES){const x=(t.x+.5)*TILE,y=(t.y+.5)*TILE;result.push({x,y,paint:c=>{
-  rect(c,"#34443544",x-17,y-3,35,8);rect(c,"#71513b",x-4,y-32,8,32);rect(c,"#a17b52",x-2,y-30,3,27);
-  for(const [dx,dy,w,h,color] of [[-22,-48,42,25,"#365b42"],[-25,-65,32,28,"#456c48"],[-9,-73,32,35,"#537d4c"],[-17,-69,29,22,"#6c9254"],[3,-61,17,15,"#85a65e"]] as const)rect(c,color,x+dx,y+dy,w,h);
+  const pink=(t.x+t.y)%3!==1,colors=pink?["#925570","#c37191","#e69cb2","#f7ccd0"]:["#31573c","#52764b","#7a9953","#b3c276"];
+  rect(c,"#34443544",x-24,y-2,48,9);rect(c,"#664837",x-5,y-40,10,40);rect(c,"#ad7e53",x-3,y-38,3,35);
+  const clump=(cx:number,cy:number,rad:number,col:string)=>{for(let yy=-rad;yy<=rad;yy+=2){const width=Math.floor(Math.sqrt(Math.max(0,rad*rad-yy*yy)));rect(c,col,cx-width,cy+yy,width*2,2);}};
+  for(let i=0;i<17;i++){const a=i*2.399,r=8+i%4*5,cx=x+Math.cos(a)*r,cy=y-58+Math.sin(a)*r*.75;clump(cx,cy,12+i%5,colors[i%4]);}
+  for(let i=0;i<45;i++){const dx=(i*37%58)-29,dy=(i*23%42)-21;if(dx*dx/900+dy*dy/490<1){rect(c,colors[3],x+dx,y-60+dy,2,2);if(pink&&i%4===0)rect(c,"#ffe6d5",x+dx+2,y-60+dy,1,1);}}
  }});}
  for(const car of carPositions(time)){const {x,y,color}=car;result.push({x,y,paint:c=>{
   c.save();c.translate(x,y);if(car.reverse)c.scale(-1,1);
