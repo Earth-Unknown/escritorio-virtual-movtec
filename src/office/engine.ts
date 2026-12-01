@@ -14,7 +14,7 @@ import type {
 import { VoiceMesh, audioLevel } from "./voice";
 import { cleanDecor, defaultDecor, ownerKey, type DeskDecor } from "./decor";
 import {
-  BOARDS, COLS, DESKS, FURNITURE, HUG_DURATION, MURALS, ROWS, SCREENS, SPAWN, SPEED, TILE, audibility, clearSegment, findPath, isBlocked, isNear, seatAt, zoneAt, zoneById,
+  BOARDS, COLS, DESKS, FURNITURE, HUG_DURATION, MURALS, ROWS, SCREENS, SPAWN, SPEED, TILE, audibility, clearSegment, findPath, isBlocked, isNear, seatAt, seatApproaches, zoneAt, zoneById,
   zoneOfTile, type Furn, type Seat, type Zone,
 } from "./world";
 
@@ -1254,6 +1254,9 @@ export class OfficeEngine {
   }
 
   private applyPos(o: RemoteAvatar, p: PosPayload) {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !["up","down","left","right"].includes(p.d)) return;
+    const seat = p.s===1 ? seatAt(p, 3) : null;
+    if (p.s===1 ? !seat : isBlocked(p.x,p.y)) return;
     if (!o.hasPos) {
       o.x = p.x;
       o.y = p.y;
@@ -1415,9 +1418,9 @@ export class OfficeEngine {
   }
 
   private interaction(): OfficeInteraction | undefined {
+    if (this.me.sitting) return "stand";
     const board = this.nearGameTable();
     if (board) return board;
-    if (this.me.sitting) return "stand";
     if (this.nearFurniture("counter")) return "coffee";
     if (this.nearFurniture("fridge")) return "fridge";
     if (this.nearFurniture("pingpong")) return "pong";
@@ -1428,9 +1431,13 @@ export class OfficeEngine {
   private standUp() {
     if (!this.me.sitting) return;
     this.me.sitting = false;
-    if (this.seatExit) Object.assign(this.me, this.seatExit);
-    else this.me.y -= 6;
+    const s=seatAt(this.me,10);
+    const exit=this.seatExit;
+    const safe=exit && !isBlocked(exit.x,exit.y,this.allowedTile) && (!s || clearSegment(exit,s,this.allowedTile,s.furniture)) ? exit : s && seatApproaches(s,this.me,this.allowedTile)[0];
+    if (!safe) { this.me.sitting=true; return; }
+    Object.assign(this.me,safe);
     this.seatExit = null;
+    this.sendPos(true);
   }
 
   interact() {
@@ -1652,6 +1659,7 @@ export class OfficeEngine {
     if (this.consuming() || (this.me.hugUntil ?? 0) > performance.now()) return;
     this.me.order = undefined;
     this.standUp();
+    if (this.me.sitting) return;
     this.pendingSeat = null;
     const z = zoneAt(target);
     if (!this.canEnter(z) && z.door && zoneAt(this.me).id !== z.id) {
@@ -1663,11 +1671,7 @@ export class OfficeEngine {
     let approach = target;
     let path: Point[];
     if (seat) {
-      const reach = seat.furniture.kind === "sofa" ? 28 : 24;
-      const candidates = [[0,reach],[0,-reach],[reach,0],[-reach,0]]
-        .map(([dx,dy]) => ({x:seat.cx+dx, y:seat.cy+dy}))
-        .filter(p => !isBlocked(p.x,p.y,this.allowedTile))
-        .sort((a,b) => Math.hypot(a.x-this.me.x,a.y-this.me.y)-Math.hypot(b.x-this.me.x,b.y-this.me.y));
+      const candidates = seatApproaches(seat,this.me,this.allowedTile);
       path = [];
       for (const p of candidates) {
         const route = clearSegment(this.me,p,this.allowedTile) ? [p] : findPath(this.me,p,this.allowedTile);
@@ -1700,7 +1704,7 @@ export class OfficeEngine {
     if (!pending) return;
     const { seat: s, approach } = pending;
     if (Math.hypot(approach.x - this.me.x, approach.y - this.me.y) > 2 ||
-      !this.canEnter(zoneAt(s)) || [...this.others.values()].some(o => o.sitting && Math.hypot(o.tx - s.x, o.ty - s.y) < 8)) return;
+      !clearSegment(approach,s,this.allowedTile,s.furniture) || !this.canEnter(zoneAt(s)) || [...this.others.values()].some(o => o.sitting && Math.hypot(o.tx - s.x, o.ty - s.y) < 8)) return;
     this.seatExit = { x: this.me.x, y: this.me.y };
     this.me.x = s.x;
     this.me.y = s.y;
@@ -1710,6 +1714,11 @@ export class OfficeEngine {
     this.me.moving = false;
     this.sendPos(true);
   }
+
+  private viewMode: "iso" | "top" | "first" = "iso";
+  private viewYaw = 0;
+  setViewMode(mode: "iso" | "top" | "first", yaw = 0) { this.viewMode=mode; this.viewYaw=yaw; }
+  getViewAvatars() { return this.avatarStates(); }
 
   /** Usado nos testes automáticos. */
   debugWalk(x: number, y: number) {
@@ -1762,8 +1771,11 @@ export class OfficeEngine {
       if (this.camFree) { this.camFree = null; this.emitUi(); }
       this.pendingSeat = null;
       this.standUp();
+      if (me.sitting) return;
       before = { x: me.x, y: me.y };
-      const ground = this.scene.floorDelta(vx, vy);
+      const ground = this.viewMode==="iso" ? this.scene.floorDelta(vx,vy) : this.viewMode==="top" ? {x:vx,y:vy} : {
+        x:vx*Math.cos(this.viewYaw)-vy*Math.sin(this.viewYaw), y:vx*Math.sin(this.viewYaw)+vy*Math.cos(this.viewYaw)
+      };
       vx = ground.x; vy = ground.y;
       const n = Math.hypot(vx, vy);
       vx = (vx / n) * speed * dt;
@@ -1810,8 +1822,9 @@ export class OfficeEngine {
       const dx = o.tx - o.x, dy = o.ty - o.y;
       o.moving = !o.sitting && Math.abs(dx) + Math.abs(dy) > 1;
       o.travel = o.moving ? (o.travel ?? 0) + Math.hypot(dx, dy) * ease : 0;
-      o.x += dx * ease;
-      o.y += dy * ease;
+      const next={x:o.x+dx*ease,y:o.y+dy*ease};
+      if (o.sitting || !clearSegment(o,next)) { o.x=o.tx; o.y=o.ty; }
+      else Object.assign(o,next);
     }
   }
 

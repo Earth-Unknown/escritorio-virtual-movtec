@@ -21,10 +21,10 @@ export interface HairCut {
 // Medidas em pixels do sprite, relativas ao centro do crânio (u) e ao topo da cabeça (v).
 const SKULL = { cy: 6.2, rx: 5.8, ry: 6.4 };
 /** até onde o cabelo desce (v), por comprimento */
-const BOTTOM = [0, 8.6, 15, 26.5];
+const BOTTOM = [0, 8.6, 17, 28];
 
 /** tamanho médio de cada tufo de cacho, em pixels do sprite */
-const CLUMP = 3.3;
+const CLUMP = 2.8;
 const jitter = (i: number, j: number) => { const n = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return n - Math.floor(n); };
 
 const inEllipse = (u: number, v: number, cx: number, cy: number, rx: number, ry: number) =>
@@ -111,7 +111,7 @@ export function paintLayeredHair(ctx: CanvasRenderingContext2D, cut: HairCut, co
     const x0 = fit.headX, y0 = fit.top;
     const o = Math.max(1 / k, .4);
     const tones = {
-      line: shade(color, -78), dark: shade(color, -42), base: color, light: shade(color, 32), shine: shade(color, 70),
+      line: shade(color, -48), dark: shade(color, -24), base: color, light: shade(color, 22), shine: shade(color, 42),
       back: shade(color, -22), backDark: shade(color, -58), tip: shade(color, 24),
     };
     const wobble = (v: number) => cut.texture === 0 ? 0 : cut.texture === 1 ? Math.sin(v * .55) * 1.6 + Math.sin(v * 1.3) * .4 : Math.sin(v * 2.3) * 1.1;
@@ -147,7 +147,7 @@ export function paintLayeredHair(ctx: CanvasRenderingContext2D, cut: HairCut, co
       }
       // mechas: abrem a partir da risca no alto da cabeça e caem retas (ou em ondas) abaixo das orelhas
       const t = v < 8.5 ? Math.atan2(u, v + 3) * 9 : u * 1.15 + wobble(v);
-      const strand = ((t % 1.7) + 1.7) % 1.7;
+      const strand = ((t % 2.3) + 2.3) % 2.3;
       if (strand < .3) return tones.dark;
       if (strand > .85 && strand < 1.2 && (v < 11 || cut.texture === 1)) return tones.light;
       // brilho em arco no alto da cabeça

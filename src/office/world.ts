@@ -3,7 +3,7 @@ import type { Point, Status } from "./types";
 
 export const TILE = 32;
 export const HUG_DURATION = 1250;
-export const COLS = 54;
+export const COLS = 70;
 export const ROWS = 28;
 export const WORLD_W = COLS * TILE;
 export const WORLD_H = ROWS * TILE;
@@ -56,7 +56,7 @@ export const SPAWN: Point = { x: 22 * TILE, y: 13.5 * TILE };
 
 // ------------------------------------------------------------------ chão e paredes
 export type Floor =
-  | "wall" | "wood" | "darkWood" | "carpet" | "carpetBlue" | "carpetGreen" | "purple" | "meeting" | "tile";
+  | "grass" | "gardenPath" | "wall" | "wood" | "darkWood" | "carpet" | "carpetBlue" | "carpetGreen" | "purple" | "meeting" | "tile";
 
 export const FLOOR: Floor[][] = Array.from({ length: ROWS }, () => Array<Floor>(COLS).fill("wood"));
 
@@ -103,6 +103,14 @@ fill(44, 1, 52, 26, "purple");
 wallV(43, 1, 26);
 for (const y of [12, 13, 14]) FLOOR[y][43] = "wood";
 wallH(11, 44, 52, [47, 48]); // parede entre as duas, com porta
+fill(54, 1, 68, 26, "grass");
+fill(54, 13, 68, 14, "gardenPath");
+fill(60, 8, 61, 22, "gardenPath");
+wallV(53, 1, 26);
+FLOOR[13][53] = FLOOR[14][53] = "gardenPath";
+fill(55, 2, 62, 7, "carpetBlue");
+wallH(1, 54, 63); wallH(8, 54, 63, [57, 58]);
+wallV(54, 2, 7); wallV(63, 2, 7);
 
 // ------------------------------------------------------------------ áreas
 export interface Zone {
@@ -138,6 +146,8 @@ export const ZONES: Zone[] = [
   { id: "copa", name: "Copa", x0: 34, y0: 16, x1: 42, y1: 26, door: door(37.5, 14, 16) },
   { id: "musica", name: "Sala de Música", x0: 44, y0: 1, x1: 52, y1: 10, silent: true },
   { id: "lazer", name: "Sala de Lazer", x0: 44, y0: 12, x1: 52, y1: 26 },
+  { id: "sdr", name: "Sala SDR", team: "sdr", x0: 55, y0: 2, x1: 62, y1: 7, private: true, door: door(57, 9, 7) },
+  { id: "jardim", name: "Jardim", x0: 54, y0: 9, x1: 68, y1: 26 },
 ];
 
 /** "Cada mesa é um espaço": quem está dentro conversa só entre si (como no Spot). */
@@ -313,7 +323,7 @@ add("beanbag", 45, 10, 1, 1, true, { color: "#22c55e" });
 add("beanbag", 51, 10, 1, 1, true, { color: "#facc15" });
 // Sala de Lazer — pingue-pongue, fliperamas e sofá pra conversar
 add("pingpong", 46, 16, 4, 2);
-add("arcade", 52, 13);
+add("arcade", 52, 12);
 add("arcade", 52, 15);
 add("bigPlant", 44, 1);
 add("bigPlant", 52, 1);
@@ -330,6 +340,11 @@ add("gameTable", 50, 24, 1, 1, true, { game: "ttt" });
 add("chair", 49, 24, 1, 1, false, { facing: "right", seatStyle: "conference" });
 add("chair", 51, 24, 1, 1, false, { facing: "left", seatStyle: "conference" });
 
+// Nova sala SDR: três estações fixas.
+desk(55, 3, "#3b82f6", "headset"); desk(58, 3, "#14b8a6", "headset");
+desk(61, 3, "#f59e0b", "laptop");
+add("bigPlant", 62, 6);
+for (const [x,y] of [[55,10],[66,10],[55,24],[67,24],[65,19]]) add("bigPlant", x, y);
 /** Mesas de trabalho (cada pessoa pode pegar uma da sua equipe e decorar). */
 export interface DeskInfo {
   id: string;
@@ -406,72 +421,80 @@ export const isSolid = (tx: number, ty: number) =>
 
 export type TileFilter = (tx: number, ty: number) => boolean;
 
-/** Pés do bonequinho batem em algo? (parede, móvel ou sala sem permissão) */
-export function isBlocked(x: number, y: number, allowed?: TileFilter): boolean {
-  const chairs = chairCells.get(Math.floor(y/TILE)*COLS + Math.floor(x/TILE));
-  if (chairs?.some(s => Math.abs(x-s.cx) < 11+FOOT_R && Math.abs(y-s.cy) < 10+FOOT_R/2)) return true;
-  const r = FOOT_R;
-  for (const [dx, dy] of [[-r, -r / 2], [r, -r / 2], [-r, r / 2], [r, r / 2]]) {
-    const tx = Math.floor((x + dx) / TILE), ty = Math.floor((y + dy) / TILE);
-    if (isSolid(tx, ty) || (allowed && !allowed(tx, ty))) return true;
+/** Pés: colisão com paredes, permissões e a área real dos móveis. */
+export function isBlocked(x: number, y: number, allowed?: TileFilter, ignore?: Furn): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return true;
+  const r = FOOT_R, ry = r / 2;
+  const x0 = Math.floor((x-r)/TILE), x1 = Math.floor((x+r)/TILE);
+  const y0 = Math.floor((y-ry)/TILE), y1 = Math.floor((y+ry)/TILE);
+  for (let ty=y0; ty<=y1; ty++) for (let tx=x0; tx<=x1; tx++) {
+    if (tx<0 || tx>=COLS || ty<0 || ty>=ROWS || FLOOR[ty][tx]==="wall" || (allowed && !allowed(tx,ty))) return true;
   }
-  return false;
+  let nearSolid=false;
+  for(let ty=y0;ty<=y1;ty++) for(let tx=x0;tx<=x1;tx++) if(SOLID[ty][tx]) nearSolid=true;
+  if(nearSolid) for (const f of FURNITURE) {
+    if (!f.solid || f === ignore) continue;
+    if (x+r > f.x*TILE && x-r < (f.x+f.w)*TILE && y+ry > f.y*TILE && y-ry < (f.y+f.h)*TILE) return true;
+  }
+  const chairs = chairCells.get(Math.floor(y/TILE)*COLS + Math.floor(x/TILE));
+  return !!chairs?.some(s => s.furniture!==ignore && Math.abs(x-s.cx)<11+r && Math.abs(y-s.cy)<10+ry);
 }
-
-export function clearSegment(from: Point, to: Point, allowed?: TileFilter) {
-  const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 4));
-  for (let i = 1; i <= steps; i++) {
-    const t = i / steps;
-    if (isBlocked(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, allowed)) return false;
+export function clearSegment(from: Point, to: Point, allowed?: TileFilter, ignore?: Furn) {
+  const steps = Math.max(1, Math.ceil(Math.hypot(to.x-from.x,to.y-from.y)/3));
+  for(let i=1;i<=steps;i++) {
+    const t=i/steps;
+    if(isBlocked(from.x+(to.x-from.x)*t,from.y+(to.y-from.y)*t,allowed,ignore)) return false;
   }
   return true;
+}
+export function seatApproaches(s: Seat, from: Point, allowed?: TileFilter): Point[] {
+  const directions = [[0,1],[0,-1],[1,0],[-1,0],[1,1],[-1,1],[1,-1],[-1,-1]];
+  const points: Point[]=[];
+  for (const distance of [20,24,28,32,40,48]) for(const [dx,dy] of directions) {
+    const n=Math.hypot(dx,dy);
+    const p={x:s.cx+dx/n*distance,y:s.cy+dy/n*distance};
+    if (!isBlocked(p.x,p.y,allowed) && clearSegment(p,s,allowed,s.furniture)) points.push(p);
+  }
+  return points.sort((a,b)=>Math.hypot(a.x-from.x,a.y-from.y)-Math.hypot(b.x-from.x,b.y-from.y));
 }
 
 export const tileCenter = (tx: number, ty: number): Point => ({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE });
 
-/** Rota em grade com atalhos em linha reta, respeitando colisões e permissões. */
+/** Grade de meio tile; todos os segmentos são validados. */
 export function findPath(from: Point, target: Point, allowed: TileFilter = () => true): Point[] {
-  const free = (x: number, y: number) => !isBlocked((x+.5)*TILE, (y+.5)*TILE, allowed);
-  const fx = Math.floor(from.x / TILE), fy = Math.floor(from.y / TILE);
-  let tx = Math.floor(target.x / TILE), ty = Math.floor(target.y / TILE);
-
-  if (!free(tx, ty)) {
-    // tocou num móvel: vai para o tile livre mais próximo dele
-    const options: [number, number][] = [];
-    for (let r = 1; r <= 3 && !options.length; r++)
-      for (let dy = -r; dy <= r; dy++)
-        for (let dx = -r; dx <= r; dx++) if (free(tx + dx, ty + dy)) options.push([tx + dx, ty + dy]);
-    if (!options.length) return [];
-    options.sort((A, B) => Math.hypot(A[0] - tx, A[1] - ty) - Math.hypot(B[0] - tx, B[1] - ty));
-    [tx, ty] = options[0];
+  if (isBlocked(from.x,from.y,allowed)) return [];
+  if (clearSegment(from,target,allowed)) return Math.hypot(target.x-from.x,target.y-from.y)<.01 ? [] : [target];
+  const unit=TILE/2, cols=COLS*2, rows=ROWS*2;
+  const center=(id:number)=>({x:(id%cols+.5)*unit,y:(Math.floor(id/cols)+.5)*unit});
+  const queue:number[]=[], prev=new Map<number,number>();
+  const fx=Math.floor(from.x/unit), fy=Math.floor(from.y/unit);
+  for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++) {
+    const x=fx+dx,y=fy+dy,id=y*cols+x;
+    if(x<0||x>=cols||y<0||y>=rows||!clearSegment(from,center(id),allowed)) continue;
+    queue.push(id); prev.set(id,-1);
   }
-
-  const key = (x: number, y: number) => y * COLS + x;
-  const prev = new Map<number, number>([[key(fx, fy), -1]]);
-  const queue: number[] = [key(fx, fy)];
-  for (let i = 0; i < queue.length; i++) {
-    const k = queue[i], x = k % COLS, y = Math.floor(k / COLS);
-    if (x === tx && y === ty) break;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const nx = x + dx, ny = y + dy, nk = key(nx, ny);
-      if (!prev.has(nk) && free(nx, ny) && clearSegment(k === key(fx,fy) ? from : tileCenter(x,y), tileCenter(nx,ny), allowed)) {
-        prev.set(nk, k);
-        queue.push(nk);
-      }
+  let best=-1, bestDistance=Infinity, exact=false;
+  for(let i=0;i<queue.length;i++) {
+    const id=queue[i], p=center(id), d=Math.hypot(p.x-target.x,p.y-target.y);
+    if(d<bestDistance) {best=id;bestDistance=d;}
+    if(d<=unit*2 && clearSegment(p,target,allowed)) {best=id;exact=true;break;}
+    const x=id%cols,y=Math.floor(id/cols);
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      const nx=x+dx,ny=y+dy,nid=ny*cols+nx;
+      if(nx<0||nx>=cols||ny<0||ny>=rows||prev.has(nid)||!clearSegment(p,center(nid),allowed)) continue;
+      prev.set(nid,id);queue.push(nid);
     }
   }
-  if (!prev.has(key(tx, ty))) return [];
-  const out: Point[] = [];
-  for (let k = key(tx, ty); k !== -1; k = prev.get(k)!) out.unshift(tileCenter(k % COLS, Math.floor(k / COLS)));
-  if (!isBlocked(target.x, target.y, allowed)) out.push(target);
-  const route: Point[] = [];
-  let start = from;
-  for (let i = 0; i < out.length;) {
-    let next = i;
-    while (next + 1 < out.length && clearSegment(start, out[next + 1], allowed)) next++;
-    if (start.x !== out[next].x || start.y !== out[next].y) route.push(out[next]);
-    start = out[next];
-    i = next + 1;
+  if(best<0 || (!exact && bestDistance>TILE*2)) return [];
+  const nodes:Point[]=[];
+  for(let id=best;id!==-1;id=prev.get(id)!) nodes.unshift(center(id));
+  if(exact) nodes.push(target);
+  const route:Point[]=[];let current=from;
+  for(let i=0;i<nodes.length;) {
+    if(!clearSegment(current,nodes[i],allowed)) return [];
+    let next=i;
+    while(next+1<nodes.length&&clearSegment(current,nodes[next+1],allowed)) next++;
+    current=nodes[next];route.push(current);i=next+1;
   }
   return route;
 }

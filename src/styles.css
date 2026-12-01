@@ -806,3 +806,10 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .chess-score em { opacity:.8; font-style:normal; }
 .board-rank { width:100%; text-align:left; font-size:13px; }
 .board-rank summary { cursor:pointer; padding:4px 0; }
+
+.view-switch{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:4px;z-index:8;padding:4px;background:#1e293bde;border-radius:10px;max-width:95%;white-space:nowrap}
+.view-switch button{font-size:12px;padding:6px 9px;border:1px solid #64748b;border-radius:6px;color:#eee;background:#293548}.view-switch button[aria-pressed=true]{background:#d9e6cc;color:#233625}
+.babylon-canvas{position:absolute!important;inset:0;width:100%;height:100%;touch-action:none;outline:0}.babylon-loading{position:absolute;inset:0;display:grid;place-items:center;background:#18232f;color:white;z-index:4}
+.wardrobe-hair button{min-height:58px;gap:3px}.wardrobe-hair small{font-size:10px;line-height:1.2;text-align:center}.wardrobe-hair canvas{width:36px;height:36px;image-rendering:pixelated}
+
+.chess-mode{display:flex;justify-content:center;gap:6px}.chess-mode button[aria-pressed=true]{background:#d6e8cd;color:#263a28}.pong-panel .chess-3d{position:static;display:block;width:min(100%,460px);height:clamp(250px,48vh,430px);touch-action:none;border:1px solid #594b3c;border-radius:8px;margin:auto}.connect-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;background:#244a78;padding:7px;border-radius:9px;width:min(100%,330px);margin:auto}.pong-panel .connect-cell{aspect-ratio:1;padding:0;min-width:0;min-height:0;border-radius:50%;background:#1c2d46;border:2px solid #5379a6}.pong-panel .connect-cell.c1{background:#e46e59}.pong-panel .connect-cell.c2{background:#f4ca56}.memory-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;width:min(100%,330px);margin:auto}.pong-panel .memory-grid button{aspect-ratio:1;min-width:0;padding:0;background:#334967;color:white;font-size:23px}.pong-panel .memory-grid .memory-open{background:#e9d9b6;color:#283343;opacity:1}
