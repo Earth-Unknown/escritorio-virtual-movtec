@@ -752,7 +752,7 @@ export class OfficeEngine {
 
   // ================================================================ salas de equipe
   canEnter(z: Zone): boolean {
-    if (!z.team) return true;
+    if (!z.team || z.id === "helpdesk") return true; // HelpDesk atende todo mundo
     if (isMasterTeam(this.me.team) || z.team === this.me.team) return true;
     return (this.grants.get(z.id) ?? 0) > Date.now();
   }

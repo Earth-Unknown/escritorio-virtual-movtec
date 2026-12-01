@@ -258,11 +258,12 @@ add("plant", 1, 16);
 add("bigPlant", 10, 26);
 add("plant", 1, 26);
 
-// Infra — 4
+// Infra — 5
 desk(13, 18, "#64748b", "dual");
 desk(17, 18, "#0ea5e9", "dual");
 desk(13, 22, "#f97316", "laptop");
 desk(17, 22, "#a855f7", "dual");
+desk(15, 25, "#10b981", "laptop");
 add("server", 21, 17, 2, 1);
 add("server", 21, 20, 2, 1);
 add("server", 21, 23, 2, 1);
