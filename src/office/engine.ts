@@ -1,25 +1,94 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
-import { ICE_SERVERS, ROOM, SUPABASE_KEY, SUPABASE_URL } from "../config";
-import { drawScene, type View } from "./draw";
 import {
-  DEFAULT_SPAWN, SPAWN, SPEED, TILE, WORLD_H, WORLD_W,
-  audibility, findPath, inMeeting, isBlocked,
-} from "./map";
+  ACCESS_TTL_MS, DEFAULT_DAILY, ICE_SERVERS, ROOM, SUPABASE_KEY, SUPABASE_URL, TEAMS, isMasterTeam, teamName,
+  type TeamId,
+} from "../config";
+import { CAFE_DURATION, cafeItem, playCafeSound, type CafeItem } from "./cafe";
+import { OfficeScene, type AvatarState } from "./pixelScene";
+import { normalizeLook } from "./look";
 import type {
-  Avatar, MediaSession, OfficeUiState, Point, PosPayload, PresenceMeta, RemoteAvatar, SignalData,
+  Avatar, OfficeInteraction, AvatarClick, BoardState, ChatMessage, ChatPayload, ChatScope, DailyConfig, Dir, KnockPayload,
+  KnockPrompt, KnockReplyPayload, MediaSession, MuralItem, MuralState, MusicState, OfficeUiState, QueueItem, PersonInfo, Point, PosPayload,
+  PresenceMeta, Profile, RemoteAvatar, SignalData, Status, Stroke, Toast, TvState, WavePayload,
 } from "./types";
 import { VoiceMesh, audioLevel } from "./voice";
+import { cleanDecor, defaultDecor, ownerKey, type DeskDecor } from "./decor";
+import {
+  BOARDS, COLS, DESKS, FURNITURE, HUG_DURATION, MURALS, ROWS, SCREENS, SPAWN, SPEED, TILE, audibility, clearSegment, findPath, isBlocked, isNear, seatAt, zoneAt, zoneById,
+  zoneOfTile, type Furn, type Seat, type Zone,
+} from "./world";
 
+const RUN_MULTIPLIER = 1.52;
+const HUG_RANGE = 52;
+const HUG_OFFER_TTL = 9000;
+type HugInvite = { id: string; from: string; to: string };
 const SPEAKING_LEVEL = 0.04;
-const SEND_EVERY_MS = 90;
-const HEARTBEAT_MS = 2000;
+const SEND_EVERY_MS = 120;
+const VOICE_TICK_MS = 150;
+const BUBBLE_MS = 6000;
+const WAVE_MS = 3500;
+const ZOOM_MIN = 0.5, ZOOM_MAX = 2.5;
+const POS_KEY = "movtec-pos";
+const CHAT_KEY = "movtec-chat";
+const DAILY_KEY = "movtec-daily";
+const TVS_KEY = "movtec-tvs";
+const BOARDS_KEY = "movtec-boards";
+const MUSIC_KEY = "movtec-music";
+const MURAL_KEY = "movtec-mural";
+const DECOR_KEY = "movtec-mesas";
+export const MURAL_COLORS = ["#fde68a", "#bbf7d0", "#bfdbfe", "#fbcfe8", "#ddd6fe", "#fed7aa"];
+const MAX_STROKES = 300;
+
+/** Só aceita links https (evita javascript: e afins). */
+export const isSafeUrl = (u: string) => /^https:\/\/[^\s]+$/i.test(u);
+
+/** Pega o ID de um link do YouTube (watch, youtu.be, shorts, embed). */
+export function youtubeId(url: string): string | null {
+  const m = url.trim().match(/(?:youtu\.be\/|v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/);
+  if (m) return m[1];
+  return /^[A-Za-z0-9_-]{11}$/.test(url.trim()) ? url.trim() : null;
+}
+
+export interface EngineCallbacks {
+  onUi: (s: OfficeUiState) => void;
+  onChat: (msgs: ChatMessage[]) => void;
+  onToast: (t: Toast) => void;
+  onAvatarClick: (c: AvatarClick | null) => void;
+  onDailyClick: () => void;
+  onKnockPrompt: (k: KnockPrompt | null) => void;
+  /** tocou na TV de uma sala de equipe ou na TV da Sala de Lazer */
+  onScreen: (id: string) => void;
+  /** tocou num quadro branco */
+  onBoard: (id: string) => void;
+  /** o quadro mudou (para atualizar a tela de desenho aberta) */
+  onBoardChange: (id: string) => void;
+  /** tocou no mural de links */
+  onMural: () => void;
+}
+
+function officeId() {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");
+}
+
+function load<T>(key: string, fallback: T): T {
+  try {
+    const v = localStorage.getItem(key);
+    return v ? (JSON.parse(v) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+function save(key: string, value: unknown) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* cheio ou privado */ }
+}
 
 /**
- * Motor do escritório: estado do mapa, tempo real (Supabase), voz (WebRTC) e o loop de desenho.
- * O React só cria/destrói o motor e mostra o OfficeUiState.
+ * Motor do escritório: movimento, tempo real (Supabase), voz (WebRTC), regras das salas,
+ * chat, aceno, Daily, TVs, quadros e música. O desenho em pixel art fica no OfficeScene.
  */
 export class OfficeEngine {
-  readonly myId = crypto.randomUUID();
+  readonly myId = officeId();
   private me: Avatar;
   private others = new Map<string, RemoteAvatar>();
   private voice: VoiceMesh;
@@ -28,32 +97,72 @@ export class OfficeEngine {
   private subscribed = false;
   private reconnecting = false;
   private online = 1;
-  private muted: boolean;
   private needTap = false;
+  private chat: ChatMessage[] = [];
+  private pendingPos = new Map<string, PosPayload>();
+  private presenceIds: string[] = [];
 
-  private ctx: CanvasRenderingContext2D;
-  private view: View = { scale: 1, ox: 0, oy: 0 };
+  // estado compartilhado
+  private daily: DailyConfig = { ...DEFAULT_DAILY, updatedAt: 0 };
+  private tvs: Record<string, TvState> = {};
+  private boards: Record<string, BoardState> = {};
+  private music: MusicState | null = null;
+  private mural: MuralState = { items: [], deleted: [] };
+  private images = new Map<string, HTMLImageElement>();
+
+  // salas
+  private grants = new Map<string, number>();
+  private knock: KnockPrompt | null = null;
+  private knockRequestId = "";
+  private lastKnockPromptAt = 0;
+  private lastZoneOf = new Map<string, string>();
+  private lastEnterToast = new Map<string, number>();
+
+  // câmera e entrada
+  private scene: OfficeScene;
+  private userZoom = 1;
+  private overview = false;
+  private pointers = new Map<number, { x: number; y: number }>();
+  /** arrastando o dedo: de onde começou (tela) e onde a câmera estava (mundo) */
+  private drag: { id: number; sx: number; sy: number; cx: number; cy: number; moved: boolean } | null = null;
+  /** vista solta (arrastada); null = segue a minha bonequinha */
+  private camFree: Point | null = null;
+  /** mesas decoradas (Lojinha) */
+  private decors: Record<string, DeskDecor> = {};
+  private pinchDist = 0;
   private path: Point[] = [];
+  /** assento escolhido: senta quando chegar perto */
+  private pendingSeat: { seat: Seat; approach: Point } | null = null;
+  private hugOffers = new Map<string, HugInvite & { expires: number }>();
+  /** onde estava antes de sentar (pra levantar pro lado, ex.: sofá) */
+  private seatExit: Point | null = null;
   private keys = new Set<string>();
-  private click: (Point & { t: number }) | null = null;
   private lastFrame = performance.now();
   private lastSent = 0;
   private lastPosKey = "";
   private raf = 0;
+  private voiceTimer = 0;
+  private titleTimer = 0;
   private lastUi = "";
+  private stopped = false;
+  private requestingMic = false;
   private localAnalyser: AnalyserNode | null = null;
   private resizeObserver: ResizeObserver;
 
   constructor(
     private canvas: HTMLCanvasElement,
+    overlay: HTMLDivElement,
     private session: MediaSession,
-    private onUi: (s: OfficeUiState) => void,
+    private cb: EngineCallbacks,
   ) {
-    const { person, stream, audioCtx } = session;
-    const spawn = SPAWN[person.name] ?? DEFAULT_SPAWN;
+    const { profile, stream, audioCtx } = session;
     const localTrack = stream?.getAudioTracks()[0] ?? null;
-    this.muted = !localTrack;
-    this.me = { ...person, ...spawn, muted: this.muted, speaking: false };
+    this.me = {
+      id: this.myId, name: profile.name, look: normalizeLook(profile.look), team: profile.team, status: "disponivel",
+      muted: !localTrack, speaking: false, dir: "down", moving: false, bubble: null, waveUntil: 0,
+      sitting: false, x: 0, y: 0,
+    };
+    Object.assign(this.me, this.savedPosition());
 
     if (audioCtx && stream) {
       this.localAnalyser = audioCtx.createAnalyser();
@@ -62,51 +171,116 @@ export class OfficeEngine {
     }
 
     this.voice = new VoiceMesh({
-      myId: this.myId,
-      localTrack,
-      audioCtx,
-      iceServers: ICE_SERVERS,
+      myId: this.myId, localTrack, audioCtx, iceServers: ICE_SERVERS,
       sendSignal: (to, data) => this.broadcast("signal", { from: this.myId, to, data }),
       onNeedTap: () => { this.needTap = true; },
     });
 
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Canvas 2D indisponível");
-    this.ctx = ctx;
+    this.scene = new OfficeScene(canvas, overlay);
+    if (import.meta.env.MODE === "test") (window as unknown as { __engine: OfficeEngine }).__engine = this; // só nos testes
     this.sb = createClient(SUPABASE_URL, SUPABASE_KEY);
-    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver = new ResizeObserver(() => this.scene.resize());
+
+    // estado salvo neste aparelho
+    this.chat = load<ChatMessage[]>(CHAT_KEY, []).slice(-100);
+    const d = load<DailyConfig | null>(DAILY_KEY, null);
+    if (d && typeof d.title === "string" && (!d.url || isSafeUrl(d.url))) this.daily = d;
+    this.tvs = load<Record<string, TvState>>(TVS_KEY, {});
+    this.boards = load<Record<string, BoardState>>(BOARDS_KEY, {});
+    this.music = load<MusicState | null>(MUSIC_KEY, null);
+    if (this.music && !Array.isArray(this.music.queue)) this.music.queue = [];
+    const mu = load<MuralState | null>(MURAL_KEY, null);
+    if (mu && Array.isArray(mu.items)) this.mural = { items: mu.items.filter(validMural), deleted: Array.isArray(mu.deleted) ? mu.deleted : [] };
+    for (const x of Object.values(load<Record<string, unknown>>(DECOR_KEY, {}))) {
+      const dc = cleanDecor(x);
+      if (dc) this.decors[dc.deskId] = dc;
+    }
   }
 
-  // ---------------------------------------------------------------- ciclo de vida
+  // ================================================================ ciclo de vida
   start() {
-    this.resize();
+    this.scene.resize();
     this.resizeObserver.observe(this.canvas);
     this.canvas.addEventListener("pointerdown", this.onPointerDown);
+    this.canvas.addEventListener("pointermove", this.onPointerMove);
+    this.canvas.addEventListener("pointerup", this.onPointerUp);
+    this.canvas.addEventListener("pointercancel", this.onPointerUp);
+    this.canvas.addEventListener("wheel", this.onWheel, { passive: false });
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
+    window.addEventListener("blur", this.clearKeys);
     window.addEventListener("pointerdown", this.unlockAudio, true);
+    document.addEventListener("visibilitychange", this.onVisibility);
     this.connect();
+    this.cb.onChat([...this.chat]);
+    this.redrawAllScreens();
+    for (const dc of Object.values(this.decors)) this.drawDesk(dc.deskId);
     this.raf = requestAnimationFrame(this.loop);
+    // voz e interface num timer (continua com a aba em segundo plano)
+    this.voiceTimer = window.setInterval(() => {
+      this.updateVoice();
+      this.checkEntries();
+      this.emitUi();
+    }, VOICE_TICK_MS);
   }
 
   stop() {
+    this.stopped = true;
     cancelAnimationFrame(this.raf);
+    clearInterval(this.voiceTimer);
+    clearInterval(this.titleTimer);
     this.resizeObserver.disconnect();
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
+    this.canvas.removeEventListener("pointermove", this.onPointerMove);
+    this.canvas.removeEventListener("pointerup", this.onPointerUp);
+    this.canvas.removeEventListener("pointercancel", this.onPointerUp);
+    this.canvas.removeEventListener("wheel", this.onWheel);
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
+    window.removeEventListener("blur", this.clearKeys);
     window.removeEventListener("pointerdown", this.unlockAudio, true);
+    document.removeEventListener("visibilitychange", this.onVisibility);
     this.voice.closeAll();
-    if (this.channel) this.sb.removeChannel(this.channel);
+    this.scene.dispose();
+    this.stopCafeSound?.();
+    if (this.cafeAudio) void this.cafeAudio.close();
+    if (this.channel) void this.sb.removeChannel(this.channel);
     this.session.stream?.getTracks().forEach((t) => t.stop());
   }
 
-  // ---------------------------------------------------------------- ações da interface
-  toggleMute() {
-    if (!this.session.stream) return;
-    this.muted = !this.muted;
-    this.me.muted = this.muted;
-    this.trackPresence();
+  // ================================================================ ações da interface
+  async toggleMute() {
+    if (!this.session.stream) {
+      if (this.requestingMic) return;
+      this.requestingMic = true;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        });
+        if (this.stopped) { stream.getTracks().forEach(t => t.stop()); return; }
+        const track = stream.getAudioTracks()[0];
+        this.voice.setLocalTrack(track);
+        this.session.stream = stream;
+        const ctx = this.session.audioCtx;
+        if (ctx) {
+          this.localAnalyser = ctx.createAnalyser();
+          this.localAnalyser.fftSize = 512;
+          ctx.createMediaStreamSource(stream).connect(this.localAnalyser);
+        }
+      } catch {
+        if (!this.stopped) this.notify({ id: officeId(), kind: "info", fromId: "", title: "Microfone indisponível. Confira a permissão do navegador e tente novamente." });
+        return;
+      } finally { this.requestingMic = false; }
+    }
+    this.me.muted = !this.me.muted;
+    void this.trackPresence();
+    this.emitUi();
+  }
+
+  setStatus(status: Status) {
+    this.me.status = status;
+    void this.trackPresence();
+    this.updateVoice();
     this.emitUi();
   }
 
@@ -115,55 +289,606 @@ export class OfficeEngine {
     this.needTap = false;
   };
 
-  // ---------------------------------------------------------------- tempo real
+  updateProfile(p: Profile) {
+    this.me.name = p.name.trim().slice(0, 20) || this.me.name;
+    this.me.look = normalizeLook(p.look);
+    this.me.team = p.team;
+    void this.trackPresence();
+    this.redrawAllScreens();
+    this.emitUi();
+  }
+
+  goTo(id: string) {
+    const o = this.others.get(id);
+    if (!o?.hasPos) return;
+    this.walkTo({ x: o.tx, y: o.ty }, true);
+    this.cb.onAvatarClick(null);
+  }
+
+  private closeEnoughToHug(a: Avatar, b: Avatar) {
+    return !a.sitting && !b.sitting && zoneAt(a).id === zoneAt(b).id &&
+      Math.hypot(a.x - b.x, a.y - b.y) <= HUG_RANGE && clearSegment(a, b);
+  }
+
+  requestHug(id: string) {
+    const other = this.others.get(id);
+    if (this.consuming() || this.playing || this.cafeOpen || !other?.hasPos) return;
+    if (!this.closeEnoughToHug(this.me, other)) {
+      this.cb.onAvatarClick(null);
+      this.notify({ id: officeId(), kind: "info", fromId: id, title: "Aproxime-se de pé para abraçar" });
+      return;
+    }
+    const now = performance.now();
+    for (const [key, offer] of this.hugOffers) {
+      if (offer.expires < now) this.hugOffers.delete(key);
+      else if (offer.to === id && offer.from === this.myId) return;
+    }
+    const offer = { id: officeId(), from: this.myId, to: id };
+    this.hugOffers.set(offer.id, { ...offer, expires: now + HUG_OFFER_TTL });
+    this.broadcast("hug-invite", offer);
+    this.cb.onAvatarClick(null);
+    this.notify({ id: offer.id, kind: "info", fromId: id, title: `Pedido de abraço enviado a ${other.name}` });
+  }
+
+  answerHug(toast: Toast, accept: boolean) {
+    const invite = this.hugOffers.get(toast.id);
+    if (!invite || invite.to !== this.myId) return;
+    this.hugOffers.delete(invite.id);
+    const other = this.others.get(invite.from);
+    if (!accept || this.consuming() || this.playing || this.cafeOpen || !other?.hasPos ||
+      performance.now() > invite.expires || !this.closeEnoughToHug(this.me, other)) return;
+    this.poseHug(this.me, other);
+    this.poseHug(other, this.me);
+    this.broadcast("hug-accept", invite);
+  }
+
+  private poseHug(a: Avatar, toward: Avatar) {
+    if (a === this.me) {
+      this.keys.clear();
+      this.path = [];
+      this.pendingSeat = null;
+    }
+    a.dir = dirOf(toward.x - a.x, toward.y - a.y, a.dir);
+    a.moving = false;
+    a.running = false;
+    a.hugUntil = performance.now() + HUG_DURATION;
+    a.hugWith = toward.id;
+  }
+
+  wave(id = "") {
+    const payload: WavePayload = { from: this.myId, to: id };
+    this.broadcast("wave", payload);
+    this.me.waveUntil = performance.now() + WAVE_MS;
+    this.cb.onAvatarClick(null);
+  }
+
+  sendChat(text: string, scope: ChatScope, dmId?: string) {
+    const clean = text.trim().slice(0, 500);
+    if (!clean) return;
+    let to: string[] = [];
+    let toName: string | undefined;
+    if (scope === "nearby") to = [...this.others].filter(([, o]) => o.hasPos && isNear(this.me, { x: o.tx, y: o.ty })).map(([id]) => id);
+    if (scope === "dm" && dmId) {
+      to = [dmId];
+      toName = this.others.get(dmId)?.name;
+    }
+    const payload: ChatPayload = {
+      id: officeId(), fromId: this.myId, fromName: this.me.name, text: clean, scope, to, toName, ts: Date.now(),
+    };
+    this.broadcast("chat", payload);
+    this.addChat({ ...payload, mine: true });
+    if (scope !== "dm") this.me.bubble = { text: clean, until: performance.now() + BUBBLE_MS };
+  }
+
+  // ---------------- zoom
+  zoomBy(f: number) {
+    this.overview = false;
+    this.userZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, this.userZoom * f));
+    this.emitUi();
+  }
+  setOverview(on: boolean) {
+    this.overview = on;
+    this.emitUi();
+  }
+
+  // ---------------- Daily
+  setDaily(d: { title: string; time: string; url: string }) {
+    const url = d.url.trim();
+    if (url && !isSafeUrl(url)) return false;
+    this.daily = {
+      title: d.title.trim().slice(0, 60) || DEFAULT_DAILY.title, time: d.time.trim().slice(0, 40),
+      url: url.slice(0, 300), updatedAt: Date.now(), updatedBy: this.me.name,
+    };
+    save(DAILY_KEY, this.daily);
+    this.broadcast("daily", this.daily);
+    this.drawDaily();
+    this.emitUi();
+    return true;
+  }
+
+  // ---------------- TV da equipe
+  canEditTv(zoneId: string) {
+    const z = zoneById(zoneId);
+    return !!z?.team && (z.team === this.me.team || isMasterTeam(this.me.team));
+  }
+  tvImage(zoneId: string) {
+    return this.tvs[zoneId]?.img ?? null;
+  }
+  setTv(zoneId: string, img: string) {
+    if (!this.canEditTv(zoneId) || !img.startsWith("data:image/jpeg;base64,") || img.length > 200_000) return;
+    const tv: TvState = { zoneId, img, updatedAt: Date.now(), by: this.me.name };
+    this.applyTv(tv);
+    this.broadcast("tv", tv);
+  }
+  private applyTv(tv: TvState) {
+    if ((this.tvs[tv.zoneId]?.updatedAt ?? 0) >= tv.updatedAt) return;
+    this.tvs[tv.zoneId] = tv;
+    save(TVS_KEY, this.tvs);
+    this.drawTv(tv.zoneId);
+    this.emitUi();
+  }
+
+  // ---------------- quadro branco
+  board(id: string): BoardState {
+    return this.boards[id] ?? { strokes: [], clearedAt: 0 };
+  }
+  addStroke(boardId: string, stroke: Stroke) {
+    if (!BOARDS.some((b) => b.id === boardId)) return;
+    const s: Stroke = { ...stroke, p: stroke.p.slice(0, 400).map((n) => Math.round(n)) };
+    this.applyStroke(boardId, s);
+    this.broadcast("board-stroke", { boardId, stroke: s });
+  }
+  clearBoard(boardId: string) {
+    const at = Date.now();
+    this.boards[boardId] = { strokes: [], clearedAt: at };
+    this.afterBoard(boardId);
+    this.broadcast("board-clear", { boardId, at });
+  }
+  private applyStroke(boardId: string, s: Stroke) {
+    const b = this.board(boardId);
+    if (b.strokes.some((x) => x.id === s.id)) return;
+    this.boards[boardId] = { ...b, strokes: [...b.strokes, s].slice(-MAX_STROKES) };
+    this.afterBoard(boardId);
+  }
+  private afterBoard(boardId: string) {
+    save(BOARDS_KEY, this.boards);
+    this.drawBoard(boardId);
+    this.cb.onBoardChange(boardId);
+  }
+
+  // ---------------- mural de links
+  addMural(title: string, url: string, color: string) {
+    const t = title.trim().slice(0, 60);
+    const u = url.trim();
+    if (!t || (u && !isSafeUrl(u))) return false;
+    const item: MuralItem = {
+      id: officeId(), title: t, url: u.slice(0, 400),
+      color: MURAL_COLORS.includes(color) ? color : MURAL_COLORS[0], by: this.me.name, ts: Date.now(),
+    };
+    this.applyMuralAdd(item);
+    this.broadcast("mural-add", item);
+    return true;
+  }
+  removeMural(id: string) {
+    this.applyMuralDel(id);
+    this.broadcast("mural-del", { id });
+  }
+  private applyMuralAdd(item: MuralItem) {
+    if (this.mural.deleted.includes(item.id) || this.mural.items.some((i) => i.id === item.id)) return;
+    this.mural = { ...this.mural, items: [...this.mural.items, item].sort((a, b) => a.ts - b.ts).slice(-80) };
+    this.afterMural();
+  }
+  private applyMuralDel(id: string) {
+    this.mural = { items: this.mural.items.filter((i) => i.id !== id), deleted: [...this.mural.deleted, id].slice(-300) };
+    this.afterMural();
+  }
+  private afterMural() {
+    save(MURAL_KEY, this.mural);
+    this.drawMural();
+    this.emitUi();
+  }
+
+  // ---------------- Lojinha: cada um decora a própria mesa
+  private decorOf(deskId: string): DeskDecor {
+    const d = DESKS.find((k) => k.id === deskId)!;
+    return this.decors[deskId] ?? defaultDecor(d);
+  }
+  myDeskId(): string | null {
+    const me = ownerKey(this.me.name);
+    return Object.values(this.decors).find((d) => d.owner === me)?.deskId ?? null;
+  }
+  /** Pega uma mesa livre da própria equipe (solta a anterior). */
+  claimDesk(deskId: string): boolean {
+    const d = DESKS.find((k) => k.id === deskId);
+    if (!d || d.team !== this.me.team) return false;
+    const cur = this.decors[deskId];
+    const me = ownerKey(this.me.name);
+    if (cur?.owner && cur.owner !== me) return false;
+    const old = this.myDeskId();
+    if (old === deskId) return true;
+    if (old) this.releaseDesk();
+    this.publishDecor({ ...defaultDecor(d), owner: me, ownerName: this.me.name.slice(0, 20) });
+    return true;
+  }
+  releaseDesk() {
+    const old = this.myDeskId();
+    if (old) this.publishDecor({ ...defaultDecor(DESKS.find((k) => k.id === old)!) });
+  }
+  /** Muda a própria mesa (só a sua). */
+  updateMyDesk(patch: Partial<Pick<DeskDecor, "screens" | "laptop" | "chair" | "color" | "items">>) {
+    const id = this.myDeskId();
+    if (!id) return;
+    this.publishDecor({ ...this.decorOf(id), ...patch });
+  }
+  /** Leva a câmera até uma mesa (pra ver a decoração enquanto escolhe). */
+  focusDesk(deskId: string) {
+    const d = DESKS.find((k) => k.id === deskId);
+    if (!d) return;
+    this.overview = false;
+    this.camFree = { x: (d.x + d.w / 2) * TILE, y: (d.y + 1.4) * TILE };
+    this.emitUi();
+  }
+  private publishDecor(dc: DeskDecor) {
+    const clean = cleanDecor({ ...dc, updatedAt: Math.max(Date.now(), (this.decors[dc.deskId]?.updatedAt ?? 0) + 1) });
+    if (!clean) return;
+    this.applyDecor(clean);
+    this.broadcast("decor", clean);
+  }
+  private applyDecor(dc: DeskDecor) {
+    if ((this.decors[dc.deskId]?.updatedAt ?? 0) >= dc.updatedAt) return;
+    this.decors[dc.deskId] = dc;
+    save(DECOR_KEY, this.decors);
+    this.drawDesk(dc.deskId);
+    this.emitUi();
+  }
+  private drawDesk(deskId: string) {
+    const d = DESKS.find((k) => k.id === deskId);
+    if (d) this.scene.setDeskKit(d, this.decorOf(deskId));
+  }
+
+  // ---------------- música da Sala de Lazer
+  private publishMusic(m: MusicState) {
+    this.applyMusic(m);
+    this.broadcast("music", m);
+  }
+  private get queue(): QueueItem[] {
+    return this.music?.queue ?? [];
+  }
+  /** Coloca uma música: toca já se não tiver nada tocando; senão entra na fila. */
+  addMusic(urlOrId: string): "playing" | "queued" | false {
+    const id = youtubeId(urlOrId);
+    if (!id) return false;
+    const now = Date.now();
+    const item: QueueItem = { id: officeId(), videoId: id, title: "", by: this.me.name };
+    const playingNow = !this.music?.videoId;
+    if (playingNow) {
+      this.publishMusic({ videoId: id, title: "", startedAt: now, by: this.me.name, updatedAt: now, queue: this.queue });
+    } else {
+      this.publishMusic({ ...this.music!, updatedAt: now, queue: [...this.queue, item].slice(0, 30) });
+    }
+    void this.fetchTitle(id);
+    return playingNow ? "playing" : "queued";
+  }
+  /** Toca a próxima da fila (ao acabar ou ao pular). Só age se a música atual ainda é a que acabou. */
+  nextMusic(endedVideoId?: string | null) {
+    const cur = this.music;
+    if (!cur?.videoId) return;
+    if (endedVideoId && endedVideoId !== cur.videoId) return;
+    const [next, ...rest] = cur.queue;
+    const now = Date.now();
+    this.publishMusic(
+      next
+        ? { videoId: next.videoId, title: next.title, startedAt: now, by: next.by, updatedAt: now, queue: rest }
+        : { videoId: null, title: "", startedAt: 0, by: this.me.name, updatedAt: now, queue: [] },
+    );
+  }
+  removeFromQueue(itemId: string) {
+    if (!this.music) return;
+    this.publishMusic({ ...this.music, updatedAt: Date.now(), queue: this.queue.filter((q) => q.id !== itemId) });
+  }
+  stopMusic() {
+    this.publishMusic({ videoId: null, title: "", startedAt: 0, by: this.me.name, updatedAt: Date.now(), queue: [] });
+  }
+  /** Busca o nome do vídeo (oEmbed do YouTube); se não der, fica sem nome. */
+  private async fetchTitle(videoId: string) {
+    try {
+      const r = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`);
+      if (!r.ok) return;
+      const title = String(((await r.json()) as { title?: string }).title ?? "").slice(0, 80);
+      const m = this.music;
+      if (!title || !m) return;
+      const queue = m.queue.map((q) => (q.videoId === videoId && !q.title ? { ...q, title } : q));
+      const changed = (m.videoId === videoId && !m.title) || queue.some((q, i) => q !== m.queue[i]);
+      if (changed) this.publishMusic({ ...m, title: m.videoId === videoId && !m.title ? title : m.title, queue, updatedAt: Date.now() });
+    } catch { /* sem internet ou bloqueado: segue sem nome */ }
+  }
+  private applyMusic(m: MusicState) {
+    if ((this.music?.updatedAt ?? 0) >= m.updatedAt) return;
+    if (m.videoId && !/^[A-Za-z0-9_-]{11}$/.test(m.videoId)) return;
+    this.music = m;
+    save(MUSIC_KEY, m);
+    this.drawLazer();
+    this.emitUi();
+  }
+
+  // ================================================================ salas de equipe
+  canEnter(z: Zone): boolean {
+    if (!z.team) return true;
+    if (isMasterTeam(this.me.team) || z.team === this.me.team) return true;
+    return (this.grants.get(z.id) ?? 0) > Date.now();
+  }
+  private allowedTile = (tx: number, ty: number) => this.canEnter(zoneOfTile(tx, ty));
+
+  private promptKnock(z: Zone) {
+    if (this.knock?.zoneId === z.id && this.knock.state === "waiting") return;
+    this.knock = { zoneId: z.id, zoneName: z.name, teamName: teamName(z.team ?? ""), state: "ask" };
+    this.cb.onKnockPrompt(this.knock);
+  }
+  closeKnock() {
+    this.knock = null;
+    this.cb.onKnockPrompt(null);
+  }
+  requestEntry() {
+    if (!this.knock) return;
+    const z = zoneById(this.knock.zoneId);
+    if (!z) return;
+    const approvers = [...this.others.values()].filter(
+      (o) => o.team === z.team || (o.hasPos && zoneAt({ x: o.tx, y: o.ty }).id === z.id),
+    );
+    if (!approvers.length) {
+      this.knock = { ...this.knock, state: "nobody" };
+      this.cb.onKnockPrompt(this.knock);
+      return;
+    }
+    this.knockRequestId = officeId();
+    const payload: KnockPayload = { requestId: this.knockRequestId, from: this.myId, fromName: this.me.name, zoneId: z.id };
+    this.broadcast("knock", payload);
+    this.knock = { ...this.knock, state: "waiting" };
+    this.cb.onKnockPrompt(this.knock);
+  }
+  answerKnock(t: Toast, ok: boolean) {
+    if (!t.requestId || !t.zoneId) return;
+    const reply: KnockReplyPayload = { requestId: t.requestId, to: t.fromId, zoneId: t.zoneId, ok, byName: this.me.name };
+    this.broadcast("knock-reply", reply);
+  }
+
+  // ================================================================ tempo real
   private connect() {
     const channel = this.sb.channel(ROOM, {
       config: { presence: { key: this.myId }, broadcast: { self: false } },
     });
     this.channel = channel;
+    const on = (event: string, fn: (payload: unknown) => void) =>
+      channel.on("broadcast", { event }, ({ payload }) => {
+        try { fn(payload); } catch (e) { console.warn(e); }
+      });
 
     channel.on("presence", { event: "sync" }, () => {
       const state = channel.presenceState<PresenceMeta>();
       const ids = new Set(Object.keys(state));
+      this.presenceIds = [...ids].sort();
       for (const id of ids) {
         if (id === this.myId) continue;
-        const meta = state[id][0];
-        const o = this.others.get(id) ?? this.newRemote(meta.name, meta.color);
-        o.name = meta.name;
-        o.color = meta.color;
-        o.muted = meta.muted;
+        const meta = cleanMeta(state[id][0]);
+        if (!meta) continue; // versão antiga ou dado inválido
+        const o = this.others.get(id) ?? this.newRemote(id, meta);
+        Object.assign(o, { name: meta.name, look: meta.look, team: meta.team, status: meta.status, muted: meta.muted });
         this.others.set(id, o);
+        const pending = this.pendingPos.get(id);
+        if (pending) { this.applyPos(o, pending); this.pendingPos.delete(id); }
         this.voice.ensure(id);
       }
       for (const id of [...this.others.keys()]) {
         if (!ids.has(id)) {
           this.others.delete(id);
           this.voice.close(id);
+          this.lastZoneOf.delete(id);
         }
       }
       this.online = ids.size;
     });
 
-    channel.on("broadcast", { event: "pos" }, ({ payload }) => {
+    on("pos", (payload) => {
       const p = payload as PosPayload;
-      const o = this.others.get(p.id) ?? this.newRemote(p.name, p.color);
-      if (!o.hasPos) {
-        o.x = p.x;
-        o.y = p.y;
-        o.hasPos = true;
-      }
-      o.tx = p.x;
-      o.ty = p.y;
-      o.name = p.name;
-      o.color = p.color;
-      this.others.set(p.id, o);
+      if (typeof p?.id !== "string" || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+      if (!["down", "up", "left", "right"].includes(p.d)) p.d = "down";
+      const o = this.others.get(p.id);
+      if (o) this.applyPos(o, p);
+      else this.pendingPos.set(p.id, p);
     });
 
-    channel.on("broadcast", { event: "hello" }, () => this.sendPos(true));
+    on("hello", (payload) => {
+      const from = (payload as { id?: string })?.id ?? "";
+      this.sendPos(true);
+      // só uma pessoa (a de menor id, fora quem chegou) manda o estado compartilhado
+      const leader = this.presenceIds.find((id) => id !== from);
+      if (leader !== this.myId) return;
+      if (this.daily.updatedAt > 0) this.broadcast("daily", this.daily);
+      if (this.music) this.broadcast("music", this.music);
+      for (const tv of Object.values(this.tvs)) this.broadcast("tv", tv);
+      for (const [boardId, b] of Object.entries(this.boards)) this.broadcast("board-sync", { boardId, ...b });
+      if (this.mural.items.length || this.mural.deleted.length) this.broadcast("mural-sync", this.mural);
+      const decs = Object.values(this.decors);
+      if (decs.length) this.broadcast("decor-sync", decs);
+    });
 
-    channel.on("broadcast", { event: "signal" }, ({ payload }) => {
+    on("decor", (payload) => {
+      const dc = cleanDecor(payload);
+      if (dc) this.applyDecor(dc);
+    });
+    on("decor-sync", (payload) => {
+      if (!Array.isArray(payload)) return;
+      for (const x of payload.slice(0, DESKS.length)) {
+        const dc = cleanDecor(x);
+        if (dc) this.applyDecor(dc);
+      }
+    });
+
+    on("daily", (payload) => {
+      const d = payload as DailyConfig;
+      if (typeof d?.title !== "string" || typeof d.updatedAt !== "number") return;
+      if (d.url && !isSafeUrl(d.url)) return;
+      if (d.updatedAt <= this.daily.updatedAt) return;
+      this.daily = {
+        title: d.title.slice(0, 60), time: String(d.time ?? "").slice(0, 40), url: (d.url ?? "").slice(0, 300),
+        updatedAt: d.updatedAt, updatedBy: d.updatedBy ? String(d.updatedBy).slice(0, 40) : undefined,
+      };
+      save(DAILY_KEY, this.daily);
+      this.drawDaily();
+      this.emitUi();
+    });
+
+    on("tv", (payload) => {
+      const tv = payload as TvState;
+      if (!SCREENS.some((s) => s.id === tv?.zoneId && s.kind === "team")) return;
+      if (typeof tv.img !== "string" || !tv.img.startsWith("data:image/jpeg;base64,") || tv.img.length > 200_000) return;
+      this.applyTv({ zoneId: tv.zoneId, img: tv.img, updatedAt: Number(tv.updatedAt) || 0, by: String(tv.by ?? "").slice(0, 20) });
+    });
+
+    on("board-stroke", (payload) => {
+      const { boardId, stroke } = payload as { boardId: string; stroke: Stroke };
+      if (!BOARDS.some((b) => b.id === boardId) || !validStroke(stroke)) return;
+      this.applyStroke(boardId, stroke);
+    });
+    on("board-clear", (payload) => {
+      const { boardId, at } = payload as { boardId: string; at: number };
+      if (!BOARDS.some((b) => b.id === boardId) || at <= this.board(boardId).clearedAt) return;
+      this.boards[boardId] = { strokes: [], clearedAt: at };
+      this.afterBoard(boardId);
+    });
+    on("board-sync", (payload) => {
+      const { boardId, strokes, clearedAt } = payload as { boardId: string } & BoardState;
+      if (!BOARDS.some((b) => b.id === boardId) || !Array.isArray(strokes)) return;
+      const mine = this.board(boardId);
+      if (clearedAt < mine.clearedAt) return;
+      const known = new Set(mine.strokes.map((s) => s.id));
+      const merged = clearedAt > mine.clearedAt ? [] : [...mine.strokes];
+      for (const s of strokes) if (validStroke(s) && !known.has(s.id)) merged.push(s);
+      this.boards[boardId] = { strokes: merged.slice(-MAX_STROKES), clearedAt: Math.max(clearedAt, mine.clearedAt) };
+      this.afterBoard(boardId);
+    });
+
+    on("mural-add", (payload) => {
+      if (validMural(payload)) this.applyMuralAdd(payload);
+    });
+    on("mural-del", (payload) => {
+      const id = (payload as { id?: string })?.id;
+      if (typeof id === "string") this.applyMuralDel(id);
+    });
+    on("mural-sync", (payload) => {
+      const m = payload as MuralState;
+      if (!Array.isArray(m?.items)) return;
+      for (const id of Array.isArray(m.deleted) ? m.deleted : []) {
+        if (typeof id === "string" && !this.mural.deleted.includes(id)) this.applyMuralDel(id);
+      }
+      for (const it of m.items) if (validMural(it)) this.applyMuralAdd(it);
+    });
+
+    on("music", (payload) => {
+      const m = payload as MusicState;
+      if (typeof m?.updatedAt !== "number") return;
+      const queue = (Array.isArray(m.queue) ? m.queue : [])
+        .filter((q) => q && typeof q.id === "string" && /^[A-Za-z0-9_-]{11}$/.test(q.videoId))
+        .slice(0, 30)
+        .map((q) => ({ id: q.id, videoId: q.videoId, title: String(q.title ?? "").slice(0, 80), by: String(q.by ?? "").slice(0, 20) }));
+      this.applyMusic({
+        videoId: m.videoId ?? null, title: String(m.title ?? "").slice(0, 80), startedAt: Number(m.startedAt) || 0,
+        by: String(m.by ?? "").slice(0, 20), updatedAt: m.updatedAt, queue,
+      });
+    });
+
+    on("signal", (payload) => {
       const { from, to, data } = payload as { from: string; to: string; data: SignalData };
       if (to === this.myId) void this.voice.handleSignal(from, data);
+    });
+
+    const remoteOrder = (payload: unknown, legacy = false) => {
+      const data = payload as { id?: unknown; item?: unknown } | null;
+      const o = typeof data?.id === "string" ? this.others.get(data.id) : undefined;
+      const item = cafeItem(legacy ? "espresso" : data?.item);
+      const started = performance.now();
+      if (!item || !o?.hasPos || zoneAt(o).id !== "copa" || (o.order && started - o.order.started < CAFE_DURATION)) return;
+      o.order = { item, started };
+      const volume = audibility(this.me, o);
+      if (zoneAt(this.me).id === "copa") this.cafeEffect(item, volume * .72);
+    };
+    on("coffee", payload => remoteOrder(payload, true));
+    on("cafe", remoteOrder);
+
+    on("hug-invite", raw => {
+      const invite = raw as HugInvite | null;
+      if (!invite || invite.to !== this.myId || typeof invite.id !== "string" || invite.id.length > 64) return;
+      const from = this.others.get(invite.from);
+      if (!from?.hasPos || !this.closeEnoughToHug(this.me, from)) return;
+      const now = performance.now();
+      for (const [key, offer] of this.hugOffers) {
+        if (offer.expires < now) this.hugOffers.delete(key);
+        else if (offer.from === invite.from && offer.to === this.myId) return;
+      }
+      this.hugOffers.set(invite.id, { ...invite, expires: now + HUG_OFFER_TTL });
+      this.notify({ id: invite.id, kind: "hug", fromId: invite.from, title: `${from.name} quer te dar um abraço` });
+    });
+    on("hug-accept", raw => {
+      const reply = raw as HugInvite | null;
+      if (!reply || reply.from !== this.myId) return;
+      const invite = this.hugOffers.get(reply.id);
+      const other = this.others.get(reply.to);
+      if (!invite || invite.to !== reply.to || invite.from !== this.myId || invite.expires < performance.now()) return;
+      this.hugOffers.delete(invite.id);
+      if (!other?.hasPos || this.consuming() || this.playing || this.cafeOpen || !this.closeEnoughToHug(this.me, other)) return;
+      this.poseHug(this.me, other);
+      this.poseHug(other, this.me);
+    });
+
+    on("wave", (payload) => {
+      const w = payload as WavePayload;
+      const from = this.others.get(w.from);
+      if (from) from.waveUntil = performance.now() + WAVE_MS;
+      if (w.to === this.myId && from) {
+        this.notify({ id: officeId(), kind: "wave", fromId: w.from, title: `${from.name} acenou pra você 👋` });
+      }
+    });
+
+    on("knock", (payload) => {
+      const k = payload as KnockPayload;
+      const z = zoneById(k?.zoneId);
+      if (!z?.team || k.from === this.myId) return;
+      const inside = zoneAt(this.me).id === z.id;
+      if (!inside && this.me.team !== z.team) return;
+      this.notify({
+        id: k.requestId, kind: "knock", fromId: k.from, requestId: k.requestId, zoneId: z.id,
+        title: `🚪 ${String(k.fromName).slice(0, 20)} quer entrar em ${z.name}`,
+      });
+    });
+
+    on("knock-reply", (payload) => {
+      const r = payload as KnockReplyPayload;
+      if (r?.to !== this.myId || r.requestId !== this.knockRequestId) return;
+      const z = zoneById(r.zoneId);
+      if (!z) return;
+      const by = String(r.byName).slice(0, 20);
+      if (r.ok) {
+        this.knockRequestId = "";
+        this.grants.set(z.id, Date.now() + ACCESS_TTL_MS);
+        this.closeKnock();
+        this.cb.onToast({ id: officeId(), kind: "info", fromId: "", title: `✅ ${by} liberou ${z.name}` });
+        if (z.door) this.walkTo(z.door.inside, false);
+      } else if (this.knock) {
+        this.knock = { ...this.knock, state: "ask" };
+        this.cb.onKnockPrompt(this.knock);
+        this.cb.onToast({ id: officeId(), kind: "info", fromId: "", title: `${by} pediu pra esperar um pouco` });
+      }
+    });
+
+    on("chat", (payload) => {
+      const m = payload as ChatPayload;
+      if (m.scope !== "all" && !m.to.includes(this.myId)) return;
+      this.addChat({ ...m, mine: false });
+      const from = this.others.get(m.fromId);
+      if (from && m.scope !== "dm") from.bubble = { text: m.text, until: performance.now() + BUBBLE_MS };
+      if (m.scope === "dm") {
+        this.notify({ id: m.id, kind: "dm", fromId: m.fromId, title: `Mensagem de ${m.fromName}`, body: m.text });
+      }
     });
 
     channel.subscribe(async (status) => {
@@ -180,12 +905,39 @@ export class OfficeEngine {
     });
   }
 
-  private newRemote(name: string, color: string): RemoteAvatar {
-    return { name, color, x: 0, y: 0, tx: 0, ty: 0, hasPos: false, muted: false, speaking: false };
+  private applyPos(o: RemoteAvatar, p: PosPayload) {
+    if (!o.hasPos) {
+      o.x = p.x;
+      o.y = p.y;
+      o.hasPos = true;
+    }
+    o.tx = p.x;
+    o.ty = p.y;
+    o.dir = p.d;
+    o.sitting = p.s === 1;
+    o.running = p.r === 1 && !o.sitting;
+    if (typeof p.h === "string" && !o.sitting) {
+      o.hugUntil = performance.now() + HUG_DURATION;
+      o.hugWith = p.h;
+    } else if (o.hugWith) {
+      o.hugUntil = undefined;
+      o.hugWith = undefined;
+    }
+    if (o.sitting) { o.x = p.x; o.y = p.y; }
+  }
+
+  private newRemote(id: string, meta: PresenceMeta): RemoteAvatar {
+    return {
+      id, name: meta.name, look: meta.look, team: meta.team, status: meta.status, muted: meta.muted,
+      x: 0, y: 0, tx: 0, ty: 0, hasPos: false, speaking: false, dir: "down", moving: false,
+      bubble: null, waveUntil: 0, sitting: false,
+    };
   }
 
   private trackPresence() {
-    const meta: PresenceMeta = { name: this.me.name, color: this.me.color, muted: this.muted };
+    const meta: PresenceMeta = {
+      name: this.me.name, look: this.me.look, team: this.me.team, status: this.me.status, muted: this.me.muted,
+    };
     return this.channel?.track(meta);
   }
 
@@ -196,136 +948,791 @@ export class OfficeEngine {
 
   private sendPos(force: boolean) {
     const now = performance.now();
-    const key = `${Math.round(this.me.x)},${Math.round(this.me.y)}`;
-    if (!force) {
-      if (key === this.lastPosKey && now - this.lastSent < HEARTBEAT_MS) return;
-      if (now - this.lastSent < SEND_EVERY_MS) return;
-    }
+    const hugging = (this.me.hugUntil ?? 0) > now;
+    const key = `${Math.round(this.me.x)},${Math.round(this.me.y)},${this.me.dir},${this.me.sitting},${!!this.me.running},${this.me.moving},${hugging}`;
+    if (!force && (key === this.lastPosKey || now - this.lastSent < SEND_EVERY_MS)) return;
     if (!this.subscribed) return;
+    if (key !== this.lastPosKey && !this.me.moving) save(POS_KEY, { x: this.me.x, y: this.me.y });
     this.lastSent = now;
     this.lastPosKey = key;
-    const payload: PosPayload = {
-      id: this.myId, name: this.me.name, color: this.me.color,
-      x: Math.round(this.me.x), y: Math.round(this.me.y),
-    };
+    const payload: PosPayload = { id: this.myId, x: Math.round(this.me.x), y: Math.round(this.me.y), d: this.me.dir };
+    if (this.me.sitting) payload.s = 1;
+    if (this.me.running) payload.r = 1;
+    if (hugging) payload.h = this.me.hugWith;
     this.broadcast("pos", payload);
   }
 
-  // ---------------------------------------------------------------- entrada
+  private addChat(m: ChatMessage) {
+    this.chat = [...this.chat, m].slice(-100);
+    save(CHAT_KEY, this.chat);
+    this.cb.onChat(this.chat);
+  }
+
+  private notify(t: Toast) {
+    this.cb.onToast(t);
+    this.beep();
+    if (document.hidden) {
+      const original = "Escritório Virtual Movtec";
+      let on = false;
+      clearInterval(this.titleTimer);
+      this.titleTimer = window.setInterval(() => {
+        on = !on;
+        document.title = on ? t.title : original;
+      }, 1000);
+    }
+  }
+
+  private onVisibility = () => {
+    if (!document.hidden) {
+      clearInterval(this.titleTimer);
+      document.title = "Escritório Virtual Movtec";
+    }
+  };
+
+  private beep() {
+    const ctx = this.session.audioCtx;
+    if (!ctx) return;
+    try {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(880, ctx.currentTime);
+      o.frequency.setValueAtTime(1320, ctx.currentTime + 0.12);
+      g.gain.setValueAtTime(0.0001, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.15, ctx.currentTime + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
+      o.connect(g).connect(ctx.destination);
+      o.start();
+      o.stop(ctx.currentTime + 0.4);
+    } catch { /* sem áudio */ }
+  }
+
+  /** "Fulano entrou na sala" para quem já está dentro. */
+  private checkEntries() {
+    const mine = zoneAt(this.me);
+    for (const [id, o] of this.others) {
+      if (!o.hasPos) continue;
+      const z = zoneAt({ x: o.tx, y: o.ty }).id;
+      const prev = this.lastZoneOf.get(id);
+      this.lastZoneOf.set(id, z);
+      if (prev === undefined || prev === z || z !== mine.id || mine.id === "corredor") continue;
+      const last = this.lastEnterToast.get(id) ?? 0;
+      if (Date.now() - last < 20_000) continue;
+      this.lastEnterToast.set(id, Date.now());
+      this.cb.onToast({ id: officeId(), kind: "enter", fromId: id, title: `👋 ${o.name} entrou em ${mine.name}` });
+    }
+  }
+
+  // ================================================================ posição salva
+  private savedPosition(): Point {
+    const p = load<Point | null>(POS_KEY, null);
+    if (p && Number.isFinite(p.x) && !isBlocked(p.x, p.y) && this.canEnter(zoneAt(p))) return p;
+    for (let i = 0; i < 30; i++) {
+      const q = { x: SPAWN.x + (Math.random() - 0.5) * 16 * TILE, y: SPAWN.y + (Math.random() - 0.5) * 2 * TILE };
+      if (!isBlocked(q.x, q.y)) return q;
+    }
+    return { ...SPAWN };
+  }
+
+  // ================================================================ entrada
+  private cafeOpen = false;
+  private cafeSound = load("movtec-cafe-sound", true);
+  private cafeAudio: AudioContext | null = null;
+  private stopCafeSound?: () => void;
+  private playing = false;
+  private wardrobeOpen = false;
+  private runMode = false;
+
+  private nearFurniture(kind: Furn["kind"]) {
+    return FURNITURE.find(f => {
+      if (f.kind !== kind || !this.canEnter(zoneOfTile(Math.floor(f.x), Math.floor(f.y)))) return false;
+      const dx = Math.max(0, f.x * TILE - this.me.x, this.me.x - (f.x + f.w) * TILE);
+      const dy = Math.max(0, f.y * TILE - this.me.y, this.me.y - (f.y + f.h) * TILE);
+      return Math.hypot(dx, dy) <= 24;
+    });
+  }
+
+  private pointOnFurniture(p: Point, kind: Furn["kind"]) {
+    return FURNITURE.some(f => f.kind === kind && p.x >= f.x * TILE && p.x < (f.x + f.w) * TILE
+      && p.y >= f.y * TILE - (kind === "counter" ? 28 : 12) && p.y < (f.y + f.h) * TILE);
+  }
+
+  private interaction(): OfficeInteraction | undefined {
+    if (this.me.sitting) return "stand";
+    if (this.nearFurniture("counter")) return "coffee";
+    if (this.nearFurniture("pingpong")) return "pong";
+    const seat = seatAt(this.me, 30);
+    if (seat && this.canEnter(zoneAt(seat))) return "sit";
+  }
+
+  private standUp() {
+    if (!this.me.sitting) return;
+    this.me.sitting = false;
+    if (this.seatExit) Object.assign(this.me, this.seatExit);
+    else this.me.y -= 6;
+    this.seatExit = null;
+  }
+
+  interact() {
+    if (this.playing || this.cafeOpen || this.consuming() || (this.me.hugUntil ?? 0) > performance.now()) return;
+    const action = this.interaction();
+    if (!action) return;
+    this.path = [];
+    this.pendingSeat = null;
+    if (action === "stand") this.standUp();
+    if (action === "sit") {
+      const seat = seatAt(this.me, 30);
+      if (seat) this.walkTo(seat, false, seat);
+    }
+    if (action === "coffee") {
+      this.cafeOpen = true;
+      this.keys.clear();
+    }
+    if (action === "pong") {
+      this.playing = true;
+      this.keys.clear();
+    }
+    this.emitUi();
+  }
+
+  private consuming(time = performance.now()) {
+    return !!this.me.order && time - this.me.order.started < CAFE_DURATION;
+  }
+
+  setCafeSound(enabled: boolean) {
+    this.cafeSound = enabled;
+    save("movtec-cafe-sound", enabled);
+    if (!enabled) this.stopCafeSound?.();
+    this.emitUi();
+  }
+
+  private cafeEffect(item: CafeItem, volume: number, local = false) {
+    if (!this.cafeSound || !volume) return;
+    try {
+      const ctx = this.session.audioCtx ?? this.cafeAudio ?? (local ? (this.cafeAudio = new AudioContext()) : null);
+      if (!ctx) return;
+      const play = () => {
+        if (!this.cafeSound || ctx.state !== "running") return;
+        this.stopCafeSound?.();
+        this.stopCafeSound = playCafeSound(ctx, item.sound, volume);
+      };
+      if (ctx.state === "suspended" && local) void ctx.resume().then(play).catch(() => {});
+      else play();
+    } catch { /* jogo segue quando o navegador bloqueia áudio */ }
+  }
+
+  closeCafe() {
+    this.cafeOpen = false;
+    this.keys.clear();
+    this.emitUi();
+  }
+
+  orderCafe(item: CafeItem) {
+    if (!this.cafeOpen || !this.nearFurniture("counter")) return;
+    this.me.dir = "down";
+    this.me.order = { item, started: performance.now() };
+    this.cafeEffect(item, 1, true);
+    this.broadcast("cafe", { id: this.myId, item: item.id });
+    this.closeCafe();
+  }
+
+  toggleRun() {
+    this.runMode = !this.runMode;
+    this.emitUi();
+  }
+
+  closePong() {
+    this.playing = false;
+    this.keys.clear();
+    this.emitUi();
+  }
+
+  setWardrobeOpen(open: boolean) {
+    this.wardrobeOpen = open;
+    if (open) {
+      this.clearKeys();
+      this.path = [];
+      this.pendingSeat = null;
+    }
+  }
+
   private onKeyDown = (e: KeyboardEvent) => {
-    this.keys.add(e.key.toLowerCase());
+    if (this.wardrobeOpen) return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
+    if (this.cafeOpen || this.consuming()) return;
+    if (this.playing) {
+      if (e.key === "Escape") this.closePong();
+      if (e.key.startsWith("Arrow")) e.preventDefault();
+      return;
+    }
+    const key = e.key.toLowerCase();
+    if (!e.repeat && key === "e") this.interact();
+    if (!e.repeat && key === "f") this.wave();
+    this.keys.add(key);
     if (e.key.startsWith("Arrow")) e.preventDefault();
   };
+  private clearKeys = () => this.keys.clear();
   private onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.key.toLowerCase());
 
   private onPointerDown = (e: PointerEvent) => {
-    const r = this.canvas.getBoundingClientRect();
-    const target = {
-      x: (e.clientX - r.left - this.view.ox) / this.view.scale,
-      y: (e.clientY - r.top - this.view.oy) / this.view.scale,
-    };
-    this.path = findPath(this.me, target);
-    this.click = { ...target, t: performance.now() };
+    if (this.playing || this.cafeOpen || this.consuming() || (this.me.hugUntil ?? 0) > performance.now()) return;
+    if (e.isPrimary) this.pointers.clear();
+    this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.pointers.size === 2) {
+      const [a, b] = [...this.pointers.values()];
+      this.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+      this.drag = null;
+      return;
+    }
+    if (this.pointers.size > 2) return;
+    // ainda não sabe se é toque (andar) ou arrastar (mover a vista): decide no movimento/soltar
+    const from = this.camFree ?? this.scene.lookingAt();
+    this.drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, cx: from.x, cy: from.y, moved: false };
   };
 
-  // ---------------------------------------------------------------- loop
-  private loop = (t: number) => {
-    const dt = Math.min(0.05, (t - this.lastFrame) / 1000);
-    this.lastFrame = t;
-    this.step(dt);
-    this.sendPos(false);
-    this.updateVoice();
-    this.computeView();
-    const visible = [...this.others.values()].filter((o) => o.hasPos);
-    drawScene(this.ctx, this.canvas, this.view, this.me, visible, this.click, t);
+  private onPointerMove = (e: PointerEvent) => {
+    if (!this.pointers.has(e.pointerId)) return;
+    this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.pointers.size === 2 && this.pinchDist > 0) {
+      const [a, b] = [...this.pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (Math.abs(d - this.pinchDist) > 4) {
+        this.zoomBy(d / this.pinchDist);
+        this.pinchDist = d;
+      }
+      return;
+    }
+    const g = this.drag;
+    if (!g || g.id !== e.pointerId) return;
+    const dx = e.clientX - g.sx, dy = e.clientY - g.sy;
+    if (!g.moved && Math.hypot(dx, dy) < 10) return;
+    if (!g.moved) {
+      g.moved = true;
+      if (this.overview) {
+        // arrastou na visão geral: sai dela e começa de onde a câmera está
+        this.overview = false;
+        const at = this.scene.lookingAt();
+        g.cx = at.x; g.cy = at.y;
+      }
+      this.cb.onAvatarClick(null);
+    }
+    const delta = this.scene.floorDelta(dx, dy);
+    this.camFree = {
+      x: Math.max(0, Math.min(COLS * TILE, g.cx - delta.x)),
+      y: Math.max(0, Math.min(ROWS * TILE, g.cy - delta.y)),
+    };
     this.emitUi();
-    this.raf = requestAnimationFrame(this.loop);
   };
+
+  private onPointerUp = (e: PointerEvent) => {
+    const g = this.drag;
+    const wasSingle = this.pointers.size === 1;
+    this.pointers.delete(e.pointerId);
+    if (this.pointers.size < 2) this.pinchDist = 0;
+    if (!g || g.id !== e.pointerId) return;
+    this.drag = null;
+    if (g.moved || !wasSingle || e.type === "pointercancel") return;
+    const rect = this.canvas.getBoundingClientRect();
+    this.handleTap(e.clientX - rect.left, e.clientY - rect.top);
+  };
+
+  /** Toque rápido: pessoa, TV, quadro, mural ou andar até o ponto (e a câmera volta a seguir). */
+  private handleTap(sx: number, sy: number) {
+    const pick = this.scene.pick(sx, sy);
+    if (!pick) return;
+    if (pick.kind === "avatar") {
+      if (pick.id !== this.myId) this.cb.onAvatarClick({ id: pick.id, sx, sy });
+      return;
+    }
+    this.cb.onAvatarClick(null);
+    if (pick.kind === "screen") {
+      if (pick.id === "daily") this.cb.onDailyClick();
+      else this.cb.onScreen(pick.id);
+      return;
+    }
+    if (pick.kind === "board") {
+      this.cb.onBoard(pick.id);
+      return;
+    }
+    if (pick.kind === "mural") {
+      this.cb.onMural();
+      return;
+    }
+    if (pick.kind === "floor" && this.nearFurniture("counter") && this.pointOnFurniture(pick, "counter")) { this.interact(); return; }
+    if (pick.kind === "floor" && this.nearFurniture("pingpong") && this.pointOnFurniture(pick, "pingpong")) { this.interact(); return; }
+    this.camFree = null;
+    this.walkTo(pick.kind === "seat" ? pick.seat : pick, false, pick.kind === "seat" ? pick.seat : null);
+    this.emitUi();
+  }
+
+  /** Volta a câmera pra mim. */
+  recenter() {
+    this.camFree = null;
+    this.overview = false;
+    this.emitUi();
+  }
+
+  private onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    this.zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12);
+  };
+
+  /** Anda até um ponto. Se for numa sala sem permissão, vai até a porta e oferece "pedir pra entrar". */
+  private walkTo(target: Point, stopBeside: boolean, seat: Seat | null = null) {
+    if (this.consuming() || (this.me.hugUntil ?? 0) > performance.now()) return;
+    this.me.order = undefined;
+    this.standUp();
+    this.pendingSeat = null;
+    const z = zoneAt(target);
+    if (!this.canEnter(z) && z.door && zoneAt(this.me).id !== z.id) {
+      this.path = findPath(this.me, z.door.outside, this.allowedTile);
+      this.me.sitting = false;
+      this.promptKnock(z);
+      return;
+    }
+    let approach = target;
+    let path: Point[];
+    if (seat) {
+      const reach = seat.furniture.kind === "sofa" ? 28 : 24;
+      const candidates = [[0,reach],[0,-reach],[reach,0],[-reach,0]]
+        .map(([dx,dy]) => ({x:seat.cx+dx, y:seat.cy+dy}))
+        .filter(p => !isBlocked(p.x,p.y,this.allowedTile))
+        .sort((a,b) => Math.hypot(a.x-this.me.x,a.y-this.me.y)-Math.hypot(b.x-this.me.x,b.y-this.me.y));
+      path = [];
+      for (const p of candidates) {
+        const route = clearSegment(this.me,p,this.allowedTile) ? [p] : findPath(this.me,p,this.allowedTile);
+        const end = route[route.length-1];
+        if (!end || Math.hypot(end.x-p.x,end.y-p.y)>1) continue;
+        approach = p;
+        path = route;
+        break;
+      }
+      if (!path.length) { this.path = []; return; }
+    } else path = findPath(this.me,target,this.allowedTile);
+    if (stopBeside && path.length) {
+      const end = path[path.length - 1];
+      const beforeEnd = path[path.length - 2] ?? this.me;
+      const dx = end.x - beforeEnd.x, dy = end.y - beforeEnd.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 24) path[path.length - 1] = { x: end.x - dx / d * 24, y: end.y - dy / d * 24 };
+      else path.pop();
+    }
+    this.path = path;
+    if (seat && !isBlocked(approach.x, approach.y, this.allowedTile)) {
+      this.pendingSeat = { seat, approach };
+      if (!path.length) this.arriveAtSeat();
+    }
+  }
+
+  private arriveAtSeat() {
+    const pending = this.pendingSeat;
+    this.pendingSeat = null;
+    if (!pending) return;
+    const { seat: s, approach } = pending;
+    if (Math.hypot(approach.x - this.me.x, approach.y - this.me.y) > 2 ||
+      !this.canEnter(zoneAt(s)) || [...this.others.values()].some(o => o.sitting && Math.hypot(o.tx - s.x, o.ty - s.y) < 8)) return;
+    this.seatExit = { x: this.me.x, y: this.me.y };
+    this.me.x = s.x;
+    this.me.y = s.y;
+    this.me.dir = s.facing;
+    this.me.sitting = true;
+    this.me.running = false;
+    this.me.moving = false;
+    this.sendPos(true);
+  }
+
+  /** Usado nos testes automáticos. */
+  debugWalk(x: number, y: number) {
+    this.walkTo({ x, y }, false);
+  }
+  debugState() {
+    return { me: { ...this.me }, zone: zoneAt(this.me).id, others: [...this.others.values()].map((o) => ({ name: o.name, x: o.tx, y: o.ty, sitting: o.sitting })), music: this.music, tvs: Object.keys(this.tvs), boards: Object.fromEntries(Object.entries(this.boards).map(([k, v]) => [k, v.strokes.length])) };
+  }
+
+  // ================================================================ loop
+  private loop = (t: number) => {
+    this.raf = requestAnimationFrame(this.loop);
+    const dt = Math.min(0.1, (t - this.lastFrame) / 1000);
+    this.lastFrame = t;
+    try {
+      this.step(dt);
+      this.sendPos(false);
+      this.scene.setCamera(this.camFree ?? this.me, this.userZoom, this.overview, !!this.drag?.moved);
+      this.scene.render(this.avatarStates(), t);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  private avatarStates(): AvatarState[] {
+    const list: AvatarState[] = [];
+    const push = (a: Avatar, isMe: boolean) =>
+      list.push({
+        id: a.id, x: a.x, y: a.y, dir: a.dir, sitting: a.sitting, moving: a.moving, running: a.running, travel: a.travel, hugUntil: a.hugUntil, hugWith: a.hugWith, look: a.look, name: a.name,
+        status: a.status, muted: a.muted, speaking: a.speaking, bubble: a.bubble, waveUntil: a.waveUntil, order: a.order, isMe,
+      });
+    push(this.me, true);
+    for (const o of this.others.values()) if (o.hasPos) push(o, false);
+    return list;
+  }
 
   private step(dt: number) {
-    const k = this.keys;
+    const k = this.keys, me = this.me;
     let vx = (k.has("arrowright") || k.has("d") ? 1 : 0) - (k.has("arrowleft") || k.has("a") ? 1 : 0);
     let vy = (k.has("arrowdown") || k.has("s") ? 1 : 0) - (k.has("arrowup") || k.has("w") ? 1 : 0);
-    const me = this.me;
+    let before = { x: me.x, y: me.y };
+    const hugging = (me.hugUntil ?? 0) > performance.now();
+    if (hugging) vx = vy = 0;
+    const sprint = this.runMode || k.has("shift");
+    const speed = SPEED * (sprint ? RUN_MULTIPLIER : 1);
 
     if (vx || vy) {
       this.path = [];
+      if (this.camFree) { this.camFree = null; this.emitUi(); }
+      this.pendingSeat = null;
+      this.standUp();
+      before = { x: me.x, y: me.y };
+      const ground = this.scene.floorDelta(vx, vy);
+      vx = ground.x; vy = ground.y;
       const n = Math.hypot(vx, vy);
-      vx = (vx / n) * SPEED * dt;
-      vy = (vy / n) * SPEED * dt;
-      if (!isBlocked(me.x + vx, me.y)) me.x += vx;
-      if (!isBlocked(me.x, me.y + vy)) me.y += vy;
-    } else if (this.path.length) {
-      const target = this.path[0];
-      const dx = target.x - me.x, dy = target.y - me.y;
-      const d = Math.hypot(dx, dy), s = SPEED * dt;
-      if (d <= s) {
-        me.x = target.x;
-        me.y = target.y;
-        this.path.shift();
-      } else {
-        me.x += (dx / d) * s;
-        me.y += (dy / d) * s;
+      vx = (vx / n) * speed * dt;
+      vy = (vy / n) * speed * dt;
+      const b2 = { x: me.x, y: me.y };
+      if (vx && clearSegment(me, {x: me.x + vx, y: me.y}, this.allowedTile)) me.x += vx;
+      if (vy && clearSegment(me, {x: me.x, y: me.y + vy}, this.allowedTile)) me.y += vy;
+      if (me.x === b2.x && me.y === b2.y) {
+        const ahead = zoneAt({ x: me.x + Math.sign(vx) * 20, y: me.y + Math.sign(vy) * 20 });
+        if (!this.canEnter(ahead) && performance.now() - this.lastKnockPromptAt > 1500) {
+          this.lastKnockPromptAt = performance.now();
+          this.promptKnock(ahead);
+        }
       }
+    } else if (this.path.length && !hugging) {
+      let remaining = speed * dt;
+      while (this.path.length && remaining > 0) {
+        const target = this.path[0];
+        const dx = target.x - me.x, dy = target.y - me.y;
+        const distance = Math.hypot(dx, dy);
+        const amount = Math.min(distance, remaining);
+        const next = distance ? { x: me.x + dx / distance * amount, y: me.y + dy / distance * amount } : target;
+        if (!clearSegment(me, next, this.allowedTile)) {
+          this.path = [];
+          this.pendingSeat = null;
+          break;
+        }
+        Object.assign(me, next);
+        remaining -= amount;
+        if (amount === distance) this.path.shift();
+      }
+      if (!this.path.length) this.arriveAtSeat();
     }
+    const mdx = me.x - before.x, mdy = me.y - before.y;
+    const distance = Math.hypot(mdx, mdy);
+    me.moving = !me.sitting && distance > .01;
+    me.running = me.moving && sprint;
+    me.travel = me.moving ? (me.travel ?? 0) + distance : 0;
+    if (me.moving) me.dir = dirOf(mdx, mdy, me.dir);
 
-    const ease = Math.min(1, dt * 10);
+    const ease = Math.min(1, dt * 9);
     for (const o of this.others.values()) {
       if (!o.hasPos) continue;
-      o.x += (o.tx - o.x) * ease;
-      o.y += (o.ty - o.y) * ease;
+      const dx = o.tx - o.x, dy = o.ty - o.y;
+      o.moving = !o.sitting && Math.abs(dx) + Math.abs(dy) > 1;
+      o.travel = o.moving ? (o.travel ?? 0) + Math.hypot(dx, dy) * ease : 0;
+      o.x += dx * ease;
+      o.y += dy * ease;
     }
   }
 
   private updateVoice() {
     for (const [id, o] of this.others) {
-      const volume = o.hasPos ? audibility(this.me, o) : 0;
-      this.voice.setProximity(id, volume, this.muted);
-      o.speaking = volume > 0 && this.voice.level(id) > SPEAKING_LEVEL;
+      const volume = o.hasPos ? audibility(this.me, { x: o.tx, y: o.ty, status: o.status }) : 0;
+      this.voice.setProximity(id, volume, this.me.muted);
+      o.speaking = volume > 0 && this.voice.level(id) > 0.02;
     }
-    this.me.speaking = !this.muted && audioLevel(this.localAnalyser) > SPEAKING_LEVEL;
+    this.me.speaking = !this.me.muted && this.me.status === "disponivel" && audioLevel(this.localAnalyser) > SPEAKING_LEVEL;
   }
 
-  private resize() {
-    const r = this.canvas.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    this.canvas.width = Math.round(r.width * dpr);
-    this.canvas.height = Math.round(r.height * dpr);
+  // ================================================================ telas (TVs e quadros)
+  private redrawAllScreens() {
+    this.drawDaily();
+    this.drawLazer();
+    for (const s of SCREENS) if (s.kind === "team") this.drawTv(s.id);
+    for (const b of BOARDS) this.drawBoard(b.id);
+    this.drawMural();
   }
 
-  private computeView() {
-    const r = this.canvas.getBoundingClientRect();
-    const fit = Math.min(r.width / WORLD_W, r.height / WORLD_H);
-    if (fit >= 0.8) {
-      // tela grande: mapa inteiro centralizado
-      this.view = { scale: fit, ox: (r.width - WORLD_W * fit) / 2, oy: (r.height - WORLD_H * fit) / 2 };
-      return;
+  /** Mural de cortiça: título em faixa de madeira e cartões com pino, nome e endereço. */
+  private drawMural() {
+    const all = this.mural.items;
+    const MAX = 6;
+    const items = all.slice(-MAX).reverse(); // mais novos primeiro
+    for (const m of MURALS) {
+      this.scene.drawScreen("mural:" + m.id, (ctx, w, h) => {
+        // cortiça
+        ctx.fillStyle = "#c99a62";
+        ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 2600; i++) {
+          ctx.fillStyle = ["#b8864f", "#d8ad78", "#bf8f58"][i % 3];
+          ctx.fillRect((i * 131) % w, (i * 71 + (i >> 3)) % h, 3, 3);
+        }
+        // faixa do título
+        const head = h * 0.17;
+        ctx.fillStyle = "#5b3420";
+        ctx.fillRect(0, 0, w, head);
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = `800 ${Math.round(head * 0.5)}px system-ui, sans-serif`;
+        ctx.fillText(`📌 ${m.name}`, w / 2, head / 2 + 2);
+
+        if (!items.length) {
+          ctx.fillStyle = "#fef3c7";
+          const bw = w * 0.7, bh = h * 0.4;
+          ctx.fillRect((w - bw) / 2, head + (h - head - bh) / 2, bw, bh);
+          ctx.fillStyle = "#3b2414";
+          ctx.font = `700 ${Math.round(h * 0.07)}px system-ui, sans-serif`;
+          ctx.fillText("Toque aqui pra pregar", w / 2, head + (h - head) / 2 - h * 0.04);
+          ctx.fillText("o primeiro link 🔗", w / 2, head + (h - head) / 2 + h * 0.05);
+          return;
+        }
+        const cols = 2, rows = 3, pad = w * 0.035;
+        const cw = (w - pad * (cols + 1)) / cols;
+        const ch = (h - head - pad * (rows + 1)) / rows;
+        items.forEach((it, i) => {
+          const c = i % cols, r = Math.floor(i / cols);
+          const x = pad + c * (cw + pad), y = head + pad + r * (ch + pad);
+          ctx.save();
+          ctx.translate(x + cw / 2, y + ch / 2);
+          ctx.rotate((((i * 37) % 7) - 3) * 0.01);
+          ctx.fillStyle = "#00000040";
+          ctx.fillRect(-cw / 2 + 5, -ch / 2 + 6, cw, ch);
+          ctx.fillStyle = it.color;
+          ctx.fillRect(-cw / 2, -ch / 2, cw, ch);
+          // pino
+          ctx.fillStyle = "#dc2626";
+          ctx.beginPath();
+          ctx.arc(0, -ch / 2 + ch * 0.1, ch * 0.07, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#ffffff88";
+          ctx.beginPath();
+          ctx.arc(-ch * 0.02, -ch / 2 + ch * 0.08, ch * 0.025, 0, Math.PI * 2);
+          ctx.fill();
+          // texto
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#1f2130";
+          ctx.font = `800 ${Math.round(ch * 0.24)}px system-ui, sans-serif`;
+          const label = (it.url ? "🔗 " : "📝 ") + it.title;
+          ctx.fillText(label.length > 20 ? label.slice(0, 19) + "…" : label, 0, ch * 0.02, cw * 0.92);
+          ctx.font = `600 ${Math.round(ch * 0.15)}px system-ui, sans-serif`;
+          ctx.fillStyle = "#475569";
+          const sub = it.url ? it.url.replace(/^https?:\/\//, "").replace(/\/$/, "") : `por ${it.by}`;
+          ctx.fillText(sub.length > 26 ? sub.slice(0, 25) + "…" : sub, 0, ch * 0.3, cw * 0.92);
+          ctx.restore();
+        });
+        if (all.length > MAX) {
+          ctx.fillStyle = "#5b3420";
+          ctx.font = `700 ${Math.round(h * 0.05)}px system-ui, sans-serif`;
+          ctx.textAlign = "right";
+          ctx.fillText(`+${all.length - MAX} no mural 📌`, w - pad, h - pad * 0.4);
+        }
+      });
     }
-    // celular: câmera segue o bonequinho
-    const scale = Math.max(0.8, Math.min(1.3, r.height / (9 * TILE)));
-    const vw = r.width / scale, vh = r.height / scale;
-    const cx = WORLD_W <= vw ? WORLD_W / 2 : Math.max(vw / 2, Math.min(WORLD_W - vw / 2, this.me.x));
-    const cy = WORLD_H <= vh ? WORLD_H / 2 : Math.max(vh / 2, Math.min(WORLD_H - vh / 2, this.me.y));
-    this.view = { scale, ox: r.width / 2 - cx * scale, oy: r.height / 2 - cy * scale };
   }
 
+  private image(src: string, cors: boolean, onload: () => void): HTMLImageElement | null {
+    const cached = this.images.get(src);
+    if (cached) return cached.complete && cached.naturalWidth ? cached : null;
+    const img = new Image();
+    if (cors) img.crossOrigin = "anonymous";
+    img.onload = onload;
+    img.src = src;
+    this.images.set(src, img);
+    return null;
+  }
+
+  private drawDaily() {
+    const d = this.daily;
+    this.scene.drawScreen("daily", (ctx, w, h) => {
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, "#1e1b4b");
+      g.addColorStop(1, "#4c1d95");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `800 ${Math.round(h * 0.2)}px system-ui, sans-serif`;
+      ctx.fillText(`🎥 ${d.title}`, w / 2, h * 0.42);
+      ctx.font = `600 ${Math.round(h * 0.11)}px system-ui, sans-serif`;
+      ctx.fillStyle = "#c4b5fd";
+      if (d.time) ctx.fillText(d.time, w / 2, h * 0.6);
+      ctx.fillStyle = d.url ? "#86efac" : "#ddd6fe";
+      ctx.font = `600 ${Math.round(h * 0.1)}px system-ui, sans-serif`;
+      ctx.fillText(d.url ? "▶ toque aqui para entrar no Meet" : "toque aqui para adicionar o link do Meet", w / 2, h * 0.82);
+    });
+  }
+
+  private drawTv(zoneId: string) {
+    const tv = this.tvs[zoneId];
+    const name = zoneById(zoneId)?.name ?? "";
+    const img = tv ? this.image(tv.img, false, () => this.drawTv(zoneId)) : null;
+    this.scene.drawScreen(zoneId, (ctx, w, h) => {
+      ctx.fillStyle = "#111827";
+      ctx.fillRect(0, 0, w, h);
+      if (img) {
+        const s = Math.max(w / img.width, h / img.height);
+        ctx.drawImage(img, (w - img.width * s) / 2, (h - img.height * s) / 2, img.width * s, img.height * s);
+        return;
+      }
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, "#0f172a");
+      g.addColorStop(1, "#1e3a8a");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `800 ${Math.round(h * 0.16)}px system-ui, sans-serif`;
+      ctx.fillText(name, w / 2, h * 0.45);
+      ctx.fillStyle = "#93c5fd";
+      ctx.font = `600 ${Math.round(h * 0.09)}px system-ui, sans-serif`;
+      ctx.fillText("📷 toque para colocar a foto da equipe", w / 2, h * 0.68);
+    });
+  }
+
+  private drawLazer() {
+    const m = this.music;
+    const thumb = m?.videoId ? this.image(`https://i.ytimg.com/vi/${m.videoId}/hqdefault.jpg`, true, () => this.drawLazer()) : null;
+    this.scene.drawScreen("lazer", (ctx, w, h) => {
+      ctx.fillStyle = "#0b0b12";
+      ctx.fillRect(0, 0, w, h);
+      if (thumb) {
+        const s = Math.max(w / thumb.width, h / thumb.height);
+        ctx.drawImage(thumb, (w - thumb.width * s) / 2, (h - thumb.height * s) / 2, thumb.width * s, thumb.height * s);
+      } else {
+        const g = ctx.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, "#7c3aed");
+        g.addColorStop(1, "#db2777");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+      }
+      ctx.fillStyle = "#00000088";
+      ctx.fillRect(0, h * 0.72, w, h * 0.28);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `700 ${Math.round(h * 0.1)}px system-ui, sans-serif`;
+      const now = m?.videoId ? `🎵 ${m.title || "Tocando"} · ${m.by}` : "🎵 Toque aqui pra colocar uma música do YouTube";
+      ctx.fillText(now.length > 48 ? now.slice(0, 47) + "…" : now, w / 2, h * 0.85);
+      if (m?.videoId && m.queue.length) {
+        ctx.font = `600 ${Math.round(h * 0.065)}px system-ui, sans-serif`;
+        ctx.fillStyle = "#e9d5ff";
+        const nx = `Próxima: ${m.queue[0].title || "música de " + m.queue[0].by}${m.queue.length > 1 ? ` (+${m.queue.length - 1})` : ""}`;
+        ctx.fillText(nx.length > 60 ? nx.slice(0, 59) + "…" : nx, w / 2, h * 0.95);
+      }
+    });
+  }
+
+  private drawBoard(id: string) {
+    const b = this.board(id);
+    this.scene.drawScreen("board:" + id, (ctx, w, h) => drawBoardOn(ctx, w, h, b.strokes));
+  }
+
+  // ================================================================ interface
   private emitUi() {
-    const nearby = [...this.others.entries()]
-      .filter(([, o]) => o.hasPos && audibility(this.me, o) > 0)
-      .map(([id, o]) => ({ name: o.name, voice: this.voice.state(id) }));
+    const meZone = zoneAt(this.me);
+    const people: PersonInfo[] = [
+      {
+        id: this.myId, name: this.me.name, look: this.me.look, team: this.me.team, status: this.me.status,
+        muted: this.me.muted, zone: meZone.name, inPrivate: !!meZone.private, nearby: false, voice: null, isMe: true,
+      },
+    ];
+    for (const [id, o] of this.others) {
+      const pos = { x: o.tx, y: o.ty };
+      const z = o.hasPos ? zoneAt(pos) : null;
+      people.push({
+        id, name: o.name, look: o.look, team: o.team, status: o.status, muted: o.muted,
+        zone: z?.name ?? "…", inPrivate: !!z?.private,
+        nearby: o.hasPos && audibility(this.me, { ...pos, status: o.status }) > 0,
+        voice: this.voice.state(id), isMe: false,
+      });
+    }
+    const tvInfo: OfficeUiState["tvInfo"] = {};
+    for (const [k, v] of Object.entries(this.tvs)) tvInfo[k] = { by: v.by, updatedAt: v.updatedAt };
     const ui: OfficeUiState = {
-      online: this.online,
-      reconnecting: this.reconnecting,
-      nearby,
-      inMeeting: inMeeting(this.me),
-      muted: this.muted,
-      hasMic: !!this.session.stream,
-      needTap: this.needTap,
+      online: this.online, reconnecting: this.reconnecting, people,
+      interaction: this.consuming() ? undefined : this.interaction(), playing: this.playing,
+      cafeOpen: this.cafeOpen, cafeSound: this.cafeSound, runMode: this.runMode,
+      zone: meZone.name, inPrivate: !!meZone.private, status: this.me.status,
+      muted: this.me.muted, hasMic: !!this.session.stream, needTap: this.needTap,
+      zoneId: meZone.id, overview: this.overview, daily: this.daily, myTeam: this.me.team,
+      music: this.music, tvInfo, mural: this.mural.items,
+      freeCam: !!this.camFree,
+      myDesk: (() => { const id = this.myDeskId(); return id ? this.decorOf(id) : null; })(),
+      deskOwners: Object.fromEntries(Object.values(this.decors).filter((d) => d.owner).map((d) => [d.deskId, d.ownerName])),
     };
     const key = JSON.stringify(ui);
     if (key !== this.lastUi) {
       this.lastUi = key;
-      this.onUi(ui);
+      this.cb.onUi(ui);
     }
   }
+}
+
+/** Desenha os traços (0–1000) num canvas de qualquer tamanho. */
+export function drawBoardOn(ctx: CanvasRenderingContext2D, w: number, h: number, strokes: Stroke[]) {
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const s of strokes) {
+    ctx.strokeStyle = s.c;
+    ctx.lineWidth = Math.max(1, (s.w * w) / 1000);
+    ctx.beginPath();
+    for (let i = 0; i + 1 < s.p.length; i += 2) {
+      const x = (s.p[i] / 1000) * w, y = (s.p[i + 1] / 1000) * h;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    if (s.p.length === 2) ctx.lineTo((s.p[0] / 1000) * w + 0.1, (s.p[1] / 1000) * h);
+    ctx.stroke();
+  }
+}
+
+function validMural(x: unknown): x is MuralItem {
+  const m = x as MuralItem;
+  return !!m && typeof m.id === "string" && typeof m.title === "string" && m.title.length <= 60 &&
+    typeof m.url === "string" && (m.url === "" || (isSafeUrl(m.url) && m.url.length <= 400)) &&
+    typeof m.color === "string" && /^#[0-9a-f]{6}$/i.test(m.color) && typeof m.by === "string" && Number.isFinite(m.ts);
+}
+
+function validStroke(s: unknown): s is Stroke {
+  const x = s as Stroke;
+  return !!x && typeof x.id === "string" && /^#[0-9a-f]{6}$/i.test(x.c) && Number.isFinite(x.w) && x.w > 0 && x.w < 60 &&
+    Array.isArray(x.p) && x.p.length <= 400 && x.p.every((n) => Number.isFinite(n));
+}
+
+const LOOK_KEYS = ["skin", "hair", "hairColor", "shirt", "pants"] as const;
+const STATUSES: Status[] = ["disponivel", "focado", "ausente"];
+const TEAM_IDS = TEAMS.map((t) => t.id) as string[];
+
+/** Confere a presença recebida; devolve null se vier de versão antiga ou inválida. */
+function cleanMeta(m: unknown): PresenceMeta | null {
+  const meta = m as Partial<PresenceMeta> | null;
+  if (!meta || typeof meta.name !== "string" || !meta.look || typeof meta.look !== "object") return null;
+  for (const k of LOOK_KEYS) if (!Number.isInteger(meta.look[k])) return null;
+  return {
+    name: meta.name.slice(0, 20),
+    look: normalizeLook(meta.look),
+    team: (TEAM_IDS.includes(meta.team as string) ? meta.team : "helpdesk") as TeamId,
+    status: STATUSES.includes(meta.status as Status) ? (meta.status as Status) : "disponivel",
+    muted: !!meta.muted,
+  };
+}
+
+function dirOf(dx: number, dy: number, prev: Dir): Dir {
+  if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return prev;
+  const xDir = dx > 0 ? "right" : "left";
+  const yDir = dy > 0 ? "down" : "up";
+  const balance = Math.abs(dx) - Math.abs(dy);
+  if (Math.abs(balance) < .08 * Math.max(Math.abs(dx), Math.abs(dy)) && (prev === xDir || prev === yDir)) return prev;
+  return balance > 0 ? xDir : yDir;
 }

@@ -1,0 +1,531 @@
+import { chairModel, solidFurniture } from "./furnitureModels";
+import { block, COS, FLOOR_PITCH, projected, SIN, viewDepth } from "./officeProjection";
+import { defaultDecor, type DeskDecor } from "./decor";
+import { STATUS_COLORS } from "./look";
+import { makeRoomFloor, makeRoomLight, makeWallFaces, rectangle } from "./pixelRoom";
+import { paintCharacter, prop, sprite } from "./pixelSprites";
+import { paintDesk } from "./deskSprite";
+import type { Avatar, Point } from "./types";
+import { BOARDS, DESKS, FURNITURE, HUG_DURATION, MURALS, SCREENS, SEATS, SPACES, TILE, WORLD_H, WORLD_W, ZONES, zoneOfTile,
+  type DeskInfo, type Furn, type Seat } from "./world";
+
+export type AvatarState = Pick<Avatar, "id" | "x" | "y" | "dir" | "sitting" | "moving" | "look" | "name" |
+  "status" | "muted" | "speaking" | "bubble" | "waveUntil" | "order" | "running" | "travel" | "hugUntil" | "hugWith"> & { isMe: boolean };
+type ScenePick =
+  | { kind: "avatar"; id: string }
+  | { kind: "screen"; id: string }
+  | { kind: "board"; id: string }
+  | { kind: "mural"; id: string }
+  | { kind: "seat"; seat: Seat }
+  | ({ kind: "floor" } & Point);
+type Bounds = { x: number; y: number; w: number; h: number };
+type SceneScreen = Bounds & { id: string; kind: "screen" | "board" | "mural"; texture: HTMLCanvasElement };
+const inside = (p: Point, b: Bounds) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+const depth = (f: Furn) => (f.y + f.h) * TILE;
+type Plane = "front" | "east" | "south";
+const CHAIR_HEIGHT = 35;
+const SOFA_HEIGHT = 48;
+const furniture = FURNITURE.filter(f => f.kind !== "rug").sort((a, b) => depth(a) - depth(b));
+const rugs = [...FURNITURE.filter(f => f.kind === "rug"),
+  { x: 45.5, y: 15.35, w: 5, h: 3.65, color: "#536783" },
+  { x: 45, y: 21, w: 6, h: 4, color: "#85729b" }];
+function makeScreen(id: string, kind: SceneScreen["kind"], x: number, w: number, bottom: number, h: number): SceneScreen {
+  const texture = document.createElement("canvas");
+  texture.width = 384;
+  texture.height = Math.round(texture.width * h / w);
+  return { id, kind, x, w, y: bottom - h, h, texture };
+}
+
+export class OfficeScene {
+  private ctx: CanvasRenderingContext2D;
+  private floor = makeRoomFloor();
+  private walls = makeWallFaces(ZONES, [...SCREENS, ...BOARDS]);
+  private light = makeRoomLight();
+  private decors = new Map(DESKS.map(d => [d.id, defaultDecor(d)]));
+  private screens = [
+    ...SCREENS.map(s => makeScreen(s.id, "screen", s.x * TILE, s.w * TILE, (s.wallRow + 1) * TILE + 1, s.w > 4 ? 43 : 32)),
+    ...BOARDS.map(b => makeScreen("board:" + b.id, "board", b.x * TILE, b.w * TILE, (b.wallRow + 1) * TILE + 1, 42)),
+    ...MURALS.map(m => makeScreen("mural:" + m.id, "mural", m.x * TILE, m.w * TILE, m.z * TILE, 59)),
+  ];
+  private avatars: AvatarState[] = [];
+  private seatTransitions = new Map<string,{seat: Seat; started: number}>();
+  private tableImages = new Map<Furn,HTMLCanvasElement>();
+  private labels: { element: HTMLDivElement; point: Point; space: boolean }[] = [];
+  private avatarLabels = new Map<string, HTMLDivElement>();
+  private center: Point = { x: WORLD_W / 2, y: WORLD_H / 2 };
+  private width = 1;
+  private height = 1;
+  private scale = 1;
+  private floorScale = FLOOR_PITCH;
+  private density = 1;
+  private overview = false;
+  private first = true;
+
+  constructor(private canvas: HTMLCanvasElement, private overlay: HTMLDivElement) {
+    this.ctx = canvas.getContext("2d", { alpha: false })!;
+    for (const zone of [...ZONES, ...SPACES]) {
+      const space = zone.id.startsWith("m-");
+      const element = document.createElement("div");
+      element.className = space ? "space-label" : "zone-label";
+      element.textContent = zone.name;
+      this.overlay.append(element);
+      this.labels.push({ element, space, point: { x: (zone.x0 + zone.x1 + 1) * TILE / 2,
+        y: (space ? zone.y1 + 1.45 : zone.id === "daily" ? 2.12 : zone.y0 + .8) * TILE } });
+    }
+  }
+
+  resize() {
+    const bounds = this.canvas.getBoundingClientRect();
+    this.width = Math.max(1, bounds.width);
+    this.height = Math.max(1, bounds.height);
+    this.density = Math.min(2, window.devicePixelRatio || 1);
+    this.canvas.width = Math.round(this.width * this.density);
+    this.canvas.height = Math.round(this.height * this.density);
+  }
+
+  setCamera(target: Point, zoom: number, overview: boolean, snap: boolean) {
+    // A câmera acompanha os pés do avatar no plano do escritório.
+    this.floorScale = FLOOR_PITCH;
+    const fit = Math.min(this.width / (WORLD_W*COS + WORLD_H*SIN + 40), this.height / ((WORLD_W*SIN + WORLD_H*COS)*FLOOR_PITCH + 145));
+    const roomScale = Math.min(this.width / 345, this.height / 395, 2);
+    this.scale = overview ? fit : Math.max(fit, roomScale * zoom);
+    const desired = overview ? { x: WORLD_W / 2, y: WORLD_H / 2 } : target;
+    const ease = this.first || snap || overview || this.overview ? 1 : 0.17;
+    this.center.x += (desired.x - this.center.x) * ease;
+    this.center.y += (desired.y - this.center.y) * ease;
+    this.first = false;
+    this.overview = overview;
+  }
+  dragScale() { return { x: 1 / this.scale, y: 1 / (this.scale * this.floorScale) }; }
+  floorDelta(dx: number, dy: number) {
+    const k = this.dragScale();
+    return { x: COS * dx*k.x + SIN * dy*k.y, y: -SIN * dx*k.x + COS * dy*k.y };
+  }
+  lookingAt() { return { ...this.center }; }
+  setDeskKit(desk: DeskInfo, decor: DeskDecor) { this.decors.set(desk.id, decor); }
+
+  drawScreen(id: string, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void) {
+    const texture = this.screens.find(s => s.id === id)?.texture;
+    if (texture) draw(texture.getContext("2d")!, texture.width, texture.height);
+  }
+
+  private project(p: Point, elevation = 0) {
+    const dx = p.x-this.center.x, dy = p.y-this.center.y;
+    return { x: this.width/2 + (COS*dx-SIN*dy)*this.scale,
+      y: this.height/2 + (FLOOR_PITCH*viewDepth(dx,dy)-elevation)*this.scale };
+  }
+
+  private hits(cursor: Point, x: number, bottom: number, width: number, height: number, plane: Plane) {
+    const center = this.project({x, y:bottom});
+    const horizontal = plane === "east" ? COS : 1;
+    const offset = (cursor.x-center.x)/(this.scale*horizontal);
+    const rise = (center.y-cursor.y)/this.scale + (plane === "east" ? SIN*FLOOR_PITCH*offset : 0);
+    return Math.abs(offset) <= width/2 && rise >= 0 && rise <= height;
+  }
+
+  pick(sx: number, sy: number): ScenePick | null {
+    for (const a of [...this.avatars].reverse()) {
+      if (a.isMe) continue;
+      const label = this.avatarLabels.get(a.id)?.getBoundingClientRect();
+      const bounds = this.canvas.getBoundingClientRect();
+      if (label && inside({ x: sx + bounds.left, y: sy + bounds.top }, { x: label.left, y: label.top, w: label.width, h: label.height })) return { kind: "avatar", id: a.id };
+    }
+    const cursor = { x: sx, y: sy };
+    const delta = this.floorDelta(sx - this.width / 2, sy - this.height / 2);
+    const p = { x: this.center.x + delta.x, y: this.center.y + delta.y };
+    for (const a of [...this.avatars].reverse()) {
+      if (!a.isMe && this.hits(cursor, a.x, a.y + 2, 34, a.sitting ? 44 : 52,"front"))
+        return { kind: "avatar", id: a.id };
+    }
+    for (const s of this.screens) {
+      if (this.hits({x:sx,y:sy+(s.kind==="mural" ? 0 : 13*this.scale)},s.x+s.w/2,s.y+s.h,s.w,s.h,"east")) return { kind: s.kind, id: s.id.split(":").pop()! };
+    }
+    for (const f of [...furniture].reverse()) {
+      const chair = f.kind === "chair";
+      const sofa = f.kind === "sofa";
+      const counter = f.kind === "counter";
+      const pong = f.kind === "pingpong";
+      if (!chair && !sofa && !counter && !pong) continue;
+      const w = chair ? 30 : f.w * TILE;
+      const x = (f.x + f.w / 2) * TILE;
+      const h = chair ? CHAIR_HEIGHT : sofa ? SOFA_HEIGHT : counter ? 57 : 72;
+      if (counter || pong || sofa) {
+        const surfaceHeight=sofa ? 14 : 30;
+        const surface=this.floorDelta(sx-this.width/2,sy-this.height/2+surfaceHeight*this.scale);
+        const wx=this.center.x+surface.x, wy=this.center.y+surface.y;
+        if (wx>=f.x*TILE && wx<(f.x+f.w)*TILE && wy>=f.y*TILE && wy<depth(f))
+        {
+          if (sofa) {
+            const seat=SEATS.filter(s=>s.furniture===f).sort((a,b)=>Math.abs(a.cx-wx)-Math.abs(b.cx-wx))[0];
+            if(seat) return {kind:"seat",seat};
+          }
+          return {kind:"floor",x:wx,y:wy};
+        }
+      }
+      if ((chair && Math.hypot(p.x-x,p.y-(depth(f)-f.h*TILE/2))<=10) || this.hits(cursor,x,depth(f)-(chair ? f.h*TILE/2 : 0),w,h,chair ? "front":"east")) {
+        if (chair || sofa) {
+          const seat = SEATS.filter(s => s.furniture === f).reduce<Seat | null>((best, s) =>
+            !best || Math.abs(s.cx - p.x) < Math.abs(best.cx - p.x) ? s : best, null);
+          if (seat) return { kind: "seat", seat };
+        }
+        return { kind: "floor", x, y: (f.y + f.h / 2) * TILE };
+      }
+    }
+    return inside(p, { x: 0, y: 0, w: WORLD_W, h: WORLD_H }) ? { kind: "floor", ...p } : null;
+  }
+
+  private paintCounter(f: Furn) {
+    const ctx=this.ctx, scale=this.scale*this.density;
+    const x=f.x*TILE, y=f.y*TILE, w=f.w*TILE, d=f.h*TILE, h=30;
+    const plane = (wx:number,wy:number,z:number,ax:number,ay:number,bx:number,by:number) => {
+      const p=this.project({x:wx,y:wy},z);
+      ctx.setTransform(scale*ax,scale*ay,scale*bx,scale*by,p.x*this.density,p.y*this.density);
+    };
+    const cabinets = (length:number, dark:boolean) => {
+      rectangle(ctx,dark ? "#805738" : "#ad7851",0,0,length,h);
+      for(let offset=0;offset<length;offset+=16) {
+        rectangle(ctx,"#684a35",offset+1,3,14,17);
+        rectangle(ctx,dark ? "#926448" : "#bc8960",offset+2,4,12,15);
+        rectangle(ctx,"#e3bb86",offset+4,6,7,1);
+        rectangle(ctx,"#59493e",offset+5,7,6,1);
+      }
+      rectangle(ctx,"#594836",0,h-3,length,3);
+      rectangle(ctx,"#e0c9ae",0,0,length,2);
+    };
+    ctx.save();
+    plane(x,y+d,h,COS,SIN*FLOOR_PITCH,0,1); cabinets(w,false);
+    plane(x+w,y,h,-SIN,COS*FLOOR_PITCH,0,1); cabinets(d,true);
+    plane(x,y,h,COS,SIN*FLOOR_PITCH,-SIN,COS*FLOOR_PITCH);
+    rectangle(ctx,"#e8d8c2",0,0,w,d);
+    rectangle(ctx,"#f5e7ce",0,0,w,2);
+    for(let i=5;i<w*d/15;i+=5) rectangle(ctx,"#b9aa963e",(i*13)%w,(i*17)%d,2,1);
+    if(w>d) {
+      rectangle(ctx,"#aa9680",55,6,28,18);
+      rectangle(ctx,"#d3dad5",56,6,26,16);
+      rectangle(ctx,"#687b78",58,8,22,12);
+      rectangle(ctx,"#8eaaa6",60,11,19,9);
+      rectangle(ctx,"#536463",67,15,3,2);
+      plane(x+68,y+6,h,1,0,0,1);
+      rectangle(ctx,"#596866",-1,-8,3,9);
+      rectangle(ctx,"#c6d3c9",0,-9,7,2);
+      rectangle(ctx,"#a8b8b0",5,-8,2,4);
+      plane(x+20,y+18,h,1,0,0,1); prop(ctx,"espresso",0,0,29,30);
+    } else {
+      plane(x+15,y+d-15,h,1,0,0,1); prop(ctx,"cafe-cheesebread",0,0,19,12);
+      plane(x+16,y+14,h,1,0,0,1); prop(ctx,"cafe-latte",0,0,10,12);
+    }
+    ctx.restore();
+  }
+
+  private paintShelf(f: Furn) {
+    const ctx=this.ctx, side=f.facing==="right", art=sprite("shelf");
+    const length=(side ? f.h : f.w)*TILE-6;
+    const width=side ? 12 : length, span=side ? length : 12;
+    const left=-f.w*TILE/2+3, back=-f.h*TILE+3, h=39;
+    block(ctx,left,back,width,span,0,h,"#ac8868","#684b39","#795740");
+    if (!art) return;
+    const [x,y]=projected(side ? left+width : left,side ? back : back+span,h);
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.transform(side ? -SIN : COS,(side ? COS : SIN)*FLOOR_PITCH,0,1,0,0);
+    ctx.drawImage(art,0,1,length,h-1);
+    ctx.restore();
+  }
+
+  private paintFurniture(f: Furn, backOnly = false) {
+    const ctx = this.ctx;
+    const x = (f.x + f.w / 2) * TILE;
+    const w = f.w * TILE;
+    const y = depth(f) - 3;
+    const executive = zoneOfTile(Math.floor(f.x), Math.floor(f.y)).id === "chefes";
+    const decor = f.id || f.deskId ? this.decors.get((f.id || f.deskId)!) : undefined;
+    if (f.kind === "shelf") {
+      ctx.save();
+      ctx.translate(x,depth(f));
+      this.paintShelf(f);
+      ctx.restore();
+      return;
+    }
+    if (f.kind === "counter") { this.paintCounter(f); return; }
+    if (f.kind === "poster") return; // o mural interativo usa uma textura dinâmica
+    if (f.kind === "desk" && decor) {
+      paintDesk(ctx, decor, x, depth(f), executive);
+      if (decor.ownerName) {
+        const [px,py]=projected(15,-1,19);
+        ctx.save();
+        ctx.translate(x+px,depth(f)+py);
+        ctx.transform(COS,SIN*FLOOR_PITCH,0,1,0,0);
+        rectangle(ctx,"#55473e",-10,-2,20,5);
+        ctx.font="4px sans-serif";
+        ctx.textAlign="center";
+        ctx.fillStyle="#fff3df";
+        ctx.fillText(decor.ownerName,0,2,18);
+        ctx.restore();
+      }
+      return;
+    }
+    if (f.kind==="chair") {
+      ctx.save();
+      ctx.translate(x,depth(f));
+      ctx.translate(...projected(0,-f.h*TILE/2,0));
+      const style=f.seatStyle==="conference" ? "conference" : f.seatStyle==="cafe" ? "cafe" : decor?.chair ?? "padrao";
+      const color=style==="cafe" ? "#a68359" : style==="conference" || executive || style==="executiva" ? "#476253"
+        : style==="gamer" || style==="bola" ? decor?.color ?? "#577488" : "#535c6c";
+      chairModel(ctx,f.facing ?? "up",style,color,backOnly);
+      ctx.restore();
+      return;
+    }
+    if (["plant","bigPlant","beanbag","lamp"].includes(f.kind)) {
+      const key=f.kind==="bigPlant" ? "plant" : f.kind;
+      prop(ctx,key,x,y,f.kind==="bigPlant" ? 40 : w-1,f.kind==="plant" ? 37 : 55);
+      return;
+    }
+    ctx.save();
+    ctx.translate(x,depth(f));
+    ctx.translate(...projected(0,-f.h*TILE/2,0));
+    solidFurniture(ctx,f,w,f.h*TILE,executive,backOnly);
+    ctx.restore();
+
+  }
+
+  // Each vertical strip has its own ground depth. A long table can pass
+  // behind the near chairs and in front of the far chairs in the same frame.
+  private tableSlices(f: Furn) {
+    const w = f.w*TILE, d = f.h*TILE;
+    const cx = (f.x+f.w/2)*TILE, cy = (f.y+f.h/2)*TILE;
+    const halfWidth = Math.ceil((COS*w+SIN*d)/2)+2;
+    const halfDepth = Math.ceil(FLOOR_PITCH*(SIN*w+COS*d)/2)+2;
+    const top = halfDepth + 40;
+    let art = this.tableImages.get(f);
+    if (!art) {
+      art = document.createElement("canvas");
+      art.width = 4*halfWidth;
+      art.height = 2*(top+halfDepth);
+      const brush = art.getContext("2d")!;
+      brush.imageSmoothingEnabled = false;
+      brush.setTransform(2,0,0,2,2*halfWidth,2*top);
+      solidFurniture(brush,f,w,d,zoneOfTile(Math.floor(f.x),Math.floor(f.y)).id === "chefes");
+      if (f.kind !== "meetingTable" || sprite(zoneOfTile(Math.floor(f.x),Math.floor(f.y)).id === "chefes" ? "executive-conference-table" : "conference-table")) this.tableImages.set(f,art);
+    }
+    const image = art;
+    const slices = [];
+    for (let u = -halfWidth; u < halfWidth; u += 12) {
+      const width = Math.min(12,halfWidth-u);
+      const localX = Math.max(-w/2,Math.min(w/2,(u+width/2)/COS));
+      slices.push({ x:cx, anchor:cy, plane:"front", order:viewDepth(cx+localX,cy),
+        paint:()=>this.ctx.drawImage(image,2*(halfWidth+u),0,width*2,image.height,
+          cx+u,cy-top,width,image.height/2) });
+    }
+    return slices;
+  }
+
+  private paintScreen(s: SceneScreen) {
+    const { ctx } = this;
+    if (s.kind !== "mural") ctx.translate(0,-13);
+    const frame = s.kind === "board" ? "whiteboard" : s.kind === "mural" ? "mural" : "tv";
+    const image = sprite(frame);
+    if (image) ctx.drawImage(image, s.x - 3, s.y - 3, s.w + 6, s.h + (s.kind === "mural" ? 12 : 6));
+    const ink = s.kind === "mural" ? "#6a4736" : s.kind === "board" ? "#52606e" : "#141f2d";
+    rectangle(ctx, ink, s.x, s.y, s.w, s.h);
+    ctx.drawImage(s.texture, s.x + 3, s.y + 3, s.w - 6, s.h - 6);
+  }
+
+  render(avatars: AvatarState[], time: number) {
+    this.avatars = avatars.sort((a, b) => a.y - b.y);
+    const ctx = this.ctx;
+    const origin = this.project({ x: 0, y: 0 });
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    rectangle(ctx, "#18232f", 0, 0, this.canvas.width, this.canvas.height);
+    const zoom = this.scale * this.density;
+    const ox = Math.round(origin.x * this.density);
+    const oy = Math.round(origin.y * this.density);
+    ctx.setTransform(zoom*COS, zoom*SIN*FLOOR_PITCH, -zoom*SIN, zoom*COS*FLOOR_PITCH, ox, oy);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.floor, 0, 0);
+    for (const r of rugs) {
+      const x = r.x * TILE, y = r.y * TILE, w = r.w * TILE, h = r.h * TILE;
+      rectangle(ctx, "#222c405f", x + 2, y + 3, w, h);
+      rectangle(ctx, r.color ?? "#776691", x, y, w, h);
+      rectangle(ctx, "#24314355", x + 3, y + 3, w - 6, h - 6);
+      const trimmed = r.color === "#365766" || r.color === "#425e5c";
+      const line = trimmed ? "#e8bc795c" : "#fff2dc13";
+      if (trimmed) {
+        const inset = 7;
+        rectangle(ctx, line, x + inset, y + inset, w - inset * 2, 1);
+        rectangle(ctx, line, x + inset, y + h - inset, w - inset * 2, 1);
+        rectangle(ctx, line, x + inset, y + inset, 1, h - inset * 2);
+        rectangle(ctx, line, x + w - inset, y + inset, 1, h - inset * 2);
+      }
+      for (let row = 10; row < h - 10; row += 6)
+        rectangle(ctx, "#fff2dc0e", x + 10, y + row, w - 20, 1);
+    }
+    ctx.drawImage(this.light, 0, 0);
+    const shadow = (x: number, y: number, rx: number, ry: number, tall = false) => {
+      ctx.fillStyle = "#15233227";
+      ctx.beginPath();
+      ctx.ellipse(x + (tall ? 2 : 1), y + 1, rx + 2, ry + 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#111c2b40";
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    const occupied = new Map<Furn, AvatarState>();
+    const seated = new Map<string, Seat>();
+    for (const avatar of this.avatars) {
+      if (!avatar.sitting) continue;
+      const seat = SEATS.find(s => Math.hypot(avatar.x - s.x, avatar.y - s.y) < 8);
+      if (!seat) continue;
+      seated.set(avatar.id, seat);
+      if (this.seatTransitions.get(avatar.id)?.seat !== seat) {
+        this.seatTransitions.set(avatar.id,{seat, started:time});
+      }
+      if (seat.facing === "up") {
+        const previous = occupied.get(seat.furniture);
+        if (!previous || viewDepth(avatar.x, avatar.y) > viewDepth(previous.x, previous.y)) {
+          occupied.set(seat.furniture, avatar);
+        }
+      }
+    }
+    for (const id of this.seatTransitions.keys()) if (!seated.has(id)) this.seatTransitions.delete(id);
+    for (const f of furniture) {
+      const small = ["chair", "plant", "bigPlant", "lamp"].includes(f.kind);
+      if (f.kind==="shelf") {
+        const side=f.facing==="right";
+        shadow(f.x*TILE+(side ? 10 : f.w*TILE/2), f.y*TILE+(side ? f.h*TILE/2 : 11),
+          side ? 6 : f.w*TILE*.43, side ? f.h*TILE*.45 : 6);
+        continue;
+      }
+      if (["desk","sofa","meetingTable","cafeTable","coffeeTable","pingpong","fridge","server","cabinet","arcade"].includes(f.kind)) {
+        const x=f.x*TILE+3, y=f.y*TILE+3, width=f.w*TILE-6, span=f.h*TILE-6;
+        ctx.fillStyle="#27304225";
+        ctx.beginPath();
+        ctx.moveTo(x,y);
+        ctx.lineTo(x+width,y);
+        ctx.lineTo(x+width+7,y+span+4);
+        ctx.lineTo(x+5,y+span+4);
+        ctx.lineTo(x,y+span);
+        ctx.closePath(); ctx.fill();
+        continue;
+      }
+      if (f.kind !== "poster") shadow((f.x + f.w / 2) * TILE, depth(f) - (f.kind==="chair" ? f.h*TILE/2 : 8),
+        small ? 10 : f.w * TILE * .38, small ? 5 : 9, f.solid);
+    }
+    const positions = new Map(this.avatars.map(a => {
+      const partner = this.avatars.find(o => o.id === a.hugWith);
+      const left = (a.hugUntil ?? 0) - time;
+      if (!partner || left <= 0) return [a.id, { x: a.x, y: a.y }] as const;
+      const dx = partner.x - a.x, dy = partner.y - a.y;
+      const distance = Math.hypot(dx, dy);
+      const blend = Math.max(0, Math.min(1, left / 220, (HUG_DURATION - left) / 220));
+      const fraction = distance > 18 ? Math.min(.32, (distance - 18) / (2 * distance)) * blend : 0;
+      return [a.id, { x: a.x + dx * fraction, y: a.y + dy * fraction }] as const;
+    }));
+    for (const a of this.avatars) if (!a.sitting) {
+      const p = positions.get(a.id)!;
+      shadow(p.x, p.y, 11, 5);
+    }
+    // A divisória e o que estiver montado nela se tornam translúcidos no
+    // trecho entre a câmera e o jogador. A distância é medida no plano da face.
+    const player = this.avatars.find(a => a.isMe);
+    const wallOpacity = (x: number, y: number, length: number, height: number, side = false) => {
+      if (!player || this.overview) return 1;
+      const [px] = projected(player.x-x, player.y-y);
+      const offset = Math.max(0, Math.min(length, px / (side ? -SIN : COS)));
+      const dx = x + (side ? 0 : offset) - player.x;
+      const dy = y + (side ? offset : 0) - player.y;
+      const [horizontal, vertical] = projected(dx,dy);
+      if (vertical < 0 || vertical > height + 2) return 1;
+      return .18 + .82 * Math.min(1, Math.max(0, (Math.abs(horizontal)-12)/16));
+    };
+    const drawables = [
+      ...this.walls.map(({ x, bottom, art, side, elevation }) => ({
+        x, anchor:bottom, order:viewDepth(x,bottom), plane:"front",
+        paint: () => {
+          ctx.save();
+          ctx.globalAlpha = wallOpacity(x,bottom,TILE,art.height+elevation,side);
+          ctx.translate(x,bottom-elevation);
+          block(ctx,side ? -6 : 0,side ? 0 : -6,side ? 6 : TILE,side ? TILE : 6,
+            0,art.height,"#ded9d2","#b9b3ac","#99938e");
+          ctx.transform(side ? -SIN : COS,(side ? COS : SIN)*FLOOR_PITCH,0,1,0,0);
+          ctx.drawImage(art,0,-art.height);
+          ctx.restore();
+        },
+      })),
+      ...furniture.filter(f=>f.kind==="meetingTable" || f.kind==="cafeTable").flatMap(f=>this.tableSlices(f)),
+      ...furniture.filter(f=>f.kind!=="meetingTable" && f.kind!=="cafeTable").map(f => {
+        const x=(f.x+f.w/2)*TILE, y=depth(f);
+        return { x, anchor:y, plane:"front",
+          order:f.kind==="chair" || f.kind==="sofa" ? viewDepth(x,y-f.h*TILE/2)-1 : viewDepth(x,y-f.h*TILE/2),
+          paint:()=>this.paintFurniture(f) };
+      }),
+      ...[...occupied].filter(([f])=>f.kind==="chair" || f.kind==="sofa").map(([f,a])=>({
+        x:(f.x+f.w/2)*TILE, anchor:depth(f), plane:"front", order:viewDepth(a.x,a.y)+.5,
+        paint:()=>this.paintFurniture(f,true),
+      })),
+      ...this.screens.map(s => ({x:s.x+s.w/2, anchor:s.y+s.h, order:viewDepth(s.x+s.w,s.y+s.h)+5,
+        plane:"east", paint:()=>{
+          ctx.save();
+          ctx.globalAlpha = wallOpacity(s.x,s.y+s.h,s.w,s.h+13);
+          this.paintScreen(s);
+          ctx.restore();
+        }})),
+      ...this.avatars.map(a => ({ x:positions.get(a.id)!.x, anchor: positions.get(a.id)!.y,
+        order:viewDepth(a.x,a.y), plane:"front", paint: () => {
+        if (a.speaking) {
+          ctx.fillStyle = "#63e3c852";
+          ctx.beginPath();
+          ctx.ellipse(a.x, a.y, 12, 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        const seat = seated.get(a.id);
+        const pose = a.sitting ? "sit" : (a.hugUntil ?? 0) > time ? "hug" : a.waveUntil > time ? "wave" : "stand";
+        const p = positions.get(a.id)!;
+        ctx.save();
+        const transition = this.seatTransitions.get(a.id);
+        const progress = transition ? Math.min(1,Math.max(0,(time-transition.started)/180)) : 1;
+        const seatedOffset = (seat?.furniture.kind === "sofa" ? 3 : 1) + 6*(1-progress)**2;
+        paintCharacter(ctx, a.look, a.name, seat?.facing ?? a.dir, a.moving, pose, time, p.x, p.y - (seat ? seatedOffset : 0), .91,
+          a.order, a.running, a.travel);
+        ctx.restore();
+      } })),
+    ].sort((a, b) => a.order - b.order);
+    for (const d of drawables) {
+      const base = this.project({x:d.x, y:d.anchor});
+      const ax = d.plane === "east" ? COS : d.plane === "south" ? -SIN : 1;
+      const ay = d.plane === "east" ? SIN*FLOOR_PITCH : d.plane === "south" ? COS*FLOOR_PITCH : 0;
+      ctx.setTransform(zoom*ax,zoom*ay,0,zoom,
+        base.x*this.density-zoom*ax*d.x, base.y*this.density-zoom*(ay*d.x+d.anchor));
+      d.paint();
+    }
+
+    for (const { element, point, space } of this.labels) {
+      const p = this.project(point);
+      element.hidden = space && (this.overview || this.scale < 0.85);
+      element.style.transform = `translate(${p.x}px,${p.y}px) translate(-50%,-50%)`;
+    }
+    const ids = new Set(this.avatars.map(a => a.id));
+    for (const [id, el] of this.avatarLabels) if (!ids.has(id)) { el.remove(); this.avatarLabels.delete(id); }
+    for (const a of this.avatars) {
+      let el = this.avatarLabels.get(a.id);
+      if (!el) {
+        el = document.createElement("div");
+        this.overlay.append(el);
+        this.avatarLabels.set(a.id, el);
+      }
+      el.className = `av-label${a.isMe ? " me" : ""}${a.speaking ? " speaking" : ""}`;
+      el.style.setProperty("--avatar-status", STATUS_COLORS[a.status]);
+      const bubble = a.bubble && a.bubble.until > time ? a.bubble.text.slice(0, 80) : null;
+      const label = a.name + (a.muted ? " · 🔇" : "");
+      const text = bubble ? label + " · " + bubble : label;
+      if (el.textContent !== text) el.textContent = text;
+      const p = this.project(positions.get(a.id)!, a.sitting ? (seated.get(a.id)?.facing === "up" ? 55 : 45) : 55);
+      el.style.transform = `translate(${p.x}px,${p.y}px) translate(-50%,-100%)`;
+    }
+  }
+
+  dispose() {
+    for (const l of this.labels) l.element.remove();
+    for (const el of this.avatarLabels.values()) el.remove();
+  }
+}

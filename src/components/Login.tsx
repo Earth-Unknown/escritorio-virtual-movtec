@@ -1,81 +1,57 @@
 import { useState } from "react";
-import { PEOPLE } from "../config";
-import type { MediaSession, Person } from "../office/types";
+import { TEAMS } from "../config";
+import { normalizeLook } from "../office/look";
+import type { MediaSession, Profile } from "../office/types";
+import { AvatarEditor } from "./AvatarEditor";
 
-const STORAGE_KEY = "movtec-nome";
+export const PROFILE_KEY = "movtec-perfil";
 
-function savedPerson(): Person | null {
+export function savedProfile(): Profile {
   try {
-    const name = localStorage.getItem(STORAGE_KEY);
-    return PEOPLE.find((p) => p.name === name) ?? null;
-  } catch {
-    return null;
-  }
-}
-
-interface Props {
-  onEnter: (session: MediaSession) => void;
-}
-
-export function Login({ onEnter }: Props) {
-  const [chosen, setChosen] = useState<Person | null>(savedPerson);
-  const [entering, setEntering] = useState(false);
-
-  // O microfone e o áudio precisam ser liberados dentro do clique (regra dos navegadores).
-  async function enter() {
-    if (!chosen) return;
-    setEntering(true);
-    try {
-      localStorage.setItem(STORAGE_KEY, chosen.name);
-    } catch {
-      /* navegação privada */
+    const p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? "null") as Partial<Profile> | null;
+    if (p?.name && p.look) {
+      const team = TEAMS.some((t) => t.id === p.team) ? p.team! : TEAMS[0].id;
+      return { name: p.name, look: normalizeLook(p.look), team };
     }
+  } catch { /* ignora */ }
+  return { name: "", look: normalizeLook({ hair: 10, hairColor: 1, skin: 1, top: 10, shirt: 9, pants: 1 }), team: TEAMS[0].id };
+}
+
+export function saveProfile(p: Profile) {
+  try { localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); } catch { /* privado */ }
+}
+
+export function Login({ onEnter }: { onEnter: (s: MediaSession) => void }) {
+  const [profile, setProfile] = useState<Profile>(savedProfile);
+  const [entering, setEntering] = useState(false);
+  const name = profile.name.trim();
+
+  // Microfone e áudio precisam ser liberados dentro do clique (regra dos navegadores).
+  function enter() {
+    if (!name || !profile.look.body) return;
+    setEntering(true);
+    const final = { ...profile, name };
+    saveProfile(final);
 
     let audioCtx: AudioContext | null = null;
     try {
       audioCtx = new AudioContext();
-      await audioCtx.resume();
-    } catch {
-      audioCtx = null;
-    }
+      void audioCtx.resume().catch(() => {});
+    } catch { audioCtx = null; }
 
-    let stream: MediaStream | null = null;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
-    } catch (e) {
-      alert(`Não consegui acessar o microfone. Você vai entrar só ouvindo.\n\n(${(e as Error).message})`);
-    }
-
-    onEnter({ person: chosen, stream, audioCtx });
+    onEnter({ profile: final, stream: null, audioCtx });
   }
 
   return (
     <div className="login">
-      <div className="card">
-        <h2>
-          Escritório <span className="accent">Movtec</span>
-        </h2>
-        <p>Escolha quem você é. Quando os bonequinhos chegarem perto, a voz liga sozinha.</p>
-        <div className="who">
-          {PEOPLE.map((p) => (
-            <button
-              key={p.name}
-              className={chosen?.name === p.name ? "sel" : ""}
-              onClick={() => setChosen(p)}
-            >
-              <div className="dot" style={{ background: p.color }}>
-                {p.name[0]}
-              </div>
-              {p.name}
-            </button>
-          ))}
-        </div>
-        <button className="primary enter" disabled={!chosen || entering} onClick={enter}>
+      <div className="card wardrobe-shell">
+        <h2>Escritório <span className="accent">Movtec</span></h2>
+
+        <AvatarEditor profile={profile} onChange={setProfile} />
+        <button className="primary enter" disabled={!name || !profile.look.body || entering} onClick={enter}>
           {entering ? "Entrando…" : "Entrar no escritório"}
         </button>
-        <div className="small">O navegador vai pedir acesso ao microfone. Use fone de ouvido pra evitar eco.</div>
+        <div className="small">Você entra com o microfone desligado. Para conversar, ative-o no escritório.</div>
       </div>
     </div>
   );

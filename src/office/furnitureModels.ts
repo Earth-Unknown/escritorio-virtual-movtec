@@ -1,0 +1,196 @@
+import { block, COS, FLOOR_PITCH, projected, SIN } from "./officeProjection";
+import { sprite } from "./pixelSprites";
+import { shade } from "./look";
+import type { ChairKind } from "./decor";
+import type { Dir } from "./types";
+import type { Furn } from "./world";
+
+type Ctx = CanvasRenderingContext2D;
+type Finish = [string,string,string];
+
+function finish(color: string): Finish {
+  return [shade(color,17), color, shade(color,-28)];
+}
+
+export function topDetail(ctx: Ctx, x: number, y: number, z: number, draw: () => void) {
+  ctx.save();
+  ctx.translate(...projected(x,y,z));
+  ctx.transform(COS,SIN*FLOOR_PITCH,-SIN,COS*FLOOR_PITCH,0,0);
+  draw();
+  ctx.restore();
+}
+
+function mark(ctx: Ctx, color: string, x:number,y:number,w:number,h:number) {
+  ctx.fillStyle=color;
+  ctx.fillRect(x,y,w,h);
+}
+
+// Every model is drawn around its ground centre, with dimensions in world pixels.
+export function chairModel(ctx: Ctx, facing: Dir, style: ChairKind | "cafe" | "conference", color: string, backOnly=false) {
+  const padding=finish(color);
+  const steel=finish("#535961");
+  const side=facing==="left" || facing==="right";
+  const positive=facing==="up" || facing==="left";
+  const high=style==="executiva" || style==="gamer";
+  const w=high ? 23 : 21, d=18;
+  const backHeight=high ? 22 : 18;
+  const bx=side ? (positive ? w/2-2 : -w/2) : -w/2;
+  const by=side ? -d/2 : (positive ? d/2-2 : -d/2);
+  const back=()=> {
+    block(ctx,bx,by,side?3:w,side?d:3,11,backHeight,...padding);
+    const seam = finish(shade(color,12));
+    block(ctx,bx+.8,by+.6,side?2: w-1.6,side?d-1.2:2,11+backHeight-2,1,...seam);
+    if (style === "conference" || high) {
+      block(ctx,bx+(side?-.4:2),by+(side?2:-.4),side?3.8:w-4,side?d-4:3.8,14,4,...padding);
+    }
+    if (style==="gamer") {
+      for (const t of [-5,4]) block(ctx,side?bx:t,side?t:by,side?3.4:2,side?2:3.4,15,10,...finish("#ac6753"));
+    }
+  };
+  if (backOnly) {
+    if (style !== "bola") back();
+    return;
+  }
+  if(style==="bola") {
+    const grad=ctx.createRadialGradient(-4,-15,1,0,-11,12);
+    grad.addColorStop(0,shade(color,60)); grad.addColorStop(.6,color); grad.addColorStop(1,shade(color,-42));
+    ctx.fillStyle=grad; ctx.beginPath(); ctx.ellipse(0,-10,11,10,0,0,2*Math.PI); ctx.fill(); return;
+  }
+  if(style==="cafe") {
+    for(const y of [-5,4]) for(const x of [-6,5]) block(ctx,x,y,2,2,0,10,...finish("#78593e"));
+  } else {
+    for(const [x,y] of [[0,-7],[-7,0],[7,0],[0,7]]) {
+      block(ctx,Math.min(0,x)-1,Math.min(0,y)-1,Math.abs(x)+2,Math.abs(y)+2,2,1,...steel);
+      block(ctx,x-1,y-1,3,2,0,3,...finish("#373941"));
+    }
+    block(ctx,-2,-2,4,4,3,8,...steel);
+  }
+  if(!positive) back();
+  block(ctx,-w/2,-d/2,w,d,9,4,...padding);
+  if(high || style==="conference") {
+    for(const s of [-1,1]){
+      const x=side ? -3 : s*(w/2+1), y=side ? s*(d/2+1) : -3;
+      block(ctx,x,y,2,2,11,5,...steel);
+      block(ctx,x-1,y-1,side?8:3,side?3:8,16,2,...padding);
+    }
+  }
+  if(positive) back();
+}
+
+function table(ctx: Ctx, f:Furn,w:number,d:number,executive:boolean) {
+  const pong=f.kind==="pingpong", meeting=f.kind==="meetingTable", coffee=f.kind==="coffeeTable";
+  const h=coffee ? 16 : 27;
+  const wood=executive ? "#a07050" : "#be936d";
+  const top=finish(pong ? "#388880" : wood);
+  const hw=w/2-2, hd=d/2-2;
+  for(const y of [-hd+3,hd-5]) for(const x of [-hw+5,hw-8])
+    block(ctx,x,y,3,3,0,h,...finish(pong ? "#435361" : "#76624e"));
+  const original = meeting && sprite(executive ? "executive-conference-table" : "conference-table");
+  if (original) {
+    const surface = executive ? 59 : 86;
+    for (const z of [h, h+3]) topDetail(ctx,0,0,z,()=>{
+      ctx.drawImage(original,0,0,original.width,surface,-hw,-hd,2*hw,2*hd);
+    });
+    return;
+  }
+  block(ctx,-hw,-hd,2*hw,2*hd,h,3,...top);
+  topDetail(ctx,0,0,h+3,()=>{
+    if(pong) {
+      for(const y of [-hd+1,0,hd-2]) mark(ctx,"#eee7cb",-hw+1,y,2*hw-2,1);
+      for(const x of [-hw+1,hw-2]) mark(ctx,"#eee7cb",x,-hd+1,1,2*hd-2);
+    } else {
+      for(let y=-hd+2;y<hd-1;y+=5) mark(ctx,"#62452922",-hw+2,y,2*hw-4,.6);
+      if(meeting) {
+        mark(ctx,"#6d5246",-14,-3,28,6);
+        mark(ctx,"#403f43",-12,-2,24,4);
+        for (let slot=-10;slot<9;slot+=3) mark(ctx,"#76777b",slot,-1,1,2);
+        mark(ctx,"#8dc6b6",9,0,2,1);
+        for(const x of [-hw*.25, hw*.25]) {
+          mark(ctx,"#78664f",x,hd*.38,8,6);
+          mark(ctx,"#e4d9be",x+1,hd*.38,7,5);
+          mark(ctx,"#b6ae9c",x+2,hd*.38+2,4,.6);
+          mark(ctx,"#494d55",x+9,hd*.38,1,5);
+        }
+        for(const x of [-hw*.6,hw*.6]) for(const y of [-hd*.55,hd*.55]) {
+          mark(ctx,"#525661",x-5,y-3,10,6);
+          mark(ctx,"#8faab5",x-4,y-2,8,4);
+          mark(ctx,"#bcd1d6",x-3,y-1,4,.7);
+        }
+      } else {
+        mark(ctx,"#e9d6ad",-5,-3,10,6);
+        mark(ctx,"#b68b62",-3,-2,6,1);
+      }
+    }
+  });
+  if(pong) {
+    block(ctx,-.6,-hd-1,1.2,2*hd+2,h+3,6,...finish("#54716f"));
+    block(ctx,-.7,-hd-1,1.4,2*hd+2,h+9,.8,...finish("#edeada"));
+  }
+}
+
+export function solidFurniture(ctx:Ctx,f:Furn,w:number,d:number,executive:boolean,backOnly=false) {
+  if(f.kind==="sofa") {
+    const hw=w/2-2, hd=d/2-2, cloth=finish(f.color || "#aa7361");
+    const back=()=>block(ctx,-hw,f.facing==="up"?hd-4:-hd,hw*2,5,9,17,...cloth);
+    if (backOnly) { back(); return; }
+    block(ctx,-hw+3,-hd+3,2*hw-6,2*hd-6,0,4,...finish("#56473d"));
+    block(ctx,-hw,-hd,hw*2,hd*2,4,7,...cloth);
+    if(f.facing!=="up") back();
+    const cw=(hw*2-8)/3;
+    for(let i=0;i<3;i++) block(ctx,-hw+4+i*cw,-hd+3,cw-1,hd*2-6,10,4,...finish(shade(cloth[1],12)));
+    for(const x of [-hw,hw-5]) block(ctx,x,-hd,5,hd*2,9,9,...cloth);
+    if(f.facing==="up") back();
+    return;
+  }
+  if(["meetingTable","coffeeTable","cafeTable","pingpong"].includes(f.kind)) {
+    table(ctx,f,w,d,executive); return;
+  }
+  const server=f.kind==="server", fridge=f.kind==="fridge", arcade=f.kind==="arcade", cooler=f.kind==="cooler";
+  const hw=Math.min(w*.44,server?18:fridge?15:arcade?14:cooler?9:w/2), hd=Math.min(d*.43,12);
+  const h=server?62:fridge?67:arcade?39:cooler?29:24;
+  const shell=finish(server||arcade?"#3c4856":fridge||cooler?"#c1c4c1":"#a07c59");
+  block(ctx,-hw+1,-hd+1,hw*2-2,hd*2-2,0,2,...finish("#54565a"));
+  block(ctx,-hw,-hd,hw*2,hd*2,2,h,...shell);
+  ctx.save();
+  ctx.translate(...projected(-hw,hd,h+2));
+  ctx.transform(COS,SIN*FLOOR_PITCH,0,1,0,0);
+  const facade = sprite(f.kind);
+  if (facade && fridge) {
+    ctx.drawImage(facade,2,6,43,67,0,0,2*hw,h);
+  } else if (facade && (server || f.kind === "cabinet")) {
+    // Rectify the illustrated front before projecting it onto the cabinet.
+    const [left, upper, width, span, drop] = server ? [2,15,33,52,4] : [3,19,74,40,10];
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0,0,2*hw,h); ctx.clip();
+    ctx.scale(2*hw/width,h/span);
+    ctx.transform(1,-drop/width,0,1,0,0);
+    ctx.drawImage(facade,-left,-upper);
+    ctx.restore();
+  } else if(server) {
+    for(let y=3;y<h-4;y+=6) {
+      mark(ctx,"#262e37",2,y,2*hw-4,5);
+      for(let vent=4;vent<hw;vent+=2) mark(ctx,"#72818a",vent,y+1,1,3);
+      mark(ctx,"#131e29",hw+1,y+1,6,2);
+      mark(ctx,"#c89054",2*hw-9,y+2,1,1);
+      mark(ctx,"#70cbb8",2*hw-6,y+2,2,1);
+    }
+  } else if(fridge){
+    mark(ctx,"#e2e5de",1,1,1,h-3);
+    mark(ctx,"#737e82",0,17,2*hw,1);
+    mark(ctx,"#354851",2*hw-11,4,8,5);
+    mark(ctx,"#83c5bc",2*hw-10,5,4,1);
+    for(let x=3;x<2*hw-3;x+=3) mark(ctx,"#929d9d",x,h-3,2,1);
+    for(const y of [7,20]) mark(ctx,"#60696d",3,y,2,7);
+  } else if(arcade || cooler){
+    mark(ctx,"#273640",2,5,hw*2-4,h*.48);
+    mark(ctx,arcade?"#779bb7":"#96b7c2",4,7,hw*2-8,h*.28);
+    mark(ctx,arcade?"#d0ae73":"#c8d5dc",5,h*.66,hw*1.2,2);
+  } else {
+    for(let y=2;y<h-2;y+=8){
+      mark(ctx,"#806146",1,y,2*hw-2,1);
+      mark(ctx,"#debf96",hw-3,y+3,6,1);
+    }
+  }
+  ctx.restore();
+  if(cooler) block(ctx,-6,-6,12,12,h+2,12,...finish("#86bfce"));
+}

@@ -1,6 +1,36 @@
-export interface Person {
+import type { CafeOrder } from "./cafe";
+import type { DeskDecor } from "./decor";
+import type { TeamId } from "../config";
+
+export type Dir = "down" | "up" | "left" | "right";
+export type Status = "disponivel" | "focado" | "ausente";
+
+export interface Look {
+  body?: "feminine" | "masculine";
+  model?: number;
+  neck?: number;
+  detail?: number;
+  skin: number;
+  hair: number;
+  hairColor: number;
+  shirt: number;
+  pants: number;
+  /** roupa: camiseta, moletom, social, jaqueta */
+  top: number;
+  /** óculos: nenhum, grau, escuro, redondo */
+  glasses: number;
+  /** cabeça: nada, headset, boné, gorro, laço */
+  hat: number;
+  /** cor do adereço */
+  accColor: number;
+  /** rosto: nada, barba, bigode */
+  beard: number;
+}
+
+export interface Profile {
   name: string;
-  color: string;
+  look: Look;
+  team: TeamId;
 }
 
 export interface Point {
@@ -8,12 +38,27 @@ export interface Point {
   y: number;
 }
 
-export interface Avatar extends Person, Point {
+export interface Avatar extends Point {
+  id: string;
+  name: string;
+  look: Look;
+  team: TeamId;
+  status: Status;
   muted: boolean;
   speaking: boolean;
+  dir: Dir;
+  moving: boolean;
+  running?: boolean;
+  travel?: number;
+  hugUntil?: number;
+  hugWith?: string;
+  bubble: { text: string; until: number } | null;
+  waveUntil: number;
+  order?: CafeOrder;
+  sitting: boolean;
 }
 
-/** Outra pessoa no escritório: (x, y) é a posição desenhada, (tx, ty) a última recebida. */
+/** Outra pessoa: (x, y) é a posição desenhada, (tx, ty) a última recebida. */
 export interface RemoteAvatar extends Avatar {
   hasPos: boolean;
   tx: number;
@@ -22,40 +67,205 @@ export interface RemoteAvatar extends Avatar {
 
 export type VoiceState = RTCPeerConnectionState | "conectando";
 
-export interface NearbyPerson {
+export interface PersonInfo {
+  id: string;
   name: string;
-  voice: VoiceState;
+  look: Look;
+  team: TeamId;
+  status: Status;
+  muted: boolean;
+  zone: string;
+  inPrivate: boolean;
+  nearby: boolean;
+  voice: VoiceState | null;
+  isMe: boolean;
 }
 
-/** Estado que a interface React mostra (atualizado só quando muda). */
+/** Estado que a interface React mostra (emitido só quando muda). */
+export type OfficeInteraction = "sit" | "stand" | "coffee" | "pong";
+
 export interface OfficeUiState {
+  interaction?: OfficeInteraction;
+  playing?: boolean;
+  runMode?: boolean;
+  cafeOpen?: boolean;
+  cafeSound?: boolean;
   online: number;
   reconnecting: boolean;
-  nearby: NearbyPerson[];
-  inMeeting: boolean;
+  people: PersonInfo[];
+  zone: string;
+  inPrivate: boolean;
+  status: Status;
   muted: boolean;
   hasMic: boolean;
   needTap: boolean;
+  zoneId: string;
+  overview: boolean;
+  daily: DailyConfig;
+  myTeam: TeamId;
+  music: MusicState | null;
+  /** quem trocou a foto de cada TV (sem a imagem, pra comparar rápido) */
+  tvInfo: Record<string, { by: string; updatedAt: number }>;
+  mural: MuralItem[];
+  /** arrastou a vista (não está seguindo a bonequinha) */
+  freeCam: boolean;
+  /** minha mesa decorada (Lojinha) */
+  myDesk: DeskDecor | null;
+  /** quem pegou cada mesa */
+  deskOwners: Record<string, string>;
+}
+
+/** Foto da TV de uma sala (imagem pequena em JPEG). */
+export interface TvState {
+  zoneId: string;
+  img: string;
+  updatedAt: number;
+  by: string;
+}
+
+/** Traço no quadro branco (pontos de 0 a 1000). */
+export interface Stroke {
+  id: string;
+  c: string;
+  w: number;
+  p: number[];
+}
+export interface BoardState {
+  strokes: Stroke[];
+  clearedAt: number;
+}
+
+/** Cartão do mural: link (com url) ou recado (sem url). */
+export interface MuralItem {
+  id: string;
+  title: string;
+  url: string;
+  color: string;
+  by: string;
+  ts: number;
+}
+export interface MuralState {
+  items: MuralItem[];
+  /** ids apagados (para não voltarem quando alguém sincronizar) */
+  deleted: string[];
+}
+
+/** Música na fila da Sala de Lazer. */
+export interface QueueItem {
+  id: string;
+  videoId: string;
+  title: string;
+  by: string;
+}
+
+/** Música da Sala de Lazer (YouTube), igual pra todo mundo, com fila das próximas. */
+export interface MusicState {
+  videoId: string | null;
+  title: string;
+  startedAt: number;
+  by: string;
+  updatedAt: number;
+  queue: QueueItem[];
+}
+
+export interface DailyConfig {
+  title: string;
+  time: string;
+  url: string;
+  updatedAt: number;
+  updatedBy?: string;
+}
+
+export type ChatScope = "all" | "nearby" | "dm";
+
+export interface ChatMessage {
+  id: string;
+  fromId: string;
+  fromName: string;
+  text: string;
+  scope: ChatScope;
+  toName?: string;
+  ts: number;
+  mine: boolean;
+}
+
+export interface Toast {
+  id: string;
+  kind: "wave" | "hug" | "dm" | "knock" | "info" | "enter";
+  fromId: string;
+  title: string;
+  body?: string;
+  /** pedido de entrada (kind "knock") */
+  requestId?: string;
+  zoneId?: string;
+}
+
+/** Aviso "essa sala é de outra equipe — pedir pra entrar?" */
+export interface KnockPrompt {
+  zoneId: string;
+  zoneName: string;
+  teamName: string;
+  state: "ask" | "waiting" | "nobody";
+}
+
+export interface KnockPayload {
+  requestId: string;
+  from: string;
+  fromName: string;
+  zoneId: string;
+}
+export interface KnockReplyPayload {
+  requestId: string;
+  to: string;
+  zoneId: string;
+  ok: boolean;
+  byName: string;
+}
+
+export interface AvatarClick {
+  id: string;
+  sx: number;
+  sy: number;
 }
 
 export interface MediaSession {
-  person: Person;
+  profile: Profile;
   stream: MediaStream | null;
   audioCtx: AudioContext | null;
 }
 
 export interface PosPayload {
   id: string;
-  name: string;
-  color: string;
   x: number;
   y: number;
+  d: Dir;
+  s?: 1;
+  r?: 1;
+  h?: string;
 }
 
 export interface PresenceMeta {
   name: string;
-  color: string;
+  look: Look;
+  team: TeamId;
+  status: Status;
   muted: boolean;
+}
+
+export interface ChatPayload {
+  id: string;
+  fromId: string;
+  fromName: string;
+  text: string;
+  scope: ChatScope;
+  to: string[];
+  toName?: string;
+  ts: number;
+}
+
+export interface WavePayload {
+  from: string;
+  to: string;
 }
 
 export interface SignalData {
