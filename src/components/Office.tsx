@@ -3,7 +3,7 @@ const BabylonView = lazy(() => import("./BabylonView"));
 import { OfficeEngine } from "../office/engine";
 import { DEFAULT_DAILY, TEAMS } from "../config";
 import { BOARDS, zoneById } from "../office/world";
-import { plantAt } from "../office/garden";
+import type { Seed } from "../office/garden";
 import { MusicModal, LazerPlayer } from "./Music";
 
 /** Rádio lo-fi ao vivo: toca na Sala de Música sempre que ninguém colocou música própria. */
@@ -53,6 +53,7 @@ export function Office({ session }: { session: MediaSession }) {
   const [ui, setUi] = useState<OfficeUiState>(INITIAL_UI);
   const [view, setView] = useState<"iso" | "top" | "first">("iso");
   const [gardenMessage,setGardenMessage]=useState("");
+  const [seed,setSeed]=useState<Seed>("flor");
   useEffect(()=>{engineRef.current?.setViewMode(view);},[view]);
   useEffect(() => {
     const m = ui.music;
@@ -331,7 +332,7 @@ export function Office({ session }: { session: MediaSession }) {
             invite: (id) => engine()?.pongInvite(id), send: (d) => engine()?.pongSend(d),
             listen: (fn) => engine()?.pongListen(fn) ?? (() => {}), report: (w, r) => engine()?.pongReport(w, r), reportCpu: (w) => engine()?.pongReportCpu(w),
           }} /> : <div className="office-actions">
-            {ui.zoneId==="jardim" && <button onClick={()=>{const me=engine()?.getViewAvatars().find(a=>a.isMe);if(me)setGardenMessage(plantAt(me));}}>Plantar</button>}
+            {ui.zoneId==="jardim"&&<><select aria-label="Semente" value={seed} onChange={e=>setSeed(e.target.value as Seed)}><option value="flor">Flor</option><option value="horta">Horta</option><option value="arvore">Árvore</option></select><button onClick={()=>setGardenMessage(engine()?.garden("plantar",seed)??"")}>Plantar</button><button onClick={()=>setGardenMessage(engine()?.garden("regar",seed)??"")}>Regar</button><button onClick={()=>setGardenMessage(engine()?.garden("colher",seed)??"")}>Colher</button></>}
             {ui.zoneId==="jardim" && gardenMessage && <span role="status" style={{color:"white",background:"#344d35",padding:4}}>{gardenMessage}</span>}
             {ui.interaction && <button onClick={() => engine()?.interact()}><kbd>E</kbd> {INTERACTIONS[ui.interaction]}</button>}
             <button aria-pressed={!!ui.runMode} onClick={() => engine()?.toggleRun()} title="Segure Shift para correr temporariamente">Correr</button>

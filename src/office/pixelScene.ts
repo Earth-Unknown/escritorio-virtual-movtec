@@ -5,7 +5,7 @@ import { STATUS_COLORS } from "./look";
 import { makeRoomFloor, makeRoomLight, makeWallFaces, rectangle } from "./pixelRoom";
 import { paintCharacter, prop, sprite } from "./pixelSprites";
 import { paintDesk } from "./deskSprite";
-import { paintGarden } from "./garden";
+import { gardenSprites } from "./garden";
 import { partyActive, partyConfetti, partyDrawables } from "./party";
 import type { Avatar, Point } from "./types";
 import { BOARDS, DESKS, FURNITURE, HUG_DURATION, MURALS, SCREENS, SEATS, SPACES, TILE, WORLD_H, WORLD_W, ZONES, zoneOfTile,
@@ -349,7 +349,7 @@ export class OfficeScene {
     ctx.setTransform(zoom*COS, zoom*SIN*FLOOR_PITCH, -zoom*SIN, zoom*COS*FLOOR_PITCH, ox, oy);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(this.floor, 0, 0);
-    paintGarden(ctx,time);
+    // Exterior sprites are depth-sorted with the furniture and avatars.
     for (const r of rugs) {
       const x = r.x * TILE, y = r.y * TILE, w = r.w * TILE, h = r.h * TILE;
       rectangle(ctx, "#222c405f", x + 2, y + 3, w, h);
@@ -450,6 +450,7 @@ export class OfficeScene {
       return .18 + .82 * Math.min(1, Math.max(0, (Math.abs(horizontal)-12)/16));
     };
     const drawables = [
+      ...gardenSprites(time).map(s=>({x:s.x,anchor:s.y,order:viewDepth(s.x,s.y),plane:"front",paint:()=>s.paint(ctx)})),
       ...this.walls.map(({ x, bottom, art, side, elevation }) => ({
         x, anchor:bottom, order:viewDepth(x,bottom), plane:"front",
         paint: () => {

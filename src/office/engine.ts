@@ -6,6 +6,7 @@ import {
 import { CAFE_DURATION, cafeItem, playCafeSound, type CafeItem } from "./cafe";
 import { OfficeScene, type AvatarState } from "./pixelScene";
 import { normalizeLook } from "./look";
+import { gardenAction, gardenState, mergeGarden, type GardenAction, type Seed } from "./garden";
 import type {
   Avatar, OfficeInteraction, AvatarClick, BoardState, ChatMessage, ChatPayload, ChatScope, DailyConfig, Dir, KnockPayload,
   KnockPrompt, KnockReplyPayload, MediaSession, MuralItem, MuralState, MusicState, OfficeUiState, QueueItem, PersonInfo, Point, PosPayload,
@@ -930,7 +931,9 @@ export class OfficeEngine {
       else this.pendingPos.set(p.id, p);
     });
 
+    on("garden-sync", payload => { mergeGarden(payload); });
     on("hello", (payload) => {
+      this.broadcast("garden-sync",gardenState());
       const from = (payload as { id?: string })?.id ?? "";
       this.sendPos(true);
       // o ranking é mesclado por máximo: todo mundo manda o seu, ninguém perde partida
@@ -1719,6 +1722,7 @@ export class OfficeEngine {
   private viewYaw = 0;
   setViewMode(mode: "iso" | "top" | "first", yaw = 0) { this.viewMode=mode; this.viewYaw=yaw; }
   getViewAvatars() { return this.avatarStates(); }
+  garden(action:GardenAction,seed:Seed){const result=gardenAction(this.me,action,seed);if(result.changed)this.broadcast("garden-sync",gardenState());return result.message;}
 
   /** Usado nos testes automáticos. */
   debugWalk(x: number, y: number) {
