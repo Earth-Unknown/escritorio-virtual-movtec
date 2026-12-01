@@ -31,7 +31,7 @@ export function gardenAction(p:Point,action:GardenAction,kind:Seed){
   const d=Math.hypot(p.x-(a+.5)*TILE,p.y-(b+.5)*TILE);
   if(d<=TILE*1.3)nearby.push({x:a,y:b,d});
  }
- if(zoneAt(p).id!=="jardim"||!nearby.length)return {message:"Aproxime-se de um canteiro de terra.",changed:false};
+ if(!["jardim","pomar"].includes(zoneAt(p).id)||!nearby.length)return {message:"Aproxime-se de um canteiro de terra.",changed:false};
  nearby.sort((a,b)=>a.d-b.d);
  const spot=nearby.find(q=>{const v=plants.get(key(q.x,q.y));return action==="plantar"?(!v||v.removed):!!v&&!v.removed&&(action==="regar"?!v.watered:growth(v)>=3);});
  if(!spot)return {message:action==="plantar"?"Canteiro ocupado.":action==="regar"?"Nenhuma planta próxima precisa de água.":"Nenhuma planta próxima está pronta para colher.",changed:false};
@@ -84,9 +84,6 @@ export function gardenSprites(time:number):Sprite[]{
   rect(c,"#e3c9a4",fx-4,fy-52,8,14);oval("#d9bf9b",fx,fy-53,9,4);
   c.strokeStyle="#d8fcf0aa";c.lineWidth=1;for(let i=0;i<7;i++){const dx=(i-3)*5;c.beginPath();c.moveTo(fx+dx,fy-38);c.quadraticCurveTo(fx+dx*1.35,fy-22,fx+dx*1.4,fy-9);c.stroke();const t=(time/520+i*.19)%1;rect(c,"#f4f9da",fx+dx*1.3,fy-38+t*29,2,3);}
  }});
- for(const [tx,ty] of [[96,8],[109,8],[96,18],[109,18],[100,32],[106,34],[97,37]]){
-  const x=(tx+.5)*TILE,y=(ty+.5)*TILE;result.push({x,y,paint:c=>{rect(c,"#3b483b55",x-18,y-3,36,7);rect(c,"#745c48",x-1,y-31,3,31);const colors=["#f2d7b4","#b97570","#f2d7b4"];for(let i=0;i<3;i++)rect(c,colors[i],x-21+i*14,y-35+Math.abs(i-1)*3,14,11);rect(c,"#9b635c",x-22,y-24,44,3);}});
- }
  for(let i=0;i<48;i++){const x=(69+(i*17%45))*TILE+Math.sin(i*13+time/3600)*18,y=(2+(i*11%27))*TILE;result.push({x,y,paint:c=>{const a=(Math.sin(time/500+i)+1)/2;if(a>.4){rect(c,"#eacb7c55",x-3,y-18,7,7);rect(c,"#fff0b5",x,y-15,2,2);}}});}
  return result;
 }

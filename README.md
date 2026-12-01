@@ -84,6 +84,6 @@ npm run dev -- --force --port 5174
 
 Os testes de fumaça cobrem regras do xadrez, colisões, caminhos, assentos e criação de mesas. O workflow de validação roda no GitHub Actions; aparência, WebGL e voz multiplayer exigem teste no navegador. Os carros são tráfego decorativo e os pets ainda não são adotáveis.
 
-## Praia, piscina e primeira pessoa
+## Direção visual v8
 
-A versão v7 amplia o mundo para 116 × 46 tiles. Caminhe até a piscina ou a praia para entrar na água; o avatar passa a se deslocar mais devagar e aparece parcialmente submerso. A água profunda é bloqueada. A visão superior foi retirada; alternância entre isométrica e primeira pessoa. Babylon.js usa textura do mapa, sprites dos avatares e dos pets, iluminação quente, vegetação florida e animações ambientais. O modo leve continua disponível caso WebGL não funcione. A arte de Lorraine e Brenno usa as folhas direcionais já presentes no repositório. Os animais têm atlas procedural por espécie e estado (andar, parar, descansar, dormir). Todos os clientes devem recarregar para entrar na sala Realtime v7.
+Apenas Canvas 2D isométrico, sem WebGL ou Babylon.js, inclusive no xadrez. A piscina e a praia foram substituídas por bosque, pomar e caminhos; o escritório, a SDR interna e as funcionalidades de comunicação e jogos permanecem. Atualize todos os clientes para a sala Realtime v8.

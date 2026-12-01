@@ -8,7 +8,6 @@ export const ROWS = 46;
 export const BUILDING_RIGHT = 65;
 export const BUILDING_BOTTOM = 27;
 export const FOUNTAIN={x:83.5,y:10.5,r:1.25};
-export const POOL={x0:97,y0:9,x1:108,y1:17};
 export const OUTDOOR_TREES=[{x:93,y:5},{x:110,y:6},{x:96,y:21},{x:109,y:22},{x:91,y:27},{x:104,y:27},{x:70,y:4},{x:87,y:9},{x:70,y:26},{x:88,y:28},{x:85,y:14},{x:72,y:10}];
 export const OUTDOOR_BENCHES=[{x:77,y:10},{x:80,y:22}];
 export const WORLD_W = COLS * TILE;
@@ -63,7 +62,7 @@ export const SPAWN: Point = { x: 22 * TILE, y: 13.5 * TILE };
 
 // ------------------------------------------------------------------ chão e paredes
 export type Floor =
-  | "grass" | "gardenPath" | "asphalt" | "sidewalk" | "soil" | "sand" | "pool" | "sea" | "deepSea" | "deck" | "wall" | "wood" | "darkWood" | "carpet" | "carpetBlue" | "carpetGreen" | "purple" | "meeting" | "tile";
+  | "grass" | "gardenPath" | "asphalt" | "sidewalk" | "soil" | "deck" | "wall" | "wood" | "darkWood" | "carpet" | "carpetBlue" | "carpetGreen" | "purple" | "meeting" | "tile";
 
 export const FLOOR: Floor[][] = Array.from({ length: ROWS }, () => Array<Floor>(COLS).fill("grass"));
 
@@ -94,13 +93,11 @@ fill(69,20,89,21,"gardenPath");
 fill(78,3,86,5,"soil");
 fill(78,16,86,18,"soil");
 fill(72,23,80,25,"soil");
-fill(91,12,96,14,"gardenPath"); fill(95,7,110,19,"deck");
-fill(POOL.x0,POOL.y0,POOL.x1,POOL.y1,"pool");
-fill(101,20,103,29,"gardenPath");
-fill(91,30,115,37,"sand"); fill(1,38,115,40,"sand");
-fill(1,41,115,43,"sea"); fill(1,44,115,45,"deepSea");
-for(let y=30;y<=40;y++){const shore=112-Math.floor((y-30)*.4);fill(shore,y,115,y,"sea");}
-fill(91,29,105,29,"gardenPath");
+// Bosque e pomar contínuos, sem piscina nem praia.
+fill(91,12,113,14,"gardenPath");fill(101,2,103,30,"gardenPath");
+fill(93,8,99,10,"soil");fill(105,16,112,19,"soil");fill(94,23,99,26,"soil");
+fill(91,29,113,30,"gardenPath");fill(1,37,114,39,"gardenPath");
+fill(96,15,99,19,"deck");fill(105,6,111,8,"gardenPath");
 
 // fileira de cima: Chefes | Processos | Desenvolvimento | Daily
 fill(1, 1, 8, 10, "darkWood");
@@ -175,9 +172,8 @@ export const ZONES: Zone[] = [
   { id: "flex", name: "Espaço de expansão", x0: 54, y0: 16, x1: 64, y1: 26, door: door(58,14,16) },
   { id: "jardim", name: "Praça e jardim", x0: 69, y0: 1, x1: 90, y1: 30 },
   { id: "rua", name: "Rua Movtec", x0: 1, y0: 28, x1: 90, y1: 36 },
-  { id:"resort",name:"Piscina e terraço",x0:91,y0:1,x1:115,y1:29 },
-  { id:"praia",name:"Praia das Lanternas",x0:91,y0:30,x1:115,y1:45 },
-  { id:"orla",name:"Orla",x0:1,y0:37,x1:90,y1:45 },
+  { id:"pomar",name:"Bosque das Cerejeiras",x0:91,y0:1,x1:115,y1:36 },
+  { id:"trilha",name:"Trilha do bosque",x0:1,y0:37,x1:115,y1:45 },
 ];
 
 /** "Cada mesa é um espaço": quem está dentro conversa só entre si (como no Spot). */
@@ -208,7 +204,6 @@ export function zoneOfTile(tx: number, ty: number): Zone {
   return ZONES.find((z) => tx >= z.x0 && tx <= z.x1 && ty >= z.y0 && ty <= z.y1) ?? CORRIDOR;
 }
 export const zoneAt = (p: Point): Zone => zoneOfTile(Math.floor(p.x / TILE), Math.floor(p.y / TILE));
-export function waterAt(p:Point){const f=FLOOR[Math.floor(p.y/TILE)]?.[Math.floor(p.x/TILE)];return f==="pool"||f==="sea";}
 export const zoneById = (id: string) => ZONES.find((z) => z.id === id);
 
 // ------------------------------------------------------------------ móveis
@@ -461,7 +456,7 @@ export function isBlocked(x: number, y: number, allowed?: TileFilter, ignore?: F
   const x0 = Math.floor((x-r)/TILE), x1 = Math.floor((x+r)/TILE);
   const y0 = Math.floor((y-ry)/TILE), y1 = Math.floor((y+ry)/TILE);
   for (let ty=y0; ty<=y1; ty++) for (let tx=x0; tx<=x1; tx++) {
-    if (tx<0 || tx>=COLS || ty<0 || ty>=ROWS || (FLOOR[ty][tx]==="wall"||FLOOR[ty][tx]==="deepSea") || (allowed && !allowed(tx,ty))) return true;
+    if (tx<0 || tx>=COLS || ty<0 || ty>=ROWS || FLOOR[ty][tx]==="wall" || (allowed && !allowed(tx,ty))) return true;
   }
   if(Math.hypot(x-FOUNTAIN.x*TILE,y-FOUNTAIN.y*TILE)<FOUNTAIN.r*TILE+r)return true;
   for(const t of OUTDOOR_TREES)if(Math.abs(x-(t.x+.5)*TILE)<r+6&&Math.abs(y-(t.y+.5)*TILE)<ry+6)return true;
@@ -549,7 +544,7 @@ export function audibility(a: Hearer, b: Hearer): number {
   if (zoneAt(a).silent || zoneAt(b).silent) return 0;
   const za = zoneAt(a), zb = zoneAt(b);
   // mesmo ambiente (sala, Copa, Lazer): todos se ouvem, sem depender da distância
-  if (za.id === zb.id && !["corredor","jardim","rua","resort","praia","orla"].includes(za.id)) {
+  if (za.id === zb.id && !["corredor","jardim","rua","pomar","trilha"].includes(za.id)) {
     if (za.id === "daily") return 1;
     return a.status === "disponivel" && b.status === "disponivel" ? 1 : 0;
   }

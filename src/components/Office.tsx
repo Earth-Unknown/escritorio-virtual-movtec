@@ -1,10 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-const BabylonView = lazy(() => import("./BabylonView"));
 import { OfficeEngine } from "../office/engine";
 import { DEFAULT_DAILY, TEAMS } from "../config";
 import { BOARDS, zoneById } from "../office/world";
 import type { Seed } from "../office/garden";
-import { FirstPersonFallback } from "./FirstPersonFallback";
 import { MusicModal, LazerPlayer } from "./Music";
 
 /** Rádio lo-fi ao vivo: toca na Sala de Música sempre que ninguém colocou música própria. */
@@ -52,11 +50,8 @@ export function Office({ session }: { session: MediaSession }) {
   const [shopOpen, setShopOpen] = useState(false);
   const engineRef = useRef<OfficeEngine | null>(null);
   const [ui, setUi] = useState<OfficeUiState>(INITIAL_UI);
-  const [view, setView] = useState<"iso" | "first">("iso");
   const [gardenMessage,setGardenMessage]=useState("");
   const [seed,setSeed]=useState<Seed>("flor");
-  const [software3D,setSoftware3D]=useState(false);
-  useEffect(()=>{engineRef.current?.setViewMode(view);},[view]);
   useEffect(() => {
     const m = ui.music;
     if (ui.zoneId !== "musica" || !m?.videoId || !m.duration) return;
@@ -197,17 +192,8 @@ export function Office({ session }: { session: MediaSession }) {
 
       <div className="main">
         <div className="stage">
-          <canvas ref={canvasRef} style={{visibility:view!=="first"?"visible":"hidden"}} />
-          <div className="overlay" ref={overlayRef} style={{visibility:view!=="first"?"visible":"hidden"}} />
-          {view==="first" && engineRef.current && (software3D?<FirstPersonFallback office={engineRef.current}/>:<GameBoundary fallback={<FirstPersonFallback office={engineRef.current}/>}>
-            <Suspense fallback={<div className="babylon-loading"><span>Carregando 3D…</span><button onClick={()=>setSoftware3D(true)}>Usar modo leve</button></div>}>
-              <BabylonView office={engineRef.current} onExit={()=>setSoftware3D(true)} />
-            </Suspense>
-          </GameBoundary>)}
-          <div className="view-switch" role="group" aria-label="Câmera">
-            {([ ["iso","Isométrica"],["first","1ª pessoa"] ] as const).map(([id,label])=><button type="button" key={id} aria-pressed={view===id} onClick={()=>setView(id)}>{label}</button>)}
-            {view==="first"&&<button onClick={()=>setSoftware3D(v=>!v)}>{software3D?"Babylon":"Modo leve"}</button>}
-          </div>
+          <canvas ref={canvasRef} />
+          <div className="overlay" ref={overlayRef} />
           <div className="hint" style={{ opacity: showHint ? 1 : 0 }}>
             Arraste para olhar o escritório · toque para andar · numa cadeira para sentar
           </div>
@@ -311,7 +297,7 @@ export function Office({ session }: { session: MediaSession }) {
             </div>
           )}
 
-          <div className="zoom" style={{display:view!=="first"?undefined:"none"}}>
+          <div className="zoom">
             <button onClick={() => engine()?.zoomBy(1.2)} title="Aproximar">＋</button>
             <button onClick={() => engine()?.zoomBy(1 / 1.2)} title="Afastar">－</button>
             {(ui.freeCam || ui.overview) && (
@@ -337,8 +323,8 @@ export function Office({ session }: { session: MediaSession }) {
             invite: (id) => engine()?.pongInvite(id), send: (d) => engine()?.pongSend(d),
             listen: (fn) => engine()?.pongListen(fn) ?? (() => {}), report: (w, r) => engine()?.pongReport(w, r), reportCpu: (w) => engine()?.pongReportCpu(w),
           }} /> : <div className="office-actions">
-            {ui.zoneId==="jardim"&&<><select aria-label="Semente" value={seed} onChange={e=>setSeed(e.target.value as Seed)}><option value="flor">Flor</option><option value="horta">Horta</option><option value="arvore">Árvore</option></select><button onClick={()=>setGardenMessage(engine()?.garden("plantar",seed)??"")}>Plantar</button><button onClick={()=>setGardenMessage(engine()?.garden("regar",seed)??"")}>Regar</button><button onClick={()=>setGardenMessage(engine()?.garden("colher",seed)??"")}>Colher</button></>}
-            {ui.zoneId==="jardim" && gardenMessage && <span role="status" style={{color:"white",background:"#344d35",padding:4}}>{gardenMessage}</span>}
+            {["jardim","pomar"].includes(ui.zoneId)&&<><select aria-label="Semente" value={seed} onChange={e=>setSeed(e.target.value as Seed)}><option value="flor">Flor</option><option value="horta">Horta</option><option value="arvore">Árvore</option></select><button onClick={()=>setGardenMessage(engine()?.garden("plantar",seed)??"")}>Plantar</button><button onClick={()=>setGardenMessage(engine()?.garden("regar",seed)??"")}>Regar</button><button onClick={()=>setGardenMessage(engine()?.garden("colher",seed)??"")}>Colher</button></>}
+            {["jardim","pomar"].includes(ui.zoneId) && gardenMessage && <span role="status" style={{color:"white",background:"#344d35",padding:4}}>{gardenMessage}</span>}
             {ui.interaction && <button onClick={() => engine()?.interact()}><kbd>E</kbd> {INTERACTIONS[ui.interaction]}</button>}
             <button aria-pressed={!!ui.runMode} onClick={() => engine()?.toggleRun()} title="Segure Shift para correr temporariamente">Correr</button>
             <button onClick={() => engine()?.wave()}><kbd>F</kbd> Acenar</button>

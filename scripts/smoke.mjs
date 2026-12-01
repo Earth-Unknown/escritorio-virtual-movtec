@@ -19,7 +19,6 @@ assert.equal(FLOOR.length,46);assert.equal(FLOOR[0].length,116);
 assert.equal(zoneAt({x:59*TILE,y:5*TILE}).id,"sdr");assert.equal(FLOOR[13][53],"wood");assert.equal(FLOOR[33][75],"asphalt");
 assert(isBlocked(9.5*TILE,4.5*TILE));assert(!isBlocked(SPAWN.x,SPAWN.y));
 const sdr=zoneById("sdr"),garden={x:76.5*TILE,y:13.5*TILE};
-assert(world.waterAt({x:102.5*TILE,y:13.5*TILE}));assert(world.waterAt({x:104.5*TILE,y:42.5*TILE}));assert(isBlocked(104.5*TILE,44.5*TILE));
 for(const target of [sdr.door.inside,garden,{x:102.5*TILE,y:13.5*TILE},{x:104.5*TILE,y:39.5*TILE}]){
  const path=findPath(SPAWN,target);assert(path.length>0,"path to "+JSON.stringify(target));let p=SPAWN;for(const q of path){assert(clearSegment(p,q),"unsafe segment");p=q;}assert(Math.hypot(p.x-target.x,p.y-target.y)<1,"target unreachable");
 }

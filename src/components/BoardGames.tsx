@@ -1,7 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { GameBoundary } from "./GameBoundary";
+import { useEffect, useRef, useState } from "react";
 import { ArcadeGames } from "./ArcadeGames";
-const ChessBoard3D = lazy(() => import("./ChessBoard3D"));
 import { Chess, type Square } from "../vendor/chess";
 import type { BoardGameUi, BoardKind, PongRank } from "../office/types";
 import { RankList } from "./Pong";
@@ -300,7 +298,6 @@ function ChessMatch({ api, game, first, id, opponent, onEnd }: MatchProps) {
   const [fen, setFen] = useState(() => g.fen());
   const [sel, setSel] = useState<Square | null>(null);
   const [promotion, setPromotion] = useState<{ from: Square; to: Square } | null>(null);
-  const [board3D,setBoard3D]=useState(true);
   const [error, setError] = useState("");
   const apiRef = useRef(api);
   apiRef.current = api;
@@ -400,15 +397,7 @@ function ChessMatch({ api, game, first, id, opponent, onEnd }: MatchProps) {
     : (turn === myColor ? "Sua vez" : `Vez de ${opponent}…`) + (g.inCheck() ? " · xeque!" : "");
   return (
     <>
-      <div className="chess-mode">
-        <button aria-pressed={board3D} onClick={()=>setBoard3D(true)}>3D</button>
-        <button aria-pressed={!board3D} onClick={()=>setBoard3D(false)}>2D</button>
-      </div>
-      {board3D ? <GameBoundary fallback={<button onClick={()=>setBoard3D(false)}>3D indisponível — usar tabuleiro 2D</button>}>
-        <Suspense fallback={<p>Carregando tabuleiro 3D…</p>}>
-          <ChessBoard3D pieces={g.board().flat().filter(p=>p!==null).map(p=>({square:p.square,color:p.color,type:p.type}))} selected={sel} targets={targets} color={myColor} onSquare={tap} onFallback={()=>setBoard3D(false)} />
-        </Suspense>
-      </GameBoundary> : <div className="chess-grid">
+      <div className="chess-grid">
         {ranks.flatMap((r) => cols.map((c) => {
           const sq = (c + r) as Square;
           const p = g.get(sq);
@@ -419,7 +408,7 @@ function ChessMatch({ api, game, first, id, opponent, onEnd }: MatchProps) {
             </button>
           );
         }))}
-      </div>}
+      </div>
       <small>Você joga de {myColor === "w" ? "brancas" : "pretas"} · {status}</small>
       {error && <small role="alert">{error}</small>}
       {promotion && !over && game?.status !== "left" && (

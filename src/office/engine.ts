@@ -15,7 +15,7 @@ import type {
 import { VoiceMesh, audioLevel } from "./voice";
 import { cleanDecor, defaultDecor, ownerKey, type DeskDecor } from "./decor";
 import {
-  waterAt, BOARDS, COLS, DESKS, EXTRA_SLOTS, activateExtraDesk, extraDeskIds, FURNITURE, HUG_DURATION, MURALS, ROWS, SCREENS, SPAWN, SPEED, TILE, audibility, clearSegment, findPath, isBlocked, isNear, seatAt, seatApproaches, zoneAt, zoneById,
+  BOARDS, COLS, DESKS, EXTRA_SLOTS, activateExtraDesk, extraDeskIds, FURNITURE, HUG_DURATION, MURALS, ROWS, SCREENS, SPAWN, SPEED, TILE, audibility, clearSegment, findPath, isBlocked, isNear, seatAt, seatApproaches, zoneAt, zoneById,
   zoneOfTile, type Furn, type Seat, type Zone,
 } from "./world";
 
@@ -1741,10 +1741,6 @@ export class OfficeEngine {
     this.sendPos(true);
   }
 
-  private viewMode: "iso" | "first" = "iso";
-  private viewYaw = 0;
-  setViewMode(mode: "iso" | "first", yaw = 0) { this.viewMode=mode; this.viewYaw=yaw; this.scene.setTopDown(false); }
-  getViewAvatars() { return this.avatarStates(); }
   garden(action:GardenAction,seed:Seed){const result=gardenAction(this.me,action,seed);if(result.changed)this.broadcast("garden-sync",gardenState());return result.message;}
 
   /** Usado nos testes automáticos. */
@@ -1765,7 +1761,7 @@ export class OfficeEngine {
       this.step(dt);
       this.sendPos(false);
       this.scene.setCamera(this.camFree ?? this.me, this.userZoom, this.overview, !!this.drag?.moved);
-      if(this.viewMode!=="first") this.scene.render(this.avatarStates(), t);
+      this.scene.render(this.avatarStates(), t);
     } catch (e) {
       console.error(e);
     }
@@ -1791,7 +1787,7 @@ export class OfficeEngine {
     const hugging = (me.hugUntil ?? 0) > performance.now();
     if (hugging) vx = vy = 0;
     const sprint = this.runMode || k.has("shift");
-    const speed = SPEED * (waterAt(me) ? .48 : sprint ? RUN_MULTIPLIER : 1);
+    const speed = SPEED * (sprint ? RUN_MULTIPLIER : 1);
 
     if (vx || vy) {
       this.path = [];
@@ -1800,9 +1796,7 @@ export class OfficeEngine {
       this.standUp();
       if (me.sitting) return;
       before = { x: me.x, y: me.y };
-      const ground = this.viewMode==="iso" ? this.scene.floorDelta(vx,vy) : {
-        x:vx*Math.cos(this.viewYaw)-vy*Math.sin(this.viewYaw), y:vx*Math.sin(this.viewYaw)+vy*Math.cos(this.viewYaw)
-      };
+      const ground = this.scene.floorDelta(vx,vy);
       vx = ground.x; vy = ground.y;
       const n = Math.hypot(vx, vy);
       vx = (vx / n) * speed * dt;

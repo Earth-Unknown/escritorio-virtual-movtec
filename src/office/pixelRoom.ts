@@ -1,7 +1,7 @@
 import { type Zone, BUILDING_RIGHT, BUILDING_BOTTOM, COLS, FLOOR, ROWS, TILE, WORLD_H, WORLD_W, type Floor } from "./world";
 
 const colors: Record<Floor, [string,string,string]> = {
-  sand:["#dfc397","#bfa57d","#f0d9af"],pool:["#48aebd","#317e95","#a3e1dc"],sea:["#3e9da8","#296e87","#a2ded0"],deepSea:["#286181","#20506a","#4b9aab"],deck:["#b39878","#907459","#d1b391"],
+  deck:["#b39878","#907459","#d1b391"],
   grass:["#748f53","#506e43","#9daf6d"],gardenPath:["#bcad91","#a69b83","#d7cbb0"],
   asphalt:["#505863","#454d58","#69717a"],sidewalk:["#c3c4ba","#a5a99f","#dedfd5"],soil:["#9b7758","#795a40","#bd9470"],
   wood:["#c6af91","#b7a083","#d7c1a6"],darkWood:["#aa907a","#987e68","#bda48d"],
@@ -51,12 +51,7 @@ export function makeRoomFloor() {
       }
       continue;
     }
-    if(kind==="pool"||kind==="sea"||kind==="deepSea"){
-      for(let i=0;i<8;i++){const a=roll(25),b=roll(29);fill(i%3?light:dark,a,b,2+roll(5),1);}
-      if(kind==="pool"){fill("#ffffff23",0,0,32,1);fill("#ffffff23",0,0,1,32);for(const [dx,dy] of [[0,-1],[0,1],[-1,0],[1,0]])if(FLOOR[ty+dy]?.[tx+dx]!=="pool"){if(dx)fill("#e4d4b6",dx<0?0:29,0,3,32);else fill("#e4d4b6",0,dy<0?0:29,32,3);}}
-      if(kind==="sea"&&FLOOR[ty-1]?.[tx]==="sand"){fill("#f4f4df",0,1,32,2);fill("#d2ebd8",0,4,32,2);}
-    }else if(kind==="sand"){for(let i=0;i<13;i++)fill(i%3?dark:light,roll(30),roll(31),1+roll(2),1);}
-    else if(kind==="deck"){for(let row=0;row<32;row+=8){fill(dark,0,row,32,1);fill(light,0,row+1,32,1);if((tx+row/8)%3===0)fill(dark,15,row,1,8);}}
+    if(kind==="deck"){for(let row=0;row<32;row+=8){fill(dark,0,row,32,1);fill(light,0,row+1,32,1);if((tx+row/8)%3===0)fill(dark,15,row,1,8);}}
     else if(kind==="asphalt"){
       if(ty===33 && tx%4<2) fill("#dfd2a2",0,30,TILE,2);
       if(ty===34 && tx%4<2) fill("#dfd2a2",0,0,TILE,2);
