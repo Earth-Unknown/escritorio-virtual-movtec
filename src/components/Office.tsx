@@ -67,6 +67,11 @@ export function Office({ session }: { session: MediaSession }) {
   const profileRef = useRef<Profile>(session.profile);
   const dailyUrlRef = useRef("");
   dailyUrlRef.current = ui.daily.url;
+  // abrir o Meet deixa você focado: ninguém do escritório fala nem é ouvido por cima da reunião
+  const [inMeet, setInMeet] = useState(false);
+  const goMeet = () => { engineRef.current?.setStatus("focado"); setInMeet(true); };
+  const goMeetRef = useRef(goMeet);
+  goMeetRef.current = goMeet;
   const panelRef = useRef<Panel>(null);
   panelRef.current = panel;
   const seen = useRef(0);
@@ -96,7 +101,7 @@ export function Office({ session }: { session: MediaSession }) {
       onAvatarClick: setMenu,
       onDailyClick: () => {
         // telão: abre o Meet se tiver link, senão abre o editor
-        if (dailyUrlRef.current) window.open(dailyUrlRef.current, "_blank", "noopener");
+        if (dailyUrlRef.current) { goMeetRef.current(); window.open(dailyUrlRef.current, "_blank", "noopener"); }
         else setEditDaily(true);
       },
     });
@@ -133,9 +138,14 @@ export function Office({ session }: { session: MediaSession }) {
     <div className="app">
       <header className="bar top">
         <h1>Escritório <span className="accent">Movtec</span></h1>
+        {inMeet && ui.status === "focado" && (
+          <button className="daily-btn" onClick={() => { engine()?.setStatus("disponivel"); setInMeet(false); }} title="Saí do Meet">
+            🎧 No Meet (focado) · <b>Voltar</b>
+          </button>
+        )}
         {ui.zone && <div className="zone-pill">{ui.inPrivate ? "🔒" : "📍"} {ui.zone}</div>}
         {ui.daily.url ? (
-          <a className="daily-btn" href={ui.daily.url} target="_blank" rel="noopener noreferrer" title="Entrar no Meet">
+          <a className="daily-btn" href={ui.daily.url} target="_blank" rel="noopener noreferrer" title="Entrar no Meet" onClick={goMeet}>
             🎥 <span className="hide-sm">{ui.daily.title}</span>
           </a>
         ) : (
@@ -245,7 +255,7 @@ export function Office({ session }: { session: MediaSession }) {
                 <span className="muted-text">{ui.daily.time || "Sala de Reunião"}</span>
               </div>
               {ui.daily.url ? (
-                <a className="daily-join" href={ui.daily.url} target="_blank" rel="noopener noreferrer">Entrar no Meet</a>
+                <a className="daily-join" href={ui.daily.url} target="_blank" rel="noopener noreferrer" onClick={goMeet}>Entrar no Meet</a>
               ) : (
                 <button className="primary" onClick={() => setEditDaily(true)}>Adicionar link</button>
               )}
