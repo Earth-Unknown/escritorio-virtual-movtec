@@ -10,7 +10,7 @@ import { BOARDS, DESKS, FURNITURE, HUG_DURATION, MURALS, SCREENS, SEATS, SPACES,
   type DeskInfo, type Furn, type Seat } from "./world";
 
 export type AvatarState = Pick<Avatar, "id" | "x" | "y" | "dir" | "sitting" | "moving" | "look" | "name" |
-  "status" | "muted" | "speaking" | "bubble" | "waveUntil" | "order" | "running" | "travel" | "hugUntil" | "hugWith"> & { isMe: boolean };
+  "status" | "muted" | "speaking" | "link" | "bubble" | "waveUntil" | "order" | "running" | "travel" | "hugUntil" | "hugWith"> & { isMe: boolean };
 type ScenePick =
   | { kind: "avatar"; id: string }
   | { kind: "screen"; id: string }
@@ -472,6 +472,14 @@ export class OfficeScene {
         }})),
       ...this.avatars.map(a => ({ x:positions.get(a.id)!.x, anchor: positions.get(a.id)!.y,
         order:viewDepth(a.x,a.y), plane:"front", paint: () => {
+        // círculo verde/amarelo nos pés: verde = dá pra conversar, amarelo = voz ainda conectando
+        if (a.link && !(a.isMe && a.muted)) {
+          ctx.strokeStyle = a.link === 1 ? "#22c55e" : "#f59e0b";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(a.x, a.y, 13, 5, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         if (a.speaking) {
           ctx.fillStyle = "#63e3c852";
           ctx.beginPath();

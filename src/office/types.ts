@@ -46,6 +46,8 @@ export interface Avatar extends Point {
   status: Status;
   muted: boolean;
   speaking: boolean;
+  /** conversa: 0 = fora do alcance, 1 = dá pra falar e ouvir (verde), 2 = perto mas a voz ainda está conectando (amarelo) */
+  link?: 0 | 1 | 2;
   dir: Dir;
   moving: boolean;
   running?: boolean;
@@ -78,6 +80,8 @@ export interface PersonInfo {
   inPrivate: boolean;
   nearby: boolean;
   voice: VoiceState | null;
+  /** detalhe técnico da conexão de voz (pra diagnóstico) */
+  voiceInfo?: string;
   isMe: boolean;
 }
 

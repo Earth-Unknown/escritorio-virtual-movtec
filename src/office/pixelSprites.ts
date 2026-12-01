@@ -162,6 +162,9 @@ export function avatarLayerIds(look: Look, detailed = false) {
 const hairline: Record<string,number> = { pony:26, mohawk:27, buns:23, bun:19,
     afro:17, curls:20, bob:16, braids:10, "long-straight":10, "long-wave":12,
     pixie:20, curtain:16, pigtails:16, crop:15, fade:10, buzz:8 };
+// Centro da abertura do rosto na célula de frente (quase todos ficam em 24).
+// O rabo de cavalo é assimétrico: centrado em 24, a mecha lateral cobria o olho.
+const faceCenter: Record<string,number> = { pony:29.5 };
 
 function paintHair(ctx: CanvasRenderingContext2D, look: Look, row: number, fit: ReturnType<typeof avatarFit>) {
   const art = hairArt[look.hair] ?? (look.body && bodyHair[look.hair]);
@@ -173,7 +176,7 @@ function paintHair(ctx: CanvasRenderingContext2D, look: Look, row: number, fit: 
   // meets the forehead even for tall buns and the front of a side profile.
   const templeSpan = art==="buns" || art==="pigtails" ? 29 : art==="afro" || art==="curls" ? 32 : 39;
   const unit = fit.headWidth / templeSpan;
-  const anchor = row===1 ? 28 : 24;
+  const anchor = row===1 ? 28 : row===0 ? faceCenter[art!] ?? 24 : 24;
   const fringe = hairline[art!] ?? 15;
   const forehead = fit.top + fit.headWidth*.26;
   const x = fit.headX - anchor*unit;

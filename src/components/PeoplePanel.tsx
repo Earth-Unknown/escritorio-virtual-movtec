@@ -29,7 +29,8 @@ export function PeoplePanel({ people, onWave, onGoTo, onMessage }: Props) {
               {teamName(p.team)} · {STATUS_LABELS[p.status]} · {p.zone}
               {p.nearby && <b> · 🔊 perto</b>}
               {!p.isMe && p.voice && p.voice !== "connected" && (
-                <span className="voice-warn"> · voz: {p.voice === "failed" ? "falhou" : p.voice === "conectando" || p.voice === "new" || p.voice === "connecting" ? "conectando…" : p.voice}</span>
+                <span className="voice-warn"> · voz: {p.voice === "failed" ? "falhou" : p.voice === "conectando" || p.voice === "new" || p.voice === "connecting" ? "conectando…" : p.voice}
+                  {p.voiceInfo && <small style={{ display: "block", opacity: 0.75 }}>{p.voiceInfo}</small>}</span>
               )}
             </div>
           </div>
