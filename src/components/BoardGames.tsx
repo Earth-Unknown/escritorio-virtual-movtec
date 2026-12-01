@@ -233,7 +233,7 @@ function TttMatch({ api, game, first, id, opponent, onEnd }: MatchProps) {
 // ------------------------------------------------------------------ xadrez
 const GLYPH: Record<string, string> = {
   wp: "♙", wn: "♘", wb: "♗", wr: "♖", wq: "♕", wk: "♔",
-  bp: "♟", bn: "♞", bb: "♝", br: "♜", bq: "♛", bk: "♚",
+  bp: "♟\uFE0E", bn: "♞", bb: "♝", br: "♜", bq: "♛", bk: "♚",
 };
 const VALUE: Record<string, number> = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
 
@@ -258,54 +258,88 @@ function search(chess: Chess, depth: number, alpha: number, beta: number): numbe
   const white = chess.turn() === "w";
   let best = white ? -Infinity : Infinity;
   for (const m of moves) {
-    chess.move(m);
-    const v = search(chess, depth - 1, alpha, beta);
-    chess.undo();
+    chess.move({ from: m.from, to: m.to, promotion: m.promotion });
+    let v: number;
+    try { v = search(chess, depth - 1, alpha, beta); }
+    finally { chess.undo(); }
     if (white) { best = Math.max(best, v); alpha = Math.max(alpha, v); } else { best = Math.min(best, v); beta = Math.min(beta, v); }
     if (beta <= alpha) break;
   }
   return best;
 }
-function chessCpuMove(chess: Chess) {
+function chessCpuMove(position: Chess) {
+  // A busca nunca modifica a partida real, nem seu histórico ou direitos de roque.
+  const chess = new Chess(position.fen());
   const white = chess.turn() === "w";
-  const scored = chess.moves({ verbose: true }).map((m) => {
-    chess.move(m);
-    const v = search(chess, 1, -Infinity, Infinity) + Math.random() * 12;
-    chess.undo();
-    return { m, v };
-  });
-  scored.sort((a, b) => (white ? b.v - a.v : a.v - b.v));
-  return scored[0]?.m;
+  const moves = chess.moves({ verbose: true });
+  if (!moves.length) return undefined;
+  try {
+    const scored = moves.map((m) => {
+      chess.move({ from: m.from, to: m.to, promotion: m.promotion });
+      let v: number;
+      try { v = search(chess, 1, -Infinity, Infinity) + Math.random() * 12; }
+      finally { chess.undo(); }
+      return { m, v };
+    });
+    scored.sort((a, b) => (white ? b.v - a.v : a.v - b.v));
+    return scored[0]?.m;
+  } catch (err) {
+    console.warn("Falha na busca do xadrez; usando lance legal.", err);
+    return moves[0];
+  }
 }
 
 function ChessMatch({ api, game, first, id, opponent, onEnd }: MatchProps) {
-  const chess = useRef(new Chess());
-  const [fen, setFen] = useState(chess.current.fen());
+  const [g] = useState(() => new Chess());
+  const [fen, setFen] = useState(() => g.fen());
   const [sel, setSel] = useState<Square | null>(null);
+  const [promotion, setPromotion] = useState<{ from: Square; to: Square } | null>(null);
+  const [error, setError] = useState("");
+  const apiRef = useRef(api);
+  apiRef.current = api;
   const done = useRef(false);
   const myColor = first ? "w" : "b";
-  const g = chess.current;
   const turn = g.turn();
   const mate = g.isCheckmate();
   const draw = g.isDraw();
   const over = mate || draw;
 
-  function apply(from: string, to: string) {
+  function apply(from: string, to: string, promote?: string) {
+    if (g.isGameOver() || !/^[a-h][1-8]$/.test(from) || !/^[a-h][1-8]$/.test(to)) return false;
+    const legal = g.moves({ square: from as Square, verbose: true }).find(m =>
+      m.to === to && (!m.promotion || m.promotion === (promote ?? "q")));
+    if (!legal) return false;
     try {
-      g.move({ from, to, promotion: "q" });
+      g.move({ from: legal.from, to: legal.to, promotion: legal.promotion });
       setFen(g.fen());
       setSel(null);
+      setPromotion(null);
+      setError("");
       return true;
-    } catch { return false; }
+    } catch (err) {
+      console.warn("Lance de xadrez rejeitado", err);
+      return false;
+    }
+  }
+
+  function play(from: Square, to: Square, promote?: string) {
+    if (g.turn() !== myColor || game?.status === "left") return;
+    const before = g.fen();
+    if (apply(from, to, promote)) {
+      if (game) apiRef.current.send({ from, to, promotion: promote, roundId: id, before });
+    } else setError("Lance inválido. Selecione outra casa.");
   }
 
   useEffect(() => {
     if (!game) return;
-    return api.listen((d) => {
-      const m = d as { from?: string; to?: string };
-      if (typeof m?.from === "string" && typeof m?.to === "string" && chess.current.turn() !== myColor) apply(m.from, m.to);
+    return apiRef.current.listen((d) => {
+      const m = d as { from?: string; to?: string; promotion?: string; roundId?: string; before?: string };
+      if (typeof m?.from !== "string" || typeof m?.to !== "string" || g.turn() === myColor || g.isGameOver()) return;
+      if (m.roundId && m.roundId !== id) return;
+      if (m.before && m.before !== g.fen()) { setError("Posições diferentes. Inicie uma nova partida."); return; }
+      if (!apply(m.from, m.to, m.promotion)) setError("Lance recebido inválido. Inicie uma nova partida.");
     });
-  }, [api, game, myColor]);
+  }, [game?.id, id, myColor, g]);
 
   useEffect(() => {
     if (!over || done.current) return;
@@ -321,8 +355,9 @@ function ChessMatch({ api, game, first, id, opponent, onEnd }: MatchProps) {
   useEffect(() => {
     if (game || over || turn === myColor) return;
     const t = setTimeout(() => {
-      const m = chessCpuMove(chess.current);
-      if (m) apply(m.from, m.to);
+      if (g.isGameOver() || g.turn() === myColor) return;
+      const m = chessCpuMove(g);
+      if (m && !apply(m.from, m.to, m.promotion)) setError("Não foi possível jogar. Inicie uma nova partida.");
     }, 500);
     return () => clearTimeout(t);
   }, [fen]);
@@ -330,10 +365,12 @@ function ChessMatch({ api, game, first, id, opponent, onEnd }: MatchProps) {
   const targets = sel ? new Set(g.moves({ square: sel, verbose: true }).map((m) => m.to)) : new Set<string>();
 
   function tap(sq: Square) {
-    if (over || turn !== myColor) return;
+    if (over || g.turn() !== myColor || promotion || game?.status === "left") return;
     const piece = g.get(sq);
     if (sel && targets.has(sq)) {
-      if (apply(sel, sq) && game) api.send({ from: sel, to: sq });
+      if (g.moves({ square: sel, verbose: true }).some(m => m.to === sq && m.promotion)) {
+        setPromotion({ from: sel, to: sq });
+      } else play(sel, sq);
       return;
     }
     setSel(piece && piece.color === myColor ? sq : null);
@@ -369,6 +406,18 @@ function ChessMatch({ api, game, first, id, opponent, onEnd }: MatchProps) {
         }))}
       </div>
       <small>Você joga de {myColor === "w" ? "brancas" : "pretas"} · {status}</small>
+      {error && <small role="alert">{error}</small>}
+      {promotion && !over && game?.status !== "left" && (
+        <div className="pong-menu" role="group" aria-label="Promoção do peão">
+          <b>Promover peão para:</b>
+          {(["q","r","b","n"] as const).map(p => (
+            <button key={p} onClick={() => play(promotion.from, promotion.to, p)}>
+              {GLYPH[myColor+p]} {({ q:"Dama", r:"Torre", b:"Bispo", n:"Cavalo" })[p]}
+            </button>
+          ))}
+          <button onClick={() => setPromotion(null)}>Cancelar</button>
+        </div>
+      )}
       <div className="chess-score">
         <div><b>Você comeu</b> <span className="cap">{glyphs(mineEaten, myColor === "w" ? "b" : "w")}</span> <em>{sum(mineEaten)} pts</em></div>
         <div><b>{opponent} comeu</b> <span className="cap">{glyphs(theirsEaten, myColor)}</span> <em>{sum(theirsEaten)} pts</em></div>
