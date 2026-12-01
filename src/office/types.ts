@@ -131,6 +131,7 @@ export interface OfficeUiState {
   myDesk: DeskDecor | null;
   /** quem pegou cada mesa */
   deskOwners: Record<string, string>;
+  extraDeskIds?:string[];
 }
 
 /** Foto da TV de uma sala (imagem pequena em JPEG). */

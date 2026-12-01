@@ -549,3 +549,24 @@ export function isNear(a: Point, b: Point): boolean {
   if (za.private || zb.private || za.silent || zb.silent) return za.id === zb.id;
   return Math.hypot(a.x - b.x, a.y - b.y) <= HEAR_MAX * 1.2;
 }
+
+/** Slots livres da sala de expansão. A ativação é monotônica e idempotente, sem sobrepor salas. */
+const EXTRA_KEY="movtec-expansion-v1";
+export const EXTRA_SLOTS=Array.from({length:9},(_,i)=>({id:"mesa-flex-"+i,x:55+(i%3)*3,y:17+Math.floor(i/3)*3}));
+const enabledSlots=new Set<string>();
+export const extraDeskIds=()=>[...enabledSlots].sort();
+export function activateExtraDesk(id:string):boolean {
+ const slot=EXTRA_SLOTS.find(s=>s.id===id);if(!slot||enabledSlots.has(id))return false;
+ const {x,y}=slot;
+ const table:Furn={kind:"desk",x,y,w:2,h:1,solid:true,id,color:"#68859c",variant:"dual"};
+ const chair:Furn={kind:"chair",x,y:y+1,w:2,h:1,solid:false,deskId:id,facing:"up"};
+ FURNITURE.push(table,chair);
+ DESKS.push({id,x,y,w:2,color:"#68859c",variant:"dual",zoneId:"flex",n:EXTRA_SLOTS.indexOf(slot)+1});
+ for(let tx=x;tx<x+2;tx++)SOLID[y][tx]=true;
+ const cx=(x+1)*TILE,cy=(y+1.5)*TILE;
+ const s:Seat={x:cx,y:cy,cx,cy,furniture:chair,facing:"up"};SEATS.push(s);
+ for(let ty=Math.floor((cy-16)/TILE);ty<=Math.floor((cy+16)/TILE);ty++)for(let tx=Math.floor((cx-21)/TILE);tx<=Math.floor((cx+21)/TILE);tx++){const k=ty*COLS+tx;chairCells.set(k,[...(chairCells.get(k)??[]),s]);}
+ enabledSlots.add(id);try{localStorage.setItem(EXTRA_KEY,JSON.stringify(extraDeskIds()));}catch{/* storage unavailable */}
+ return true;
+}
+try{const v:unknown=JSON.parse(localStorage.getItem(EXTRA_KEY)??"[]");if(Array.isArray(v))for(const id of v)if(typeof id==="string")activateExtraDesk(id);}catch{/* no storage */}

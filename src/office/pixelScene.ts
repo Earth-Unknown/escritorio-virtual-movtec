@@ -27,7 +27,9 @@ const depth = (f: Furn) => (f.y + f.h) * TILE;
 type Plane = "front" | "east" | "south";
 const CHAIR_HEIGHT = 35;
 const SOFA_HEIGHT = 48;
-const furniture = FURNITURE.filter(f => f.kind !== "rug").sort((a, b) => depth(a) - depth(b));
+let furniture = FURNITURE.filter(f => f.kind !== "rug").sort((a, b) => depth(a) - depth(b));
+let furnitureSize=FURNITURE.length;
+function refreshFurniture(){if(furnitureSize!==FURNITURE.length){furnitureSize=FURNITURE.length;furniture=FURNITURE.filter(f=>f.kind!=="rug").sort((a,b)=>depth(a)-depth(b));}}
 const rugs = [...FURNITURE.filter(f => f.kind === "rug"),
   { x: 45.5, y: 15.35, w: 5, h: 3.65, color: "#536783" },
   { x: 45, y: 21, w: 6, h: 4, color: "#85729b" }];
@@ -130,6 +132,7 @@ export class OfficeScene {
   }
 
   pick(sx: number, sy: number): ScenePick | null {
+    refreshFurniture();
     for (const a of [...this.avatars].reverse()) {
       if (a.isMe) continue;
       const label = this.avatarLabels.get(a.id)?.getBoundingClientRect();
@@ -250,7 +253,8 @@ export class OfficeScene {
     const w = f.w * TILE;
     const y = depth(f) - 3;
     const executive = zoneOfTile(Math.floor(f.x), Math.floor(f.y)).id === "chefes";
-    const decor = f.id || f.deskId ? this.decors.get((f.id || f.deskId)!) : undefined;
+    const deskId=f.id||f.deskId, desk=deskId?DESKS.find(d=>d.id===deskId):undefined;
+    const decor=deskId?(this.decors.get(deskId)??(desk?defaultDecor(desk):undefined)):undefined;
     if (f.kind === "shelf") {
       ctx.save();
       ctx.translate(x,depth(f));
@@ -347,6 +351,7 @@ export class OfficeScene {
   }
 
   render(avatars: AvatarState[], time: number) {
+    refreshFurniture();
     this.avatars = avatars.sort((a, b) => a.y - b.y);
     if(this.topDown){this.renderTop(time);return;}
     const ctx = this.ctx;

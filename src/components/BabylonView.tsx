@@ -30,7 +30,8 @@ export default function BabylonView({mode,office,onExit}:{mode:"top"|"first";off
    const group=tileGroups.get(floor)??[];group.push(mesh);tileGroups.set(floor,group);
   }
   for(const [kind,group] of tileGroups){const merged=Mesh.MergeMeshes(group,true,true);if(merged){merged.name=kind==="wall"?"wall":"floor";merged.isPickable=kind!=="wall";merged.freezeWorldMatrix();}}
-  for(const f of FURNITURE){
+  const built=new Set<object>();
+  const syncFurniture=()=>{for(const f of FURNITURE){if(built.has(f))continue;built.add(f);
    const x=f.x+f.w/2,z=-(f.y+f.h/2);
    if(f.kind==="rug")continue;
    if(f.kind==="plant"||f.kind==="bigPlant"){
@@ -52,7 +53,8 @@ export default function BabylonView({mode,office,onExit}:{mode:"top"|"first";off
     const h=f.kind==="sofa"?.65:f.kind==="fridge"||f.kind==="shelf"||f.kind==="server"?1.7:.9;
     cube(f.kind,x,h/2,z,Math.max(.15,f.w-.08),h,Math.max(.15,f.h-.08),f.color??"#8b8275");
    }
-  }
+  }};
+  syncFurniture();
   const petMeshes=PETS.map(p=>{
    const root=new TransformNode(p.kind,scene),large=p.kind==="capivara",rabbit=p.kind==="coelho";
    cube("pet-body",0,.23,0,large?.60:.44,.35,.27,p.color,root);cube("pet-head",.24,.34,0,.23,.23,.23,p.color,root);
@@ -85,7 +87,7 @@ export default function BabylonView({mode,office,onExit}:{mode:"top"|"first";off
   office.setViewMode(mode,yaw);
   engine.runRenderLoop(()=>{
    const avatars=office.getViewAvatars(),me=avatars.find(a=>a.isMe);if(!me)return;
-   const now=performance.now();
+   const now=performance.now();syncFurniture();
    for(const {p,root} of petMeshes){const q=petPosition(p,now);root.position.set(unit(q.x),0,-unit(q.y));}
    carPositions(now).forEach((p,i)=>{cars[i].position.set(unit(p.x),0,-unit(p.y));cars[i].rotation.y=p.reverse?Math.PI:0;});
    const plants=gardenPlants(),plantKeys=new Set(plants.map(p=>p.x+":"+p.y));

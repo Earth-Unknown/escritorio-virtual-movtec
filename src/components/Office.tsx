@@ -419,6 +419,7 @@ export function Office({ session }: { session: MediaSession }) {
           myDesk={ui.myDesk}
           owners={ui.deskOwners}
           onClaim={(id) => engine()?.claimDesk(id) ?? false}
+          onAdd={() => engine()?.addExtraDesk()??"Escritório indisponível."}
           onRelease={() => engine()?.releaseDesk()}
           onChange={(p) => engine()?.updateMyDesk(p)}
           onFocus={(id) => engine()?.focusDesk(id)}

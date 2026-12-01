@@ -15,7 +15,7 @@ import type {
 import { VoiceMesh, audioLevel } from "./voice";
 import { cleanDecor, defaultDecor, ownerKey, type DeskDecor } from "./decor";
 import {
-  BOARDS, COLS, DESKS, FURNITURE, HUG_DURATION, MURALS, ROWS, SCREENS, SPAWN, SPEED, TILE, audibility, clearSegment, findPath, isBlocked, isNear, seatAt, seatApproaches, zoneAt, zoneById,
+  BOARDS, COLS, DESKS, EXTRA_SLOTS, activateExtraDesk, extraDeskIds, FURNITURE, HUG_DURATION, MURALS, ROWS, SCREENS, SPAWN, SPEED, TILE, audibility, clearSegment, findPath, isBlocked, isNear, seatAt, seatApproaches, zoneAt, zoneById,
   zoneOfTile, type Furn, type Seat, type Zone,
 } from "./world";
 
@@ -725,10 +725,31 @@ export class OfficeEngine {
     const me = ownerKey(this.me.name);
     return Object.values(this.decors).find((d) => d.owner === me)?.deskId ?? null;
   }
-  /** Pega uma mesa livre da própria equipe (solta a anterior). */
+  /** Reserva física no espaço de expansão. Todas as equipes podem usar suas mesas. */
+  addExtraDesk():string {
+    const used=new Set(extraDeskIds()),avatars=this.avatarStates();
+    const slot=EXTRA_SLOTS.find(s=>!used.has(s.id)&&!avatars.some(a=>a.x>=(s.x-.4)*TILE&&a.x<=(s.x+2.4)*TILE&&a.y>=(s.y-.4)*TILE&&a.y<=(s.y+2.4)*TILE));
+    if(!slot)return "Não há espaço livre agora (máximo de nove mesas extras).";
+    this.applyExtraDesks([slot.id]);this.broadcast("extra-desks",extraDeskIds());
+    return "Mesa adicional criada. Selecione-a na lista.";
+  }
+  private applyExtraDesks(raw:unknown){
+    if(!Array.isArray(raw))return;
+    let changed=false;
+    for(const id of raw.slice(0,9))if(typeof id==="string"&&activateExtraDesk(id)){this.drawDesk(id);changed=true;}
+    if(!changed)return;
+    // Se a mesa chegou enquanto alguém andava pelo espaço, recupere um ponto livre.
+    if(!this.me.sitting&&isBlocked(this.me.x,this.me.y)){
+      const p={x:this.me.x,y:this.me.y};let found:Point|undefined;
+      for(let radius=8;radius<=96&&!found;radius+=8)for(let i=0;i<16;i++){const a=i*Math.PI/8;const q={x:p.x+radius*Math.cos(a),y:p.y+radius*Math.sin(a)};if(!isBlocked(q.x,q.y,this.allowedTile)){found=q;break;}}
+      if(found){Object.assign(this.me,found);this.path=[];this.pendingSeat=null;this.sendPos(true);}
+    }
+    this.emitUi();
+  }
+  /** Pega uma mesa livre da própria equipe ou da expansão (solta a anterior). */
   claimDesk(deskId: string): boolean {
     const d = DESKS.find((k) => k.id === deskId);
-    if (!d || d.team !== this.me.team) return false;
+    if (!d || (d.team !== this.me.team && d.zoneId!=="flex")) return false;
     const cur = this.decors[deskId];
     const me = ownerKey(this.me.name);
     if (cur?.owner && cur.owner !== me) return false;
@@ -932,7 +953,9 @@ export class OfficeEngine {
     });
 
     on("garden-sync", payload => { mergeGarden(payload); });
+    on("extra-desks", payload => this.applyExtraDesks(payload));
     on("hello", (payload) => {
+      this.broadcast("extra-desks",extraDeskIds());
       this.broadcast("garden-sync",gardenState());
       const from = (payload as { id?: string })?.id ?? "";
       this.sendPos(true);
@@ -2069,6 +2092,7 @@ export class OfficeEngine {
       freeCam: !!this.camFree,
       myDesk: (() => { const id = this.myDeskId(); return id ? this.decorOf(id) : null; })(),
       deskOwners: Object.fromEntries(Object.values(this.decors).filter((d) => d.owner).map((d) => [d.deskId, d.ownerName])),
+      extraDeskIds:extraDeskIds(),
     };
     const key = JSON.stringify(ui);
     if (key !== this.lastUi) {

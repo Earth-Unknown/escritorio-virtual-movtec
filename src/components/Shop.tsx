@@ -29,6 +29,7 @@ interface Props {
   myDesk: DeskDecor | null;
   owners: Record<string, string>;
   onClaim: (deskId: string) => boolean;
+  onAdd:()=>string;
   onRelease: () => void;
   onChange: (patch: Partial<Pick<DeskDecor, "screens" | "laptop" | "chair" | "color" | "items">>) => void;
   onFocus: (deskId: string) => void;
@@ -36,9 +37,10 @@ interface Props {
 }
 
 /** Lojinha: pega uma mesa da sua equipe e monta do seu jeito. Só a sua mesa muda. */
-export function Shop({ myTeam, myDesk, owners, onClaim, onRelease, onChange, onFocus, onClose }: Props) {
+export function Shop({ myTeam, myDesk, owners, onClaim, onAdd, onRelease, onChange, onFocus, onClose }: Props) {
   const [tab, setTab] = useState<"mesa" | "itens" | "cadeira">("itens");
-  const mine = DESKS.filter((d) => d.team === myTeam);
+  const mine = DESKS.filter((d) => d.team === myTeam||d.zoneId==="flex");
+  const [addMessage,setAddMessage]=useState("");
   const [picking, setPicking] = useState(false);
 
   const executive = DESKS.some(d => d.id === myDesk?.deskId && d.team === "chefes");
@@ -60,8 +62,10 @@ export function Shop({ myTeam, myDesk, owners, onClaim, onRelease, onChange, onF
       {!myDesk || picking ? (
         <>
           <p className="muted-text" style={{ margin: "4px 0 8px" }}>
-            Escolha a sua mesa da equipe {teamName(myTeam)}. Só você mexe nela, o resto do escritório ninguém altera.
+            Escolha uma mesa da equipe {teamName(myTeam)} ou crie uma estação na sala de expansão.
           </p>
+          <button className="primary" onClick={()=>setAddMessage(onAdd())}>＋ Adicionar mesa na expansão</button>
+          {addMessage&&<p role="status">{addMessage}</p>}
           <div className="shop-desks">
             {mine.length === 0 && <div className="muted-text">Sua equipe não tem mesa de trabalho.</div>}
             {mine.map((d) => {
@@ -73,7 +77,7 @@ export function Shop({ myTeam, myDesk, owners, onClaim, onRelease, onChange, onF
                   disabled={!!owner && d.id !== myDesk?.deskId}
                   onClick={() => { if (d.id === myDesk?.deskId || onClaim(d.id)) { onFocus(d.id); setPicking(false); } }}
                 >
-                  <b>Mesa {d.n}</b>
+                  <b>{d.zoneId==="flex"?"Expansão":"Mesa"} {d.n}</b>
                   <span>{d.id === myDesk?.deskId ? "sua mesa atual" : owner ? `de ${owner}` : "livre — pegar"}</span>
                 </button>
               );
