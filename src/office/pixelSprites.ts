@@ -1,9 +1,10 @@
-import { HAIR_COLORS, PANTS, SHIRTS, SKINS } from "./look";
+import { ACC_COLORS, HAIR_COLORS, PANTS, SHIRTS, SKINS } from "./look";
 import { avatarModelSprite } from "./avatarModels";
 import { CAFE_DURATION, cafeSprite, type CafeOrder } from "./cafe";
 import { avatarFit, type AvatarFrame } from "./avatarFit";
 import { paintTop } from "./wardrobeLayers";
 import { paintAccessories } from "./pixelAccessories";
+import { drawLayer, FACES, paintHeadGear, uncoverFace, type Face } from "./headLayers";
 import type { Dir, Look } from "./types";
 
 const files = import.meta.glob("../assets/pixel/*.png", { eager: true, import: "default", query: "?url&no-inline" });
@@ -166,34 +167,44 @@ const hairline: Record<string,number> = { pony:26, mohawk:27, buns:23, bun:19,
 // O rabo de cavalo é assimétrico: centrado em 24, a mecha lateral cobria o olho.
 const faceCenter: Record<string,number> = { pony:29.5 };
 
-function paintHair(ctx: CanvasRenderingContext2D, look: Look, row: number, fit: ReturnType<typeof avatarFit>) {
+// Cortes rentes acompanham o formato da cabeça (sem virar um "bloco" por cima).
+const closeCuts = new Set(["buzz", "fade"]);
+
+function paintHair(ctx: CanvasRenderingContext2D, look: Look, row: number, fit: ReturnType<typeof avatarFit>,
+  frame: AvatarFrame, k: number, face?: Face) {
   const art = hairArt[look.hair] ?? (look.body && bodyHair[look.hair]);
   const image = art ? sprite("hair-" + art) : undefined;
   if (!image) return;
-  const dyed = hairSheet(image, HAIR_COLORS[look.hairColor]);
-  ctx.save();
-  // Registration is measured in the original 48px hair cells. The fringe
-  // meets the forehead even for tall buns and the front of a side profile.
-  const templeSpan = art==="buns" || art==="pigtails" ? 29 : art==="afro" || art==="curls" ? 32 : 39;
-  const unit = fit.headWidth / templeSpan;
-  const anchor = row===1 ? 28 : row===0 ? faceCenter[art!] ?? 24 : 24;
-  const fringe = hairline[art!] ?? 15;
-  const forehead = fit.top + fit.headWidth*.26;
-  const x = fit.headX - anchor*unit;
-  const crown = fit.top - (row===2 ? 1.5 : 1);
-  const y = Math.min(crown,forehead - fringe*unit) - (row!==2 && (art==="afro" || art==="curls") ? 3 : 0);
-  // Short cuts and tied styles expose their roots between the painted strands.
-  // Lay a fitted crown underneath so transparent parts never show a bald patch.
-  const radius = fit.headWidth*.46;
-  ctx.fillStyle = HAIR_COLORS[look.hairColor];
-  ctx.beginPath();
-  ctx.ellipse(fit.headX,crown+radius*.7,radius,radius*.76,0,Math.PI,2*Math.PI);
-  ctx.fill();
-  const split = fringe+2;
-  ctx.drawImage(dyed,row*48,0,48,split,x,y,48*unit,split*unit);
-  const tail = art==="long-straight" || art==="braids" ? 1.6 : 1;
-  ctx.drawImage(dyed,row*48,split,48,48-split,x,y+split*unit,48*unit,(48-split)*unit*tail);
-  ctx.restore();
+  const key = `hair|${art}|${look.hairColor}|${row}|${fit.headX}|${fit.top - frame.y}|${fit.headWidth}|${face ? 1 : 0}`;
+  drawLayer(ctx, key, frame, k, (layer) => {
+    const c = layer.ctx;
+    const dyed = hairSheet(image, HAIR_COLORS[look.hairColor]);
+    // Registration is measured in the original 48px hair cells. The fringe
+    // meets the forehead even for tall buns and the front of a side profile.
+    const templeSpan = art==="buns" || art==="pigtails" ? 29 : art==="afro" || art==="curls" ? 32 : 39;
+    const unit = fit.headWidth / templeSpan;
+    const anchor = row===1 ? 28 : row===0 ? faceCenter[art!] ?? 24 : 24;
+    const fringe = hairline[art!] ?? 15;
+    const forehead = fit.top + fit.headWidth*.26;
+    const x = fit.headX - anchor*unit;
+    const crown = fit.top - (row===2 ? 1.5 : 1);
+    const y = Math.min(crown,forehead - fringe*unit) - (row!==2 && (art==="afro" || art==="curls") ? 3 : 0);
+    // Short cuts and tied styles expose their roots between the painted strands.
+    // Lay a fitted crown underneath so transparent parts never show a bald patch;
+    // it is clipped to the head so it never pokes out as a flat dome.
+    const radius = fit.headWidth*.46;
+    c.fillStyle = HAIR_COLORS[look.hairColor];
+    c.beginPath();
+    c.ellipse(fit.headX,crown+radius*.7,radius,radius*.76,0,Math.PI,2*Math.PI);
+    c.fill();
+    layer.clipToBody();
+    const split = fringe+2;
+    c.drawImage(dyed,row*48,0,48,split,x,y,48*unit,split*unit);
+    const tail = art==="long-straight" || art==="braids" ? 1.6 : 1;
+    c.drawImage(dyed,row*48,split,48,48-split,x,y+split*unit,48*unit,(48-split)*unit*tail);
+    if (closeCuts.has(art!)) layer.clipToBody();
+    if (face) uncoverFace(layer, fit, face, row);
+  });
 }
 
 function paintFood(ctx: CanvasRenderingContext2D, look: Look, order: CafeOrder, elapsed: number, gesture: boolean) {
@@ -267,18 +278,27 @@ export function paintCharacter(ctx: CanvasRenderingContext2D, look: Look, name: 
     const index = walking ? run ? phase : [1, 2, 3, 0][phase] : 0;
     frame = drawAvatarFrame(ctx, source, index * 64, row * 64);
   }
-  const fit = avatarFit(frame,detailResolution.get(frame.source));
-  if (look.body) fit.chestY = fit.top+19;
+  const k = detailResolution.get(frame.source) ?? 1;
+  const fit = avatarFit(frame,k);
+  const face = look.body ? FACES[body] : undefined;
+  if (look.body) {
+    // corpos novos: cabeça de tamanho fixo e centrada no crânio, sem tremer entre quadros
+    fit.headX = fit.skullX;
+    fit.headWidth = 12.5;
+    fit.chestY = fit.top+19;
+  }
   if (!look.model) {
-    paintHair(ctx, look, row, fit);
+    paintHair(ctx, look, row, fit, frame, k, face);
     if (look.hair === 3 && !look.body) {
       ctx.fillStyle = HAIR_COLORS[look.hairColor];
       const width = Math.round(fit.headWidth * .33);
       ctx.fillRect(Math.round(fit.headX - width / 2), fit.top - 3, width, 5);
     }
-    paintTop(ctx, look.top, SHIRTS[look.shirt], facing, fit, { ...frame, resolution: detailResolution.get(frame.source) ?? 1 });
+    paintTop(ctx, look.top, SHIRTS[look.shirt], facing, fit, { ...frame, resolution: k });
+    if (face) paintHeadGear(ctx, { hat: look.hat, glasses: look.glasses, beard: look.beard,
+      color: ACC_COLORS[look.accColor], beardColor: HAIR_COLORS[look.hairColor] }, facing, fit, face, frame, k);
+    paintAccessories(ctx, look, facing, fit, true, seated, !face);
   }
-  if (!look.model) paintAccessories(ctx, look, facing, fit, true, seated);
   if (eating && order) paintFood(ctx, look, order, elapsed, !!gesture || (team && !!variant && feeding));
   if (team && !variant && pose === "wave") {
     const wrist = -39 + Math.floor(time / 140) % 2 * 2;

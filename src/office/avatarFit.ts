@@ -7,6 +7,8 @@ export interface AvatarFrame {
 
 interface Fit {
   headX: number;
+  /** centro do crânio (linhas logo abaixo do topo): estável entre quadros, não pega braço nem orelha */
+  skullX: number;
   top: number;
   headWidth: number;
   chestX: number;
@@ -47,7 +49,9 @@ export function avatarFit({ source, sx, sy, y }: AvatarFrame, resolution = 1): F
     while (top > 0 && spans[top-1].width >= 3) top--;
     const head = spans.slice(top + 3, top + 12).reduce((a, b) => b.width > a.width ? b : a, spans[top]);
     const chest = spans.slice(top + 24, top + 34).reduce((a, b) => b.width > a.width ? b : a, spans[top]);
+    const skull = spans.slice(top + 1, top + 6).map(span => span.center).sort((a, b) => a - b)[2] ?? head.center;
     fit = {
+      skullX: Math.max(-14, Math.min(14, skull)),
       headX: Math.max(-11, Math.min(11, head.center)), top,
       headWidth: Math.max(9, Math.min(31, head.width)),
       chestX: Math.max(-11, Math.min(11, chest.center)), chestY: Math.min(40, top + 25),
