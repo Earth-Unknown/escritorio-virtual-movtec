@@ -1,9 +1,9 @@
 import type { Look } from "./types";
 
 export const AVATAR_MODELS = [
-  "Personalizado", "Polo e crachá", "Camisa listrada", "Camiseta azul", "Polo e bigode",
-  "Camiseta preta", "Camiseta marinho", "Polo clássico", "Degradê e barba",
-  "Ondulado e polo", "Óculos e crachá", "Guardião e águia", "Jeans e corrente", "Brenno", "Lorraine",
+  "Personalizado", "Miguel Fiel", "Maria", "Lucas", "Leonardo",
+  "Leandro", "João", "George", "Gabriel",
+  "Beatriz Melo", "Ana Beatriz", "Diego", "Jeans e corrente", "Brenno", "Lorraine",
 ];
 
 export const avatarModelSprite = (model: number) => model === 13 ? "brenno" : model === 14 ? "lorraine" : "team-" + model;

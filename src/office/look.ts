@@ -1,5 +1,6 @@
 /** Opções de visual do bonequinho (cores, roupas, adereços) e status. */
 import { AVATAR_MODELS } from "./avatarModels";
+import { HAIR_BANGS, HAIR_LENGTHS, HAIR_TEXTURES } from "./layeredHair";
 import type { Look, Status } from "./types";
 
 export const SKINS = ["#f6d3b3", "#e8b48f", "#c98a5e", "#9b6141", "#6b4029"];
@@ -21,7 +22,9 @@ export function normalizeLook(l: Partial<Look>): Look {
   return {
     body: l.body === "feminine" || l.body === "masculine" ? l.body : undefined,
     model: n(l.model, AVATAR_MODELS.length), neck: n(l.neck, NECKS.length), detail: n(l.detail, DETAILS.length),
-    skin: n(l.skin, SKINS.length), hair: n(l.hair, HAIR_STYLES.length), hairColor: n(l.hairColor, HAIR_COLORS.length),
+    skin: n(l.skin, SKINS.length), hair: n(l.hair, HAIR_STYLES.length),
+    hairLength: n(l.hairLength, HAIR_LENGTHS.length + 1), hairTexture: n(l.hairTexture, HAIR_TEXTURES.length), bangs: n(l.bangs, HAIR_BANGS.length),
+    hairColor: n(l.hairColor, HAIR_COLORS.length),
     shirt: n(l.shirt, SHIRTS.length), pants: n(l.pants, PANTS.length), top: n(l.top, TOPS.length),
     glasses: n(l.glasses, GLASSES.length), hat: n(l.hat, HATS.length), accColor: n(l.accColor, ACC_COLORS.length),
     beard: n(l.beard, BEARDS.length),

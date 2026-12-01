@@ -46,6 +46,10 @@ export interface Layer {
   line(color: string, x1: number, y1: number, x2: number, y2: number, t: number): void;
   /** mantém só o que cai dentro da silhueta do bonequinho */
   clipToBody(): void;
+  /** apaga o que cai em cima do bonequinho (o que sobra fica "atrás" dele) */
+  cutBody(): void;
+  /** pinta pixel a pixel numa área: a função devolve a cor de cada ponto (ou nada) */
+  fill(x0: number, y0: number, x1: number, y1: number, color: (x: number, y: number) => string | null | undefined): void;
   erase(x: number, y: number, w: number, h: number): void;
 }
 
@@ -104,6 +108,22 @@ export function drawLayer(ctx: Ctx, key: string, frame: AvatarFrame, k: number, 
         c.globalCompositeOperation = "destination-in";
         c.drawImage(frame.source, frame.sx * k, frame.sy * k, 64 * k, 64 * k, 0, 0, 64 * k, 64 * k);
         c.restore();
+      },
+      cutBody() {
+        c.save();
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.globalCompositeOperation = "destination-out";
+        c.drawImage(frame.source, frame.sx * k, frame.sy * k, 64 * k, 64 * k, 0, 0, 64 * k, 64 * k);
+        c.restore();
+      },
+      fill(x0, y0, x1, y1, color) {
+        const step = 1 / k;
+        for (let y = snap(y0); y < y1; y += step) {
+          for (let x = snap(x0); x < x1; x += step) {
+            const ink = color(x + step / 2, y + step / 2);
+            if (ink) { c.fillStyle = ink; c.fillRect(x, y, step, step); }
+          }
+        }
       },
       erase(x, y, w, h) {
         c.save();

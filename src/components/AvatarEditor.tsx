@@ -6,6 +6,7 @@ import {
 import type { Dir, Look, Profile } from "../office/types";
 import { AVATAR_MODELS, withOutfit } from "../office/avatarModels";
 import { AvatarCanvas } from "./AvatarCanvas";
+import { HAIR_BANGS, HAIR_LENGTHS, HAIR_TEXTURES } from "../office/layeredHair";
 
 const TABS = [
   { id: "look", label: "Aparência", icon: "✦" }, { id: "clothes", label: "Roupas", icon: "♧" },
@@ -86,10 +87,26 @@ export function AvatarEditor({ profile, onChange }: Props) {
         {look.body && tab === "look" && <>
           <fieldset><legend>Penteado</legend><div className="wardrobe-hair">
             {HAIR_STYLES.map((label, hair) => <button type="button" key={label} title={label} aria-label={label}
-              aria-pressed={look.hair === hair} onClick={() => setLook({ hair })}>
-              <AvatarCanvas look={{ ...look, model: 0, hair, hat: 0, glasses: 0, detail: 0 }} bust />
+              aria-pressed={!look.hairLength && look.hair === hair} onClick={() => setLook({ hair, hairLength: 0 })}>
+              <AvatarCanvas look={{ ...look, model: 0, hair, hairLength: 0, hat: 0, glasses: 0, detail: 0 }} bust />
             </button>)}
           </div></fieldset>
+          <fieldset className="hair-builder"><legend>Montar cabelo</legend>
+            <p>Combine comprimento, textura e franja.</p>
+            {([["Comprimento", HAIR_LENGTHS, "hairLength"], ["Textura", HAIR_TEXTURES, "hairTexture"], ["Franja", HAIR_BANGS, "bangs"]] as const).map(([title, items, field]) => (
+              <div key={field} className="hair-builder-row"><span>{title}</span><div className="wardrobe-hair">
+                {items.map((label, index) => {
+                  const value = field === "hairLength" ? index + 1 : index;
+                  const cut = { hairLength: look.hairLength || 2, hairTexture: look.hairTexture ?? 0, bangs: look.bangs ?? 0, [field]: value };
+                  return <button type="button" key={label} title={label} aria-label={`${title}: ${label}`}
+                    aria-pressed={!!look.hairLength && (look[field] ?? 0) === value} onClick={() => setLook(cut)}>
+                    <AvatarCanvas look={{ ...look, model: 0, ...cut, hat: 0, glasses: 0, detail: 0 }} bust />
+                    <small>{label}</small>
+                  </button>;
+                })}
+              </div></div>
+            ))}
+          </fieldset>
           <Palette names={["Castanho escuro","Castanho","Ruivo","Dourado","Grisalho","Cereja","Preto azulado","Chocolate","Cobre","Loiro claro","Platinado","Bordô","Lilás","Azul","Verde-petróleo","Rosa"]} title="Cor do cabelo" colors={HAIR_COLORS} value={look.hairColor} onChange={hairColor => setLook({ hairColor })} />
           <Palette title="Tom de pele" colors={SKINS} value={look.skin} onChange={skin => setLook({ skin })} />
           <Choices title="Rosto" items={BEARDS} value={look.beard} onChange={beard => setLook({ beard })} />

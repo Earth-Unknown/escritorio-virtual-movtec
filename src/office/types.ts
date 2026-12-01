@@ -12,6 +12,12 @@ export interface Look {
   detail?: number;
   skin: number;
   hair: number;
+  /** cabelo montado em camadas (corpos novos): 0 usa o penteado pronto · 1 curto · 2 médio · 3 longo */
+  hairLength?: number;
+  /** 0 liso · 1 ondulado · 2 cacheado */
+  hairTexture?: number;
+  /** 0 sem franja · 1 reta · 2 lateral · 3 cortina */
+  bangs?: number;
   hairColor: number;
   shirt: number;
   pants: number;

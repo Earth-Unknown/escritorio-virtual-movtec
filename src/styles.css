@@ -716,6 +716,11 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .wardrobe-hair button { min-width: 0; padding: 2px; min-height: 36px; display: grid; place-items: center; }
 .wardrobe-hair canvas, .wardrobe-models img, .wardrobe-models canvas { image-rendering: pixelated; }
 .wardrobe-hair button[aria-pressed="true"], .wardrobe-models button[aria-pressed="true"] { border-color: #557653; background: #e0e9d2; box-shadow: inset 0 0 0 1px #557653; }
+.hair-builder p { margin: 0 0 6px; font-size: 11px; color: #7a6450; }
+.hair-builder-row { display: grid; gap: 3px; margin-bottom: 7px; }
+.hair-builder-row > span { font-size: 11px; font-weight: 700; color: #5a4230; }
+.hair-builder .wardrobe-hair button { gap: 1px; padding: 3px 2px; }
+.hair-builder .wardrobe-hair small { font-size: 9px; line-height: 1.1; }
 .wardrobe-palette, .wardrobe-choices { display: flex; flex-wrap: wrap; gap: 5px; }
 .wardrobe-palette button { border: 1px solid #8d765d; width: 23px; height: 23px; border-radius: 100%; padding: 0; }
 .wardrobe-palette button[aria-pressed="true"] { outline: 2px solid #46694f; outline-offset: 1px; }

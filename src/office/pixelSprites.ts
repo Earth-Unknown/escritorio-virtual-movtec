@@ -4,6 +4,7 @@ import { CAFE_DURATION, cafeSprite, type CafeOrder } from "./cafe";
 import { avatarFit, type AvatarFrame } from "./avatarFit";
 import { paintTop } from "./wardrobeLayers";
 import { paintAccessories } from "./pixelAccessories";
+import { paintLayeredHair } from "./layeredHair";
 import { drawLayer, FACES, paintHeadGear, uncoverFace, type Face } from "./headLayers";
 import type { Dir, Look } from "./types";
 
@@ -156,7 +157,7 @@ function hairSheet(image: HTMLImageElement, color: string) {
 
 export function avatarLayerIds(look: Look, detailed = false) {
   const body = avatarSprite(look);
-  const art = hairArt[look.hair] ?? (look.body && bodyHair[look.hair]);
+  const art = !(look.body && look.hairLength) && (hairArt[look.hair] ?? (look.body && bodyHair[look.hair]));
   return [body, body+"-motion", ...(detailed && body.startsWith("body-") ? [body+"-detail",body+"-motion-detail"] : []), ...(art ? ["hair-"+art] : [])];
 }
 
@@ -288,7 +289,9 @@ export function paintCharacter(ctx: CanvasRenderingContext2D, look: Look, name: 
     fit.chestY = fit.top+19;
   }
   if (!look.model) {
-    paintHair(ctx, look, row, fit, frame, k, face);
+    if (face && look.hairLength) paintLayeredHair(ctx, { length: look.hairLength, texture: look.hairTexture ?? 0, bangs: look.bangs ?? 0 },
+      HAIR_COLORS[look.hairColor], row, fit, frame, k, face);
+    else paintHair(ctx, look, row, fit, frame, k, face);
     if (look.hair === 3 && !look.body) {
       ctx.fillStyle = HAIR_COLORS[look.hairColor];
       const width = Math.round(fit.headWidth * .33);
