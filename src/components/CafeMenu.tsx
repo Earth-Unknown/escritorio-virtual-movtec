@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { CAFE_MENU, cafeSprite, type CafeItem } from "../office/cafe";
+import { CAFE_MENU, FRIDGE_IDS, cafeSprite, type CafeItem } from "../office/cafe";
 import { spriteUrl } from "../office/pixelSprites";
 
 const GROUPS = ["Bebidas", "Salgados", "Doces e frutas"] as const;
 
 interface Props {
+  fridge?: boolean;
   sound: boolean;
   onSound: (enabled: boolean) => void;
   onOrder: (item: CafeItem) => void;
   onClose: () => void;
 }
 
-export function CafeMenu({ sound, onSound, onOrder, onClose }: Props) {
+export function CafeMenu({ fridge, sound, onSound, onOrder, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [group, setGroup] = useState<CafeItem["group"]>("Bebidas");
   useEffect(() => {
@@ -24,15 +25,15 @@ export function CafeMenu({ sound, onSound, onOrder, onClose }: Props) {
       <header>
         <div className="cafe-title">
           <img src={spriteUrl("espresso")} alt="" />
-          <h2 id="cafe-title">Cardápio da Copa</h2>
+          <h2 id="cafe-title">{fridge ? "Geladeira" : "Cardápio da Copa"}</h2>
         </div>
         <button className="ghost" onClick={onClose} aria-label="Fechar cardápio">×</button>
       </header>
-      <div className="cafe-groups" aria-label="Categorias">
+      {!fridge && <div className="cafe-groups" aria-label="Categorias">
         {GROUPS.map(key => <button key={key} aria-pressed={key === group} onClick={() => setGroup(key)}>{key}</button>)}
-      </div>
+      </div>}
       <div className="cafe-items">
-        {CAFE_MENU.filter(item => item.group === group).map(item => (
+        {CAFE_MENU.filter(item => fridge ? FRIDGE_IDS.includes(item.id) : item.group === group).map(item => (
           <button key={item.id} onClick={() => onOrder(item)}>
             <img src={spriteUrl(cafeSprite(item))} alt="" />
             <span>{item.label}</span>

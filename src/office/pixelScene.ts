@@ -462,7 +462,8 @@ export class OfficeScene {
           order:f.kind==="chair" || f.kind==="sofa" ? viewDepth(x,y-f.h*TILE/2)-1 : viewDepth(x,y-f.h*TILE/2),
           paint:()=>this.paintFurniture(f) };
       }),
-      ...[...occupied].filter(([f])=>f.kind==="chair" || f.kind==="sofa").map(([f,a])=>({
+      // sofá ocupado: o encosto passa na frente. Cadeira ocupada: o boneco fica por cima, com a cadeira aparecendo em volta
+      ...[...occupied].filter(([f])=>f.kind==="sofa").map(([f,a])=>({
         x:(f.x+f.w/2)*TILE, anchor:depth(f), plane:"front", order:viewDepth(a.x,a.y)+.5,
         paint:()=>this.paintFurniture(f,true),
       })),

@@ -14,8 +14,14 @@ export const CAFE_MENU = [
   { id: "tea", label: "Chá", group: "Bebidas", sound: "sip" },
   { id: "smoothie", label: "Vitamina de morango", group: "Bebidas", sound: "sip" },
   { id: "chocolate", label: "Chocolate quente", group: "Bebidas", sound: "sip" },
+  { id: "redbull", label: "Red Bull", group: "Bebidas", sound: "sip" },
+  { id: "soda", label: "Refri", group: "Bebidas", sound: "sip" },
+  { id: "juice", label: "Suco de caixinha", group: "Bebidas", sound: "sip" },
   { id: "apple", label: "Maçã", group: "Doces e frutas", sound: "crunch" },
 ] as const;
+
+/** O que a geladeira oferece (bebidas geladas). */
+export const FRIDGE_IDS: readonly string[] = ["redbull", "soda", "juice", "orange", "water", "smoothie"];
 
 export type CafeItem = typeof CAFE_MENU[number];
 export type CafeOrder = { item: CafeItem; started: number };

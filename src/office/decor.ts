@@ -34,6 +34,9 @@ export const SHOP_ITEMS: { id: string; emoji: string; name: string }[] = [
   { id: "duck", emoji: "🦆", name: "Patinho" },
   { id: "gift", emoji: "🎁", name: "Presente" },
   { id: "snowman", emoji: "⛄", name: "Boneco de neve" },
+  { id: "redbull", emoji: "🥫", name: "Red Bull" },
+  { id: "soda", emoji: "🥤", name: "Refri" },
+  { id: "juice", emoji: "🧃", name: "Suco" },
 ];
 export const MAX_ITEMS = 5;
 

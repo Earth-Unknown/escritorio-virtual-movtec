@@ -92,13 +92,14 @@ export interface PersonInfo {
 }
 
 /** Estado que a interface React mostra (emitido só quando muda). */
-export type OfficeInteraction = "sit" | "stand" | "coffee" | "pong";
+export type OfficeInteraction = "sit" | "stand" | "coffee" | "fridge" | "pong";
 
 export interface OfficeUiState {
   interaction?: OfficeInteraction;
   playing?: boolean;
   runMode?: boolean;
   cafeOpen?: boolean;
+  cafeFridge?: boolean;
   cafeSound?: boolean;
   online: number;
   reconnecting: boolean;

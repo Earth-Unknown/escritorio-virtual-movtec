@@ -1035,6 +1035,7 @@ export class OfficeEngine {
 
   // ================================================================ entrada
   private cafeOpen = false;
+  private cafeFridge = false;
   private cafeSound = load("movtec-cafe-sound", true);
   private cafeAudio: AudioContext | null = null;
   private stopCafeSound?: () => void;
@@ -1059,6 +1060,7 @@ export class OfficeEngine {
   private interaction(): OfficeInteraction | undefined {
     if (this.me.sitting) return "stand";
     if (this.nearFurniture("counter")) return "coffee";
+    if (this.nearFurniture("fridge")) return "fridge";
     if (this.nearFurniture("pingpong")) return "pong";
     const seat = seatAt(this.me, 30);
     if (seat && this.canEnter(zoneAt(seat))) return "sit";
@@ -1083,7 +1085,8 @@ export class OfficeEngine {
       const seat = seatAt(this.me, 30);
       if (seat) this.walkTo(seat, false, seat);
     }
-    if (action === "coffee") {
+    if (action === "coffee" || action === "fridge") {
+      this.cafeFridge = action === "fridge";
       this.cafeOpen = true;
       this.keys.clear();
     }
@@ -1127,7 +1130,7 @@ export class OfficeEngine {
   }
 
   orderCafe(item: CafeItem) {
-    if (!this.cafeOpen || !this.nearFurniture("counter")) return;
+    if (!this.cafeOpen || !this.nearFurniture(this.cafeFridge ? "fridge" : "counter")) return;
     this.me.dir = "down";
     this.me.order = { item, started: performance.now() };
     this.cafeEffect(item, 1, true);
@@ -1259,6 +1262,7 @@ export class OfficeEngine {
       return;
     }
     if (pick.kind === "floor" && this.nearFurniture("counter") && this.pointOnFurniture(pick, "counter")) { this.interact(); return; }
+    if (pick.kind === "floor" && this.nearFurniture("fridge") && this.pointOnFurniture(pick, "fridge")) { this.interact(); return; }
     if (pick.kind === "floor" && this.nearFurniture("pingpong") && this.pointOnFurniture(pick, "pingpong")) { this.interact(); return; }
     this.camFree = null;
     this.walkTo(pick.kind === "seat" ? pick.seat : pick, false, pick.kind === "seat" ? pick.seat : null);
@@ -1671,7 +1675,7 @@ export class OfficeEngine {
     const ui: OfficeUiState = {
       online: this.online, reconnecting: this.reconnecting, people,
       interaction: this.consuming() ? undefined : this.interaction(), playing: this.playing,
-      cafeOpen: this.cafeOpen, cafeSound: this.cafeSound, runMode: this.runMode,
+      cafeOpen: this.cafeOpen, cafeFridge: this.cafeFridge, cafeSound: this.cafeSound, runMode: this.runMode,
       zone: meZone.name, inPrivate: !!meZone.private, status: this.me.status,
       muted: this.me.muted, hasMic: !!this.session.stream, needTap: this.needTap,
       zoneId: meZone.id, overview: this.overview, daily: this.daily, myTeam: this.me.team,

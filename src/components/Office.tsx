@@ -25,7 +25,7 @@ const INITIAL_UI: OfficeUiState = {
   myTeam: TEAMS[0].id, music: null, tvInfo: {}, mural: [], freeCam: false, myDesk: null, deskOwners: {},
 };
 
-const INTERACTIONS = { sit: "Sentar", stand: "Levantar", coffee: "Abrir cardápio", pong: "Jogar pingue-pongue" };
+const INTERACTIONS = { sit: "Sentar", stand: "Levantar", coffee: "Abrir cardápio", fridge: "Abrir geladeira", pong: "Jogar pingue-pongue" };
 
 type Panel = "people" | "chat" | null;
 
@@ -247,6 +247,7 @@ export function Office({ session }: { session: MediaSession }) {
           </div>}
 
           {ui.cafeOpen && <CafeMenu
+            fridge={!!ui.cafeFridge}
             sound={ui.cafeSound ?? true}
             onSound={enabled => engine()?.setCafeSound(enabled)}
             onOrder={item => engine()?.orderCafe(item)}
