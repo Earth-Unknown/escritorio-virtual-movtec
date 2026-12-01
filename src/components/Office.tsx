@@ -12,7 +12,8 @@ import { MuralPanel } from "./MuralPanel";
 import { MURALS } from "../office/world";
 import { CafeMenu } from "./CafeMenu";
 import { Pong, RankList } from "./Pong";
-import { BoardGames } from "./BoardGames";
+import { GameBoundary } from "./GameBoundary";
+const BoardGames = lazy(() => import("./BoardGames").then(m=>({default:m.BoardGames})));
 import { Shop } from "./Shop";
 import { TvModal } from "./TvModal";
 import { WhiteboardModal } from "./WhiteboardModal";
@@ -319,12 +320,12 @@ export function Office({ session }: { session: MediaSession }) {
             </button>
           </div>
 
-          {ui.playing && ui.boardOpen ? <BoardGames kind={ui.boardOpen} close={() => engine()?.closeBoard()} api={{
+          {ui.playing && ui.boardOpen ? <GameBoundary fallback={<div className="pong-panel"><p>Não foi possível carregar os jogos. Instale as dependências do escritório e recarregue.</p><button onClick={()=>engine()?.closeBoard()}>Fechar</button></div>}><Suspense fallback={<div className="pong-panel">Carregando jogos…</div>}><BoardGames kind={ui.boardOpen} close={() => engine()?.closeBoard()} api={{
             people: ui.people.filter(x => !x.isMe).map(x => ({ id: x.id, name: x.name, zone: x.zone })),
             rank: ui.boardRank?.[ui.boardOpen] ?? {}, game: ui.boardGame ?? null, myName: (ui.people.find(x => x.isMe)?.name ?? ""),
             invite: (id) => engine()?.boardInvite(id), send: (d) => engine()?.boardSend(d),
             listen: (fn) => engine()?.boardListen(fn) ?? (() => {}), report: (k, id, w, l) => engine()?.boardReport(k, id, w, l),
-          }} /> : ui.playing ? <Pong close={() => engine()?.closePong()} api={{
+          }} /></Suspense></GameBoundary> : ui.playing ? <Pong close={() => engine()?.closePong()} api={{
             people: ui.people.filter(x => !x.isMe).map(x => ({ id: x.id, name: x.name, zone: x.zone })),
             rank: ui.pongRank ?? {}, game: ui.pongGame ?? null, myName: (ui.people.find(x => x.isMe)?.name ?? ""),
             invite: (id) => engine()?.pongInvite(id), send: (d) => engine()?.pongSend(d),

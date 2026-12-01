@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { GameBoundary } from "./GameBoundary";
+import { ArcadeGames } from "./ArcadeGames";
+const ChessBoard3D = lazy(() => import("./ChessBoard3D"));
 import { Chess, type Square } from "chess.js";
 import type { BoardGameUi, BoardKind, PongRank } from "../office/types";
 import { RankList } from "./Pong";
@@ -18,7 +21,7 @@ const TITLE: Record<BoardKind, string> = { chess: "♟️ Xadrez", ttt: "⭕ Jog
 const MACHINE = "Máquina";
 const newId = () => (globalThis.crypto?.randomUUID?.() ?? String(Math.random()).slice(2) + Date.now()).slice(0, 24);
 
-type View = "menu" | "invite" | "rank" | "cpu";
+type View = "menu" | "invite" | "rank" | "cpu" | "arcade";
 
 export function BoardGames({ kind, close, api }: { kind: BoardKind; close: () => void; api: BoardApi }) {
   const [view, setView] = useState<View>("menu");
@@ -40,6 +43,8 @@ export function BoardGames({ kind, close, api }: { kind: BoardKind; close: () =>
         ) : (
           <Match key={game.id} kind={kind} api={api} game={game} close={close} />
         )
+      ) : view === "arcade" ? (
+        <ArcadeGames close={() => setView("menu")} />
       ) : view === "cpu" ? (
         <Match kind={kind} api={api} game={null} close={() => setView("menu")} />
       ) : view === "rank" ? (
@@ -66,6 +71,7 @@ export function BoardGames({ kind, close, api }: { kind: BoardKind; close: () =>
             <button className="primary" onClick={() => setView("invite")}>👥 Convidar alguém</button>
             <button onClick={() => setView("cpu")}>🤖 Jogar contra a máquina</button>
             <button onClick={() => setView("rank")}>🏆 Ver ranking</button>
+            <button onClick={() => setView("arcade")}>Mais jogos · Arcade</button>
           </div>
           <small>Vitórias e derrotas (também contra a máquina) entram no ranking. Empate não conta.</small>
           <button onClick={close}>Sair</button>
@@ -294,6 +300,7 @@ function ChessMatch({ api, game, first, id, opponent, onEnd }: MatchProps) {
   const [fen, setFen] = useState(() => g.fen());
   const [sel, setSel] = useState<Square | null>(null);
   const [promotion, setPromotion] = useState<{ from: Square; to: Square } | null>(null);
+  const [board3D,setBoard3D]=useState(true);
   const [error, setError] = useState("");
   const apiRef = useRef(api);
   apiRef.current = api;
@@ -393,7 +400,15 @@ function ChessMatch({ api, game, first, id, opponent, onEnd }: MatchProps) {
     : (turn === myColor ? "Sua vez" : `Vez de ${opponent}…`) + (g.inCheck() ? " · xeque!" : "");
   return (
     <>
-      <div className="chess-grid">
+      <div className="chess-mode">
+        <button aria-pressed={board3D} onClick={()=>setBoard3D(true)}>3D</button>
+        <button aria-pressed={!board3D} onClick={()=>setBoard3D(false)}>2D</button>
+      </div>
+      {board3D ? <GameBoundary fallback={<button onClick={()=>setBoard3D(false)}>3D indisponível — usar tabuleiro 2D</button>}>
+        <Suspense fallback={<p>Carregando tabuleiro 3D…</p>}>
+          <ChessBoard3D pieces={g.board().flat().filter(p=>p!==null).map(p=>({square:p.square,color:p.color,type:p.type}))} selected={sel} targets={targets} color={myColor} onSquare={tap} onFallback={()=>setBoard3D(false)} />
+        </Suspense>
+      </GameBoundary> : <div className="chess-grid">
         {ranks.flatMap((r) => cols.map((c) => {
           const sq = (c + r) as Square;
           const p = g.get(sq);
@@ -404,7 +419,7 @@ function ChessMatch({ api, game, first, id, opponent, onEnd }: MatchProps) {
             </button>
           );
         }))}
-      </div>
+      </div>}
       <small>Você joga de {myColor === "w" ? "brancas" : "pretas"} · {status}</small>
       {error && <small role="alert">{error}</small>}
       {promotion && !over && game?.status !== "left" && (

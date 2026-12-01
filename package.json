@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "predev": "node scripts/check-deps.mjs",
+    "prebuild": "node scripts/check-deps.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "8.0.0",
