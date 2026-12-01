@@ -233,11 +233,57 @@ function paintFood(ctx: CanvasRenderingContext2D, look: Look, order: CafeOrder, 
  * Personagens de arte própria (Brenno e Lorraine): um sprite de frente só, então o movimento é
  * um balanço de passos, e sentado mostra só o tronco. Com `detailed` usa a versão em dobro de resolução.
  */
+
+/** Versão "de costas" do personagem de frente: o rosto vira cabelo e o logo da camisa some. */
+const backs = new Map<string, { canvas: HTMLCanvasElement; skin: string }>();
+function chibiBack(image: HTMLImageElement) {
+  const cached = backs.get(image.src);
+  if (cached) return cached;
+  const W = image.naturalWidth, H = image.naturalHeight;
+  const canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  const c = canvas.getContext("2d", { willReadFrequently: true })!;
+  c.drawImage(image, 0, 0);
+  const data = c.getImageData(0, 0, W, H), px = data.data;
+  const isSkin = (i: number) => px[i + 3] > 200 && px[i] > 185 && px[i] - px[i + 1] > 30 && px[i + 1] > px[i + 2];
+  const headRows = Math.floor(H * .4);
+  let x0 = W, x1 = 0, y0 = H, y1 = 0, rs = 0, gs = 0, bs = 0, n = 0;
+  for (let y = 0; y < headRows; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    if (!isSkin(i)) continue;
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    rs += px[i]; gs += px[i + 1]; bs += px[i + 2]; n++;
+  }
+  const skin = n ? `rgb(${Math.round(rs / n)},${Math.round(gs / n)},${Math.round(bs / n)})` : "#d89a6a";
+  if (n) {
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = (x1 - x0) / 2 + W * .03, ry = (y1 - y0) / 2 + H * .015;
+    const hair: number[][] = [];
+    for (let y = 0; y < headRows; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      if (px[i + 3] > 200 && px[i] < 150 && ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 > 1.15) hair.push([px[i], px[i + 1], px[i + 2]]);
+    }
+    if (hair.length) for (let y = 0; y < headRows; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      if (px[i + 3] < 200 || ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 > 1) continue;
+      const h = hair[(x * 7 + y * 13 + ((x * y) % 5)) % hair.length];
+      px[i] = h[0]; px[i + 1] = h[1]; px[i + 2] = h[2];
+    }
+  }
+  // logo da camisa (azul-turquesa) some nas costas
+  for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 200 && px[i] < 110 && px[i + 1] > 120 && px[i + 2] > 120) { px[i] = 26; px[i + 1] = 26; px[i + 2] = 30; }
+  c.putImageData(data, 0, 0);
+  const out = { canvas, skin };
+  backs.set(image.src, out);
+  return out;
+}
+
 function paintChibi(ctx: CanvasRenderingContext2D, body: string, dir: Dir, moving: boolean, pose: string, time: number,
   x: number, y: number, scale: number, travel?: number, running = false, detailed = false) {
   const fine = sprite(body + "-detail");
-  const image = fine ?? sprite(body);
-  if (!image) return;
+  const front = fine ?? sprite(body);
+  if (!front) return;
+  const back = dir === "up" ? chibiBack(front) : undefined;
+  const image: CanvasImageSource & { width: number; height: number } = back?.canvas ?? front;
   const k = fine ? 2 : 1;
   const w = image.width / k, h = image.height / k;
   const walking = moving && pose === "stand";
@@ -254,6 +300,18 @@ function paintChibi(ctx: CanvasRenderingContext2D, body: string, dir: Dir, movin
   ctx.imageSmoothingQuality = "high";
   const sh = image.height * keep;
   ctx.drawImage(image, 0, 0, image.width, sh, -Math.round(w / 2) + lean, -Math.round(h * keep) + bob, w, sh / k);
+  if (pose === "wave") {
+    // braço levantado acenando (a arte só tem um desenho de frente)
+    const up = Math.floor(time / 140) % 2;
+    const arm = back?.skin ?? chibiBack(front).skin;
+    const bx = Math.round(w / 2) - 8, by = -Math.round(h) + Math.round(h * .5);
+    ctx.fillStyle = "#2a1a14";
+    ctx.fillRect(bx - 1, by - 12 - up, 6, 14 + up);
+    ctx.fillRect(bx - 2 + up, by - 17 - up, 8, 6);
+    ctx.fillStyle = arm;
+    ctx.fillRect(bx, by - 10 - up, 4, 12 + up);
+    ctx.fillRect(bx - 1 + up, by - 16 - up, 6, 4);
+  }
   ctx.restore();
 }
 
