@@ -276,7 +276,7 @@ export function paintCharacter(ctx: CanvasRenderingContext2D, look: Look, name: 
       const width = Math.round(fit.headWidth * .33);
       ctx.fillRect(Math.round(fit.headX - width / 2), fit.top - 3, width, 5);
     }
-    paintTop(ctx, look.top, SHIRTS[look.shirt], facing, fit);
+    paintTop(ctx, look.top, SHIRTS[look.shirt], facing, fit, { ...frame, resolution: detailResolution.get(frame.source) ?? 1 });
   }
   if (!look.model) paintAccessories(ctx, look, facing, fit, true, seated);
   if (eating && order) paintFood(ctx, look, order, elapsed, !!gesture || (team && !!variant && feeding));
