@@ -70,6 +70,24 @@ export function Office({ session }: { session: MediaSession }) {
   // abrir o Meet deixa você focado: ninguém do escritório fala nem é ouvido por cima da reunião
   const [inMeet, setInMeet] = useState(false);
   const goMeet = () => { engineRef.current?.setStatus("focado"); setInMeet(true); };
+  // avisa quando sai versão nova (aba antiga não recebe ranking, etc.)
+  const [newVersion, setNewVersion] = useState(false);
+  useEffect(() => {
+    const sig = (html: string) => (html.match(/assets\/[^"']+\.js/g) ?? []).join("|");
+    let first = "";
+    const check = async () => {
+      try {
+        const html = await (await fetch("/?v=" + Date.now(), { cache: "no-store" })).text();
+        const cur = sig(html);
+        if (!cur) return;
+        if (!first) first = cur;
+        else if (cur !== first) setNewVersion(true);
+      } catch { /* sem rede: tenta depois */ }
+    };
+    void check();
+    const t = window.setInterval(check, 120000);
+    return () => clearInterval(t);
+  }, []);
   const goMeetRef = useRef(goMeet);
   goMeetRef.current = goMeet;
   const panelRef = useRef<Panel>(null);
@@ -138,6 +156,9 @@ export function Office({ session }: { session: MediaSession }) {
     <div className="app">
       <header className="bar top">
         <h1>Escritório <span className="accent">Movtec</span></h1>
+        {newVersion && (
+          <button className="daily-btn" onClick={() => location.reload()} title="Tem versão nova">🔄 Nova versão · <b>Recarregar</b></button>
+        )}
         {inMeet && ui.status === "focado" && (
           <button className="daily-btn" onClick={() => { engine()?.setStatus("disponivel"); setInMeet(false); }} title="Saí do Meet">
             🎧 No Meet (focado) · <b>Voltar</b>
