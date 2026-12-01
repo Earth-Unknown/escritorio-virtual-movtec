@@ -7,6 +7,8 @@ export const COLS = 92;
 export const ROWS = 38;
 export const BUILDING_RIGHT = 65;
 export const BUILDING_BOTTOM = 27;
+export const OUTDOOR_TREES=[{x:70,y:4},{x:87,y:9},{x:70,y:26},{x:88,y:28},{x:85,y:14},{x:72,y:10}];
+export const OUTDOOR_BENCHES=[{x:77,y:10},{x:80,y:22}];
 export const WORLD_W = COLS * TILE;
 export const WORLD_H = ROWS * TILE;
 
@@ -448,6 +450,8 @@ export function isBlocked(x: number, y: number, allowed?: TileFilter, ignore?: F
   for (let ty=y0; ty<=y1; ty++) for (let tx=x0; tx<=x1; tx++) {
     if (tx<0 || tx>=COLS || ty<0 || ty>=ROWS || FLOOR[ty][tx]==="wall" || (allowed && !allowed(tx,ty))) return true;
   }
+  for(const t of OUTDOOR_TREES)if(Math.abs(x-(t.x+.5)*TILE)<r+6&&Math.abs(y-(t.y+.5)*TILE)<ry+6)return true;
+  for(const t of OUTDOOR_BENCHES)if(Math.abs(x-(t.x+.5)*TILE)<r+20&&Math.abs(y-(t.y+.5)*TILE)<ry+5)return true;
   let nearSolid=false;
   for(let ty=y0;ty<=y1;ty++) for(let tx=x0;tx<=x1;tx++) if(SOLID[ty][tx]) nearSolid=true;
   if(nearSolid) for (const f of FURNITURE) {

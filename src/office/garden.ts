@@ -1,4 +1,4 @@
-import { FLOOR, TILE, zoneAt } from "./world";
+import { FLOOR, TILE, zoneAt, OUTDOOR_TREES, OUTDOOR_BENCHES } from "./world";
 import type { Point } from "./types";
 const KEY="movtec-garden-v2";
 export type Seed="flor"|"horta"|"arvore";
@@ -45,7 +45,7 @@ export const PETS:{kind:PetKind;color:string;x:number;y:number;phase:number}[]=[
 ];
 export function petPosition(p:typeof PETS[number],time:number){const t=time/2200+p.phase;return{x:(p.x+Math.sin(t)*.65)*TILE,y:(p.y+Math.cos(t)*.5)*TILE};}
 export const carPositions=(t:number)=>Array.from({length:6},(_,i)=>({x:((i*15+(i%2?-1:1)*t/900)%90+90)%90*TILE+TILE,y:(i%2?34.9:32.9)*TILE,color:["#b95649","#678b9d","#d0c5ab","#52695e","#9282a3","#d1a35b"][i],reverse:!!(i%2)}));
-export const TREES=[{x:70,y:4},{x:87,y:9},{x:70,y:26},{x:88,y:28},{x:85,y:14},{x:72,y:10}];
+export const TREES=OUTDOOR_TREES;
 type Sprite={x:number;y:number;paint:(ctx:CanvasRenderingContext2D)=>void};
 const rect=(c:CanvasRenderingContext2D,color:string,x:number,y:number,w:number,h:number)=>{c.fillStyle=color;c.fillRect(Math.round(x),Math.round(y),w,h);};
 export function gardenSprites(time:number):Sprite[]{
@@ -79,7 +79,7 @@ export function gardenSprites(time:number):Sprite[]{
   rect(c,color,-18,-29,36,13);rect(c,"#abc2ca",-12,-27,24,10);rect(c,"#354c5b",-1,-27,2,10);rect(c,"#e3d7aa",27,-16,5,4);rect(c,"#8b3e3a",-32,-16,5,4);rect(c,"#cbd1d0",-28,-6,56,2);c.restore();
  }});}
  for(const t of [{x:69,y:13},{x:89,y:13},{x:73,y:30},{x:64,y:30}]){const x=(t.x+.5)*TILE,y=(t.y+.5)*TILE;result.push({x,y,paint:c=>{rect(c,"#40505a",x-2,y-44,4,44);rect(c,"#70818a",x-1,y-43,1,40);rect(c,"#3c4a54",x-8,y-49,16,6);rect(c,"#e8d5a7",x-6,y-43,12,4);}});}
- for(const t of [{x:77,y:10},{x:80,y:22}]){const x=(t.x+.5)*TILE,y=(t.y+.5)*TILE;result.push({x,y,paint:c=>{rect(c,"#484843",x-19,y-4,4,7);rect(c,"#484843",x+15,y-4,4,7);rect(c,"#99775a",x-20,y-15,40,6);rect(c,"#b38d68",x-20,y-8,40,6);rect(c,"#b38d68",x-20,y-21,40,5);}});}
+ for(const t of OUTDOOR_BENCHES){const x=(t.x+.5)*TILE,y=(t.y+.5)*TILE;result.push({x,y,paint:c=>{rect(c,"#484843",x-19,y-4,4,7);rect(c,"#484843",x+15,y-4,4,7);rect(c,"#99775a",x-20,y-15,40,6);rect(c,"#b38d68",x-20,y-8,40,6);rect(c,"#b38d68",x-20,y-21,40,5);}});}
  return result;
 }
 export function paintGarden(ctx:CanvasRenderingContext2D,time:number){for(const item of gardenSprites(time).sort((a,b)=>a.y-b.y))item.paint(ctx);}

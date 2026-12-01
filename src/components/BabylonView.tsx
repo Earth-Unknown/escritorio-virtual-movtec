@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Engine, Scene, UniversalCamera, Vector3, Color3, Color4, HemisphericLight, MeshBuilder, StandardMaterial, Camera, TransformNode, Mesh } from "@babylonjs/core";
 import type { OfficeEngine } from "../office/engine";
-import { FLOOR, FURNITURE, COLS, ROWS, TILE } from "../office/world";
+import { FLOOR, FURNITURE, COLS, ROWS, TILE, zoneAt } from "../office/world";
 import { SKINS, HAIR_COLORS, SHIRTS, PANTS } from "../office/look";
 import { PETS, petPosition, gardenPlants, carPositions, TREES, growth } from "../office/garden";
 import type { AvatarState } from "../office/pixelScene";
@@ -24,10 +24,12 @@ export default function BabylonView({mode,office,onExit}:{mode:"top"|"first";off
    const mesh=MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene);mesh.position.set(x,y,z);mesh.material=mat(color);mesh.isPickable=name==="floor";if(parent)mesh.parent=parent;return mesh;
   };
   const tileGroups=new Map<string,Mesh[]>();
-  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
-   const floor=FLOOR[y][x];
-   const mesh=floor==="wall"?cube("wall",x+.5,1.15,-y-.5,1,2.3,1,COLORS.wall):cube("floor",x+.5,-.04,-y-.5,1,.08,1,COLORS[floor]??COLORS.wood);
-   const group=tileGroups.get(floor)??[];group.push(mesh);tileGroups.set(floor,group);
+  // Merge horizontal runs before creating meshes; avoids thousands of WebGL allocations.
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;){
+   const floor=FLOOR[y][x];let end=x+1;while(end<COLS&&FLOOR[y][end]===floor)end++;
+   const w=end-x,cx=x+w/2;
+   const mesh=floor==="wall"?cube("wall",cx,1.15,-y-.5,w,2.3,1,COLORS.wall):cube("floor",cx,-.04,-y-.5,w,.08,1,COLORS[floor]??COLORS.wood);
+   const group=tileGroups.get(floor)??[];group.push(mesh);tileGroups.set(floor,group);x=end;
   }
   for(const [kind,group] of tileGroups){const merged=Mesh.MergeMeshes(group,true,true);if(merged){merged.name=kind==="wall"?"wall":"floor";merged.isPickable=kind!=="wall";merged.freezeWorldMatrix();}}
   const built=new Set<object>();
@@ -88,6 +90,7 @@ export default function BabylonView({mode,office,onExit}:{mode:"top"|"first";off
   engine.runRenderLoop(()=>{
    const avatars=office.getViewAvatars(),me=avatars.find(a=>a.isMe);if(!me)return;
    const now=performance.now();syncFurniture();
+   const outdoors=me.x>65*TILE||["jardim","rua"].includes(zoneAt(me).id);scene.clearColor=outdoors?new Color4(.60,.74,.83,1):new Color4(.32,.36,.40,1);
    for(const {p,root} of petMeshes){const q=petPosition(p,now);root.position.set(unit(q.x),0,-unit(q.y));}
    carPositions(now).forEach((p,i)=>{cars[i].position.set(unit(p.x),0,-unit(p.y));cars[i].rotation.y=p.reverse?Math.PI:0;});
    const plants=gardenPlants(),plantKeys=new Set(plants.map(p=>p.x+":"+p.y));
