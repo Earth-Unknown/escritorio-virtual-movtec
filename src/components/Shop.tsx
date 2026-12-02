@@ -105,7 +105,7 @@ export function Shop({ myTeam, myDesk, viewDeskId, decorOf, owners, onClaim, onA
                 <div className="shop-body">
                   <label>Plaquinha com o nome</label>
                   <input value={myDesk!.plate ?? myDesk!.ownerName} maxLength={20} placeholder="Texto da plaquinha" onChange={e => onChange({ plate: e.target.value })} />
-                  <div className="stepper">
+                  <div className="plate-actions">
                     <button onClick={() => onChange({ plate: "" })}>Sem plaquinha</button>
                     <button onClick={() => onChange({ plate: undefined })}>Usar meu nome</button>
                   </div>
