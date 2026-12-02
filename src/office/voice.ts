@@ -104,7 +104,11 @@ export class VoiceMesh {
     };
     pc.onicecandidateerror = (e) => {
       const ev = e as RTCPeerConnectionIceErrorEvent;
-      if (ev.errorCode >= 300 && p.errors.length < 4) p.errors.push(`${ev.errorCode} ${ev.url?.split(":")[1]?.split("?")[0] ?? ""}`.trim());
+      if (ev.errorCode < 300) return;
+      // mostra qual servidor/porta falhou: "701 turn:relay:80/tcp" (host encurtado)
+      const u = (ev.url ?? "").replace(/(global|stun)\.relay\.metered\.ca/, "relay").replace("openrelay.metered.ca", "openrelay").replace("?transport=", "/");
+      const msg = `${ev.errorCode} ${u}`.trim();
+      if (p.errors.length < 8 && !p.errors.includes(msg)) p.errors.push(msg);
     };
     pc.oniceconnectionstatechange = () => {
       if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") { p.state = "connected"; p.stuckSince = 0; }
