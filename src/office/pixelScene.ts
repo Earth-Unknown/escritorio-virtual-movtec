@@ -150,7 +150,6 @@ export class OfficeScene {
   pick(sx: number, sy: number): ScenePick | null {
     refreshFurniture();
     for (const a of [...this.avatars].reverse()) {
-      if (a.isMe) continue;
       const label = this.avatarLabels.get(a.id)?.getBoundingClientRect();
       const bounds = this.canvas.getBoundingClientRect();
       if (label && inside({ x: sx + bounds.left, y: sy + bounds.top }, { x: label.left, y: label.top, w: label.width, h: label.height })) return { kind: "avatar", id: a.id };
@@ -159,13 +158,13 @@ export class OfficeScene {
     const delta = this.floorDelta(sx - this.width / 2, sy - this.height / 2);
     const p = { x: this.center.x + delta.x, y: this.center.y + delta.y };
     if(this.topDown){
-      const person=[...this.avatars].reverse().find(a=>!a.isMe&&Math.hypot(a.x-p.x,a.y-p.y)<18);if(person)return {kind:"avatar",id:person.id};
+      const person=[...this.avatars].reverse().find(a=>Math.hypot(a.x-p.x,a.y-p.y)<18);if(person)return {kind:"avatar",id:person.id};
       const seat=SEATS.find(s=>Math.hypot(s.cx-p.x,s.cy-p.y)<15);if(seat)return {kind:"seat",seat};
       const screen=this.screens.find(s=>Math.abs(s.x+s.w/2-p.x)<s.w/2&&Math.abs(s.y+s.h-p.y)<12);if(screen)return {kind:screen.kind,id:screen.id.split(":").pop()!};
       return inside(p,{x:0,y:0,w:WORLD_W,h:WORLD_H})?{kind:"floor",...p}:null;
     }
     for (const a of [...this.avatars].reverse()) {
-      if (!a.isMe && this.hits(cursor, a.x, a.y + 2, 34, a.sitting ? 44 : 52,"front"))
+      if (this.hits(cursor, a.x, a.y + 2, 34, a.sitting ? 44 : 52,"front"))
         return { kind: "avatar", id: a.id };
     }
     for (const s of this.screens) {

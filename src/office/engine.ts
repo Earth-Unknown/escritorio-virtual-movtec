@@ -1781,7 +1781,7 @@ export class OfficeEngine {
     const pick = this.scene.pick(sx, sy);
     if (!pick) return;
     if (pick.kind === "avatar") {
-      if (pick.id !== this.myId) this.cb.onAvatarClick({ id: pick.id, sx, sy });
+      this.cb.onAvatarClick({ id: pick.id, sx, sy });
       return;
     }
     this.cb.onAvatarClick(null);

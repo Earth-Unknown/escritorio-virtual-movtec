@@ -240,6 +240,9 @@ export function Office({ session }: { session: MediaSession }) {
                   <span>🗓 {shift || "Escala não informada"}</span>
                   {now !== undefined && <small className={now ? "on" : "off"}>{now ? "🟢 Em expediente agora" : "⚪ Fora do horário"}</small>}
                 </div>
+                {menuPerson.isMe ? (
+                  <button className="primary" onClick={() => { setMenu(null); setWorkOpen(true); }}>✏️ Editar meu perfil</button>
+                ) : (
                 <div className="am-actions">
                   <button onClick={() => engine()?.wave(menuPerson.id)}><span>👋</span>Acenar</button>
                   <button onClick={() => engine()?.poke(menuPerson.id)}><span>👉</span>Cutucar</button>
@@ -247,6 +250,7 @@ export function Office({ session }: { session: MediaSession }) {
                   <button onClick={() => engine()?.goTo(menuPerson.id)}><span>🚶</span>Ir lá</button>
                   <button onClick={() => messageTo(menuPerson.id)}><span>💬</span>Msg</button>
                 </div>
+                )}
               </div>
             );
           })()}
