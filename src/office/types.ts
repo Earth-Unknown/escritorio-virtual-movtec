@@ -1,3 +1,4 @@
+import type { WorkInfo } from "./work";
 import type { CafeOrder } from "./cafe";
 import type { DeskDecor } from "./decor";
 import type { TeamId } from "../config";
@@ -51,6 +52,7 @@ export interface Avatar extends Point {
   look: Look;
   team: TeamId;
   mood?: string;
+  work?: WorkInfo;
   status: Status;
   muted: boolean;
   speaking: boolean;
@@ -85,6 +87,7 @@ export interface PersonInfo {
   look: Look;
   team: TeamId;
   mood?: string;
+  work?: WorkInfo;
   status: Status;
   muted: boolean;
   zone: string;
@@ -120,6 +123,7 @@ export interface OfficeUiState {
   zone: string;
   inPrivate: boolean;
   mood?: string;
+  work?: WorkInfo;
   status: Status;
   muted: boolean;
   hasMic: boolean;
@@ -281,6 +285,7 @@ export interface PresenceMeta {
   look: Look;
   team: TeamId;
   mood?: string;
+  work?: WorkInfo;
   status: Status;
   muted: boolean;
 }

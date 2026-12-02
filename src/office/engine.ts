@@ -1,4 +1,5 @@
 import { validMood } from "./mood";
+import { validWork, type WorkInfo } from "./work";
 import { rideSpeed } from "./mobility";
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -42,6 +43,7 @@ const PONG_KEY = "movtec-pong";
 const BOARD_KEY = "movtec-boards";
 const MACHINE = "Máquina";
 const MURAL_KEY = "movtec-mural";
+const WORK_KEY = "movtec-work";
 const DECOR_KEY = "movtec-mesas";
 export const MURAL_COLORS = ["#fde68a", "#bbf7d0", "#bfdbfe", "#fbcfe8", "#ddd6fe", "#fed7aa"];
 const MAX_STROKES = 300;
@@ -191,6 +193,7 @@ export class OfficeEngine {
       sitting: false, x: 0, y: 0,
     };
     Object.assign(this.me, this.savedPosition());
+    this.me.work = validWork(load<unknown>(WORK_KEY, null));
 
     if (audioCtx && stream) {
       this.localAnalyser = audioCtx.createAnalyser();
@@ -314,6 +317,13 @@ export class OfficeEngine {
       } finally { this.requestingMic = false; }
     }
     this.me.muted = !this.me.muted;
+    void this.trackPresence();
+    this.emitUi();
+  }
+
+  setWork(w: WorkInfo) {
+    this.me.work = validWork(w);
+    save(WORK_KEY, this.me.work ?? null);
     void this.trackPresence();
     this.emitUi();
   }
@@ -967,7 +977,7 @@ export class OfficeEngine {
         const meta = cleanMeta(state[id][0]);
         if (!meta) continue; // versão antiga ou dado inválido
         const o = this.others.get(id) ?? this.newRemote(id, meta);
-        Object.assign(o, { name: meta.name, look: meta.look, team: meta.team, status: meta.status, mood: meta.mood, muted: meta.muted });
+        Object.assign(o, { name: meta.name, look: meta.look, team: meta.team, status: meta.status, mood: meta.mood, work: meta.work, muted: meta.muted });
         this.others.set(id, o);
         const pending = this.pendingPos.get(id);
         if (pending) { this.applyPos(o, pending); this.pendingPos.delete(id); }
@@ -1362,7 +1372,7 @@ export class OfficeEngine {
 
   private newRemote(id: string, meta: PresenceMeta): RemoteAvatar {
     return {
-      id, name: meta.name, look: meta.look, team: meta.team, status: meta.status, mood: meta.mood, muted: meta.muted,
+      id, name: meta.name, look: meta.look, team: meta.team, status: meta.status, mood: meta.mood, work: meta.work, muted: meta.muted,
       x: 0, y: 0, tx: 0, ty: 0, hasPos: false, speaking: false, dir: "down", moving: false,
       bubble: null, waveUntil: 0, sitting: false,
     };
@@ -1370,7 +1380,7 @@ export class OfficeEngine {
 
   private trackPresence() {
     const meta: PresenceMeta = {
-      name: this.me.name, look: this.me.look, team: this.me.team, status: this.me.status, mood: this.me.mood, muted: this.me.muted,
+      name: this.me.name, look: this.me.look, team: this.me.team, status: this.me.status, mood: this.me.mood, work: this.me.work, muted: this.me.muted,
     };
     return this.channel?.track(meta);
   }
@@ -2244,7 +2254,7 @@ export class OfficeEngine {
     const meZone = zoneAt(this.me);
     const people: PersonInfo[] = [
       {
-        id: this.myId, name: this.me.name, look: this.me.look, team: this.me.team, status: this.me.status, mood: this.me.mood,
+        id: this.myId, name: this.me.name, look: this.me.look, team: this.me.team, status: this.me.status, mood: this.me.mood, work: this.me.work,
         muted: this.me.muted, zone: meZone.name, inPrivate: !!meZone.private, nearby: false, voice: null, isMe: true,
       },
     ];
@@ -2252,7 +2262,7 @@ export class OfficeEngine {
       const pos = { x: o.tx, y: o.ty };
       const z = o.hasPos ? zoneAt(pos) : null;
       people.push({
-        id, name: o.name, look: o.look, team: o.team, status: o.status, mood: o.mood, muted: o.muted,
+        id, name: o.name, look: o.look, team: o.team, status: o.status, mood: o.mood, work: o.work, muted: o.muted,
         zone: z?.name ?? "…", inPrivate: !!z?.private,
         nearby: o.hasPos && audibility(this.me, { ...pos, status: o.status }) > 0,
         voice: this.voice.state(id), voiceInfo: this.voice.diag(id), isMe: false,
@@ -2266,7 +2276,7 @@ export class OfficeEngine {
       pongGame: this.pongGame, pongRank: this.pongRank,
       boardOpen: this.boardOpen, boardGame: this.boardGame, boardRank: this.boardRank,
       cafeOpen: this.cafeOpen, cafeFridge: this.cafeFridge, cafeSound: this.cafeSound, runMode: this.runMode, ride:this.me.ride,
-      zone: meZone.name, inPrivate: !!meZone.private, status: this.me.status, mood: this.me.mood,
+      zone: meZone.name, inPrivate: !!meZone.private, status: this.me.status, mood: this.me.mood, work: this.me.work,
       muted: this.me.muted, hasMic: !!this.session.stream, needTap: this.needTap,
       zoneId: meZone.id, overview: this.overview, daily: this.daily, myTeam: this.me.team,
       music: this.music, tvInfo, mural: this.mural.items,
@@ -2334,6 +2344,7 @@ function cleanMeta(m: unknown): PresenceMeta | null {
     team: (TEAM_IDS.includes(meta.team as string) ? meta.team : "helpdesk") as TeamId,
     status: STATUSES.includes(meta.status as Status) ? (meta.status as Status) : "disponivel",
     mood: validMood(meta.mood),
+    work: validWork(meta.work),
     muted: !!meta.muted,
   };
 }

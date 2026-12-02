@@ -907,3 +907,11 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .plate-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .plate-actions button{width:auto;height:auto;padding:9px 14px;font-size:14px;border-radius:10px;white-space:nowrap}
 .shop-body input{width:100%;box-sizing:border-box}
+
+.am-card{display:grid;gap:3px;margin:6px 0 8px;padding:8px;border-radius:8px;background:#ffffff14;font-size:12px;line-height:1.35;text-align:left}
+.am-note{opacity:.75}
+.work-where,.work-days{display:flex;flex-wrap:wrap;gap:6px}
+.work-where button,.work-days button{padding:8px 12px;border-radius:10px;border:1px solid #5b49c9;background:transparent;color:inherit;cursor:pointer}
+.work-where button.on,.work-days button.on{background:#7c5cff;color:#fff}
+.work-hours{display:flex;align-items:center;gap:8px}
+.avatar-menu{min-width:210px;max-width:min(92%,260px)}.avatar-menu.below{transform:translate(-50%,30px)}

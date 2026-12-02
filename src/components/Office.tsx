@@ -23,6 +23,9 @@ import { AvatarEditor } from "./AvatarEditor";
 import { saveProfile } from "./Login";
 import { ChatPanel, type ChatTarget } from "./ChatPanel";
 import { DailyEditor } from "./DailyEditor";
+import { WorkEditor } from "./WorkEditor";
+import { formatShift } from "../office/work";
+import { teamName } from "../config";
 import { PeoplePanel } from "./PeoplePanel";
 import { StatusMenu } from "./StatusMenu";
 
@@ -51,6 +54,7 @@ export function Office({ session }: { session: MediaSession }) {
   const [muralOpen, setMuralOpen] = useState(false);
   const [muralBoard, setMuralBoard] = useState("mural");
   const [shopOpen, setShopOpen] = useState(false);
+  const [workOpen, setWorkOpen] = useState(false);
   const [shopDesk, setShopDesk] = useState<string | null>(null);
   const engineRef = useRef<OfficeEngine | null>(null);
   const [ui, setUi] = useState<OfficeUiState>(INITIAL_UI);
@@ -210,12 +214,19 @@ export function Office({ session }: { session: MediaSession }) {
           </div>
 
           {menu && menuPerson && (
-            <div className="avatar-menu" style={{ left: menu.sx, top: menu.sy }}>
+            <div className={"avatar-menu" + (menu.sy < 340 ? " below" : "")} style={{ left: `clamp(115px, ${menu.sx}px, calc(100% - 115px))`, top: menu.sy }}>
               <div className="am-head">
                 <span className="dot-status inline" style={{ background: STATUS_COLORS[menuPerson.status] }} />
                 <b>{menuPerson.name}</b>
               </div>
-              <div className="am-sub">{STATUS_LABELS[menuPerson.status]} · {menuPerson.zone}</div>
+              <div className="am-sub">{STATUS_LABELS[menuPerson.status]}</div>
+              <div className="am-card">
+                <div>👥 {teamName(menuPerson.team)}{menuPerson.work?.role ? ` · ${menuPerson.work.role}` : ""}</div>
+                <div>📍 {menuPerson.work?.where === "cliente"
+                  ? `Na empresa ${menuPerson.work.company || "cliente"}`
+                  : menuPerson.work?.where === "home" ? "Home office" : `No escritório · ${menuPerson.zone}`}</div>
+                <div>🗓 {menuPerson.work && formatShift(menuPerson.work) ? formatShift(menuPerson.work) : "Escala não informada"}</div>
+              </div>
               <button onClick={() => engine()?.wave(menuPerson.id)}>👋 Acenar</button>
               <button onClick={() => engine()?.poke(menuPerson.id)}>👉 Cutucar</button>
               {menuPerson.nearby && <button onClick={() => engine()?.requestHug(menuPerson.id)}>Abraçar</button>}
@@ -515,12 +526,15 @@ export function Office({ session }: { session: MediaSession }) {
         </div>
       )}
 
+      {workOpen && <WorkEditor work={ui.work} onSave={(w) => engine()?.setWork(w)} onClose={() => setWorkOpen(false)} />}
+
       {editDaily && (
         <DailyEditor daily={ui.daily} onSave={(d) => engine()?.setDaily(d)} onClose={() => setEditDaily(false)} />
       )}
 
       <footer className="bar bottom">
         <StatusMenu status={ui.status} onChange={(s) => engine()?.setStatus(s)} />
+        <button className="office-mood" title="Meu perfil: onde estou, empresa e escala" onClick={() => setWorkOpen(true)}>🪪 Perfil</button>
         <select className="office-mood" aria-label="Como você está hoje?" title="Como você está hoje?" value={ui.mood ?? ""} onChange={e => engine()?.setMood(e.target.value)}>
           <option value="">☀ Humor do dia</option>
           {MOODS.map(([emoji,label]) => <option key={emoji} value={emoji}>{emoji} {label}</option>)}
