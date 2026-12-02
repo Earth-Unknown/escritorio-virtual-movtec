@@ -564,13 +564,13 @@ export function audibility(a: Hearer, b: Hearer): number {
   // Sala de Música: só ouvir, ninguém fala (nem ouve quem está fora)
   if (zoneAt(a).silent || zoneAt(b).silent) return 0;
   const za = zoneAt(a), zb = zoneAt(b);
+  // focado/ausente não escuta nem fala com ninguém, nem no mesmo ambiente (nem na Daily)
+  if (a.status !== "disponivel" || b.status !== "disponivel") return 0;
   // mesmo ambiente (sala, Copa, Lazer): todos se ouvem, sem depender da distância
   if (za.id === zb.id && !["corredor","jardim","jardim-sul","pomar","trilha"].includes(za.id)) {
-    if (za.id === "daily") return 1;
-    return a.status === "disponivel" && b.status === "disponivel" ? 1 : 0;
+    return 1;
   }
   if (za.private || zb.private) return 0;
-  if (a.status !== "disponivel" || b.status !== "disponivel") return 0;
   const d = Math.hypot(a.x - b.x, a.y - b.y);
   if (d <= HEAR_FULL) return 1;
   if (d >= HEAR_MAX) return 0;
