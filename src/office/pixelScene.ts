@@ -6,7 +6,7 @@ import { makeRoomFloor, makeRoomLight, makeWallFaces, rectangle } from "./pixelR
 import { paintCharacter, prop, sprite } from "./pixelSprites";
 import { paintDesk } from "./deskSprite";
 import { gardenSprites, paintGarden } from "./garden";
-import { partyActive, partyConfetti, partyDrawables } from "./party";
+import { xmasActive, xmasSnow, xmasDrawables } from "./christmas";
 import type { Avatar, Point } from "./types";
 import { BOARDS, DESKS, FURNITURE, HUG_DURATION, MURALS, SCREENS, SEATS, SPACES, TILE, WORLD_H, WORLD_W, ZONES, zoneOfTile,
   type DeskInfo, type Furn, type Seat } from "./world";
@@ -54,7 +54,7 @@ export class OfficeScene {
   private avatars: AvatarState[] = [];
   private seatTransitions = new Map<string,{seat: Seat; started: number}>();
   private tableImages = new Map<Furn,HTMLCanvasElement>();
-  private party = partyActive();
+  private xmas = xmasActive();
   private labels: { element: HTMLDivElement; point: Point; space: boolean }[] = [];
   private avatarLabels = new Map<string, HTMLDivElement>();
   private center: Point = { x: WORLD_W / 2, y: WORLD_H / 2 };
@@ -265,11 +265,7 @@ export class OfficeScene {
     if (f.kind === "counter") { this.paintCounter(f); return; }
     if (f.kind === "poster") return; // o mural interativo usa uma textura dinâmica
     if (f.kind === "desk" && decor) {
-      const rgb = [1, 3, 5].map(i => parseInt(decor.color.slice(i, i + 2), 16));
-      const pink = rgb[0] > 200 && rgb[1] < 150 && rgb[2] > 100;
-      const anaDesk = this.party && zoneOfTile(Math.floor(f.x), Math.floor(f.y)).id === "processos"
-        && (/\bbia\b/i.test(decor.ownerName) || (pink && !decor.ownerName));
-      paintDesk(ctx, anaDesk ? { ...decor, items: ["cake", "gift", ...decor.items.filter(i => i !== "cake" && i !== "gift")].slice(0, 5) } : decor, x, depth(f), executive);
+      paintDesk(ctx, decor, x, depth(f), executive);
       if (decor.ownerName) {
         const [px,py]=projected(15,-1,19);
         ctx.save();
@@ -383,7 +379,7 @@ export class OfficeScene {
         rectangle(ctx, "#fff2dc0e", x + 10, y + row, w - 20, 1);
     }
     ctx.drawImage(this.light, 0, 0);
-    if (this.party) partyConfetti(ctx);
+    if (this.xmas) xmasSnow(ctx);
     const shadow = (x: number, y: number, rx: number, ry: number, tall = false) => {
       ctx.fillStyle = "#15233227";
       ctx.beginPath();
@@ -491,7 +487,7 @@ export class OfficeScene {
         x:(f.x+f.w/2)*TILE, anchor:depth(f), plane:"front", order:viewDepth(a.x,a.y)+.5,
         paint:()=>this.paintFurniture(f,true),
       })),
-      ...(this.party ? partyDrawables(ctx, time) : []),
+      ...(this.xmas ? xmasDrawables(ctx, time) : []),
       ...this.screens.map(s => ({x:s.x+s.w/2, anchor:s.y+s.h, order:viewDepth(s.x+s.w,s.y+s.h)+5,
         plane:"east", paint:()=>{
           ctx.save();
