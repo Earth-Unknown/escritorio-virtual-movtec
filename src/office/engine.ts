@@ -1484,7 +1484,7 @@ export class OfficeEngine {
   }
 
   interact() {
-    if (this.playing || this.cafeOpen || this.consuming() || (this.me.hugUntil ?? 0) > performance.now()) return;
+    if (this.cafeOpen || this.consuming() || (this.me.hugUntil ?? 0) > performance.now()) return;
     const action = this.interaction();
     if (!action) return;
     this.path = [];
@@ -1499,6 +1499,7 @@ export class OfficeEngine {
       this.cafeOpen = true;
       this.keys.clear();
     }
+    if ((action === "pong" || action === "chess" || action === "ttt") && this.playing) return;
     if (action === "pong") {
       this.playing = true;
       this.keys.clear();
@@ -1590,9 +1591,8 @@ export class OfficeEngine {
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
     if (this.cafeOpen || this.consuming()) return;
     if (this.playing) {
-      if (e.key === "Escape") { if (this.boardOpen) this.closeBoard(); else this.closePong(); }
-      if (e.key.startsWith("Arrow")) e.preventDefault();
-      return;
+      if (e.key === "Escape") { if (this.boardOpen) this.closeBoard(); else this.closePong(); return; }
+      if (e.key.startsWith("Arrow")) { e.preventDefault(); return; }
     }
     const key = e.key.toLowerCase();
     if (!e.repeat && key === "e") this.interact();
@@ -1604,7 +1604,7 @@ export class OfficeEngine {
   private onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.key.toLowerCase());
 
   private onPointerDown = (e: PointerEvent) => {
-    if (this.playing || this.cafeOpen || this.consuming() || (this.me.hugUntil ?? 0) > performance.now()) return;
+    if (this.cafeOpen || this.consuming() || (this.me.hugUntil ?? 0) > performance.now()) return;
     if (e.isPrimary) this.pointers.clear();
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this.pointers.size === 2) {

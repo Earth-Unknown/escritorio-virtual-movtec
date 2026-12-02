@@ -831,3 +831,11 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .garden-tools [role="status"] { flex-basis: 100%; text-align: right; font-size: 12px; }
 .office-actions:has(.garden-tools) { width: min(370px, calc(100% - 68px)); }
 .person-sub .voice-warn small { white-space: normal; overflow: visible; text-overflow: clip; word-break: break-word; }
+
+/* jogos não bloqueiam o passeio: painel fixo no canto */
+.game-dock{position:absolute;z-index:4;right:10px;bottom:64px;width:min(94%,380px);max-height:62vh;overflow:auto;display:grid;gap:4px;pointer-events:none}
+.game-dock>*{pointer-events:auto}
+.game-dock .dock-toggle{justify-self:end;padding:4px 10px;font-size:12px;border-radius:8px;border:1px solid #648985;background:#203e3b;color:#fff3d8;cursor:pointer}
+.game-dock .pong-panel{position:static;transform:none;width:auto}
+.game-dock.min>:not(.dock-toggle){display:none}
+.game-dock.min{max-height:none;overflow:visible}

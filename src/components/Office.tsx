@@ -40,6 +40,7 @@ export function Office({ session }: { session: MediaSession }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const [tvOpen, setTvOpen] = useState<string | null>(null);
+  const [gameMin, setGameMin] = useState(false);
   const [boardOpen, setBoardOpen] = useState<string | null>(null);
   const [, setBoardVersion] = useState(0);
   const [musicOpen, setMusicOpen] = useState(false);
@@ -312,17 +313,17 @@ export function Office({ session }: { session: MediaSession }) {
             </button>
           </div>
 
-          {ui.playing && ui.boardOpen ? <GameBoundary fallback={<div className="pong-panel"><p>Não foi possível carregar os jogos. Instale as dependências do escritório e recarregue.</p><button onClick={()=>engine()?.closeBoard()}>Fechar</button></div>}><Suspense fallback={<div className="pong-panel">Carregando jogos…</div>}><BoardGames kind={ui.boardOpen} close={() => engine()?.closeBoard()} api={{
+          {ui.playing && <div className={"game-dock"+(gameMin?" min":"")}><button className="dock-toggle" onClick={()=>setGameMin(v=>!v)} title="Minimizar/expandir o jogo">{gameMin?"▲ Jogo":"▼ Minimizar"}</button>{ui.boardOpen ? <GameBoundary fallback={<div className="pong-panel"><p>Não foi possível carregar os jogos. Instale as dependências do escritório e recarregue.</p><button onClick={()=>engine()?.closeBoard()}>Fechar</button></div>}><Suspense fallback={<div className="pong-panel">Carregando jogos…</div>}><BoardGames kind={ui.boardOpen} close={() => engine()?.closeBoard()} api={{
             people: ui.people.filter(x => !x.isMe).map(x => ({ id: x.id, name: x.name, zone: x.zone })),
             rank: ui.boardRank?.[ui.boardOpen] ?? {}, game: ui.boardGame ?? null, myName: (ui.people.find(x => x.isMe)?.name ?? ""),
             invite: (id) => engine()?.boardInvite(id), send: (d) => engine()?.boardSend(d),
             listen: (fn) => engine()?.boardListen(fn) ?? (() => {}), report: (k, id, w, l) => engine()?.boardReport(k, id, w, l),
-          }} /></Suspense></GameBoundary> : ui.playing ? <Pong close={() => engine()?.closePong()} api={{
+          }} /></Suspense></GameBoundary> : <Pong close={() => engine()?.closePong()} api={{
             people: ui.people.filter(x => !x.isMe).map(x => ({ id: x.id, name: x.name, zone: x.zone })),
             rank: ui.pongRank ?? {}, game: ui.pongGame ?? null, myName: (ui.people.find(x => x.isMe)?.name ?? ""),
             invite: (id) => engine()?.pongInvite(id), send: (d) => engine()?.pongSend(d),
             listen: (fn) => engine()?.pongListen(fn) ?? (() => {}), report: (w, r) => engine()?.pongReport(w, r), reportCpu: (w) => engine()?.pongReportCpu(w),
-          }} /> : <div className="office-actions">
+          }} />}</div>}<div className="office-actions">
             {["jardim","pomar","jardim-sul"].includes(ui.zoneId) && <div className="garden-tools" role="group" aria-label="Ferramentas de cultivo">
               <label>Sementes <select aria-label="Semente" value={seed} onChange={e=>setSeed(e.target.value as Seed)}>
                 <option value="flor">Flor</option><option value="horta">Cenoura</option><option value="ervilha">Ervilha</option><option value="orquidea">Orquídea</option>
@@ -339,7 +340,7 @@ export function Office({ session }: { session: MediaSession }) {
             </select>
             <button aria-pressed={!!ui.runMode} onClick={() => engine()?.toggleRun()} title="Segure Shift para correr temporariamente">Correr</button>
             <button onClick={() => engine()?.wave()}><kbd>F</kbd> Acenar</button>
-          </div>}
+          </div>
 
           {ui.cafeOpen && <CafeMenu
             fridge={!!ui.cafeFridge}
