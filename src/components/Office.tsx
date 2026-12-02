@@ -51,6 +51,7 @@ export function Office({ session }: { session: MediaSession }) {
   const [muralOpen, setMuralOpen] = useState(false);
   const [muralBoard, setMuralBoard] = useState("mural");
   const [shopOpen, setShopOpen] = useState(false);
+  const [shopDesk, setShopDesk] = useState<string | null>(null);
   const engineRef = useRef<OfficeEngine | null>(null);
   const [ui, setUi] = useState<OfficeUiState>(INITIAL_UI);
   const [gardenMessage,setGardenMessage]=useState("");
@@ -128,6 +129,7 @@ export function Office({ session }: { session: MediaSession }) {
       onBoard: setBoardOpen,
       onBoardChange: () => setBoardVersion((v) => v + 1),
       onMural: (id) => { setMuralBoard(id); setMuralOpen(true); },
+      onDesk: (id) => { setShopDesk(id); setShopOpen(true); engineRef.current?.focusDesk(id); },
       onAvatarClick: setMenu,
       onDailyClick: () => {
         // telão: abre o Meet se tiver link, senão abre o editor
@@ -193,7 +195,7 @@ export function Office({ session }: { session: MediaSession }) {
         <button className="mural-btn" onClick={() => { setMuralBoard(MURALS.find((m) => m.id === session.profile.team)?.id ?? "mural"); setMuralOpen(true); }} title="Links e recados da equipe">
           📌 <span className="hide-sm">Links</span>{ui.mural.length > 0 && <small>{ui.mural.length}</small>}
         </button>
-        <button className="mural-btn" onClick={() => { setShopOpen(true); const id = engineRef.current?.myDeskId(); if (id) engineRef.current?.focusDesk(id); }} title="Montar a sua mesa">
+        <button className="mural-btn" onClick={() => { setShopDesk(null); setShopOpen(true); const id = engineRef.current?.myDeskId(); if (id) engineRef.current?.focusDesk(id); }} title="Montar a sua mesa">
           🛍️ <span className="hide-sm">Minha mesa</span>
         </button>
         <div className="online">{ui.reconnecting ? "reconectando…" : `${ui.online} online`}</div>
@@ -440,8 +442,11 @@ export function Office({ session }: { session: MediaSession }) {
       )}
       {shopOpen && (
         <Shop
+          key={shopDesk ?? "me"}
           myTeam={ui.myTeam}
           myDesk={ui.myDesk}
+          viewDeskId={shopDesk}
+          decorOf={(id) => engine()?.deskDecor(id) ?? null}
           owners={ui.deskOwners}
           onClaim={(id) => engine()?.claimDesk(id) ?? false}
           onAdd={() => engine()?.addExtraDesk()??"Escritório indisponível."}

@@ -71,6 +71,8 @@ export interface EngineCallbacks {
   onBoardChange: (id: string) => void;
   /** tocou no mural de links */
   onMural: (id: string) => void;
+  /** tocou numa mesa de trabalho */
+  onDesk: (id: string) => void;
 }
 
 function officeId() {
@@ -739,6 +741,9 @@ export class OfficeEngine {
   private decorOf(deskId: string): DeskDecor {
     const d = DESKS.find((k) => k.id === deskId)!;
     return this.decors[deskId] ?? defaultDecor(d);
+  }
+  deskDecor(deskId: string): DeskDecor | null {
+    return DESKS.some((k) => k.id === deskId) ? this.decorOf(deskId) : null;
   }
   myDeskId(): string | null {
     const me = ownerKey(this.me.name);
@@ -1779,6 +1784,10 @@ export class OfficeEngine {
     if (pick.kind === "board") {
       this.cb.onBoard(pick.id);
       return;
+    }
+    if (pick.kind !== "seat" && pick.kind !== "mural") {
+      const deskKey = this.scene.pickItems(sx, sy, FURNITURE.filter(f => f.kind === "desk" && f.id).map(f => ({ key: f.id!, parts: [f], h: 46 })));
+      if (deskKey) { this.cb.onDesk(deskKey); return; }
     }
     if (pick.kind === "mural") {
       this.cb.onMural(pick.id);

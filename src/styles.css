@@ -899,3 +899,7 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .edit-bar .primary{background:#10b981;color:#06251c}
 
 .desk-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}.desk-card{text-align:left;display:grid;gap:2px}
+
+.desk-list{display:grid;gap:6px;max-height:42vh;overflow:auto}
+.desk-row{display:flex;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:10px;border:1px solid #5b49c9;background:rgba(124,92,255,.2);color:inherit;text-align:left;cursor:pointer}
+.desk-row span{font-size:12px;opacity:.85}
