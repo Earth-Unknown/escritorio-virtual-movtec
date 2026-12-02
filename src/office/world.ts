@@ -243,6 +243,8 @@ export interface Furn {
   deskId?: string;
   /** mesa de jogo de tabuleiro */
   game?: "chess" | "ttt";
+  /** pés de um mural (id do mural) */
+  mural?: string;
 }
 
 export const FURNITURE: Furn[] = [];
@@ -290,7 +292,7 @@ add("shelf", 19, 6, 1, 2, true, { facing: "right" });
 add("cooler", 26, 1);
 add("bigPlant", 26, 9);
 add("plant", 19, 1);
-add("poster", 21, 8, 3, 1, true); // pés do mural do Dev
+add("poster", 21, 8, 3, 1, true, { mural: "dev" }); // pés do mural do Dev
 
 // Sala da Daily (livre para todos; voz só entre quem está dentro)
 add("meetingTable", 32, 4, 7, 2);
@@ -312,7 +314,7 @@ desk(2, 18, "#22c55e", "headset");
 desk(6, 18, "#14b8a6", "headset");
 desk(4, 22, "#3b82f6", "headset");
 add("shelf", 1, 22, 1, 2, true, { facing: "right" });
-add("poster", 8, 20, 3, 1, true); // pés do mural (só colisão; o mural é desenhado à parte)
+add("poster", 8, 20, 3, 1, true, { mural: "mural" }); // pés do mural (só colisão; o mural é desenhado à parte)
 add("plant", 1, 16);
 add("bigPlant", 10, 26);
 add("plant", 1, 26);
@@ -323,7 +325,7 @@ desk(17, 18, "#0ea5e9", "dual");
 desk(13, 22, "#f97316", "laptop");
 desk(17, 22, "#a855f7", "dual");
 desk(19, 23, "#10b981", "laptop");
-add("poster", 20.2, 20, 3, 1, true); // pés do mural da Infra (onde ficavam 2 servidores)
+add("poster", 20.2, 20, 3, 1, true, { mural: "infra" }); // pés do mural da Infra (onde ficavam 2 servidores)
 add("server", 21, 17, 2, 1);
 add("plant", 12, 16);
 add("bigPlant", 23, 26);
@@ -336,7 +338,7 @@ add("beanbag", 31, 23, 1, 1, true, { color: "#facc15" });
 add("coffeeTable", 28, 23, 2, 1);
 add("plant", 25, 16);
 add("bigPlant", 32, 26);
-add("poster", 27, 20, 3, 1, true); // pés do mural do Marketing
+add("poster", 27, 20, 3, 1, true, { mural: "marketing" }); // pés do mural do Marketing
 
 // Copa — balcão, geladeira e mesas com cadeiras
 add("counter", 34, 16, 3, 1);
@@ -416,19 +418,25 @@ export interface Seat extends Point {
   cy: number;
 }
 /** Onde o bonequinho fica quando senta em cada cadeira (pés um pouco abaixo do assento). */
-export const SEATS: Seat[] = [
-  ...FURNITURE.filter((f) => f.kind === "chair").map((f) => {
-    const cx = (f.x + f.w / 2) * TILE, cy = (f.y + f.h / 2) * TILE;
-    return { x: cx, y: cy, cx, cy, facing: f.facing ?? "down", furniture: f };
-  }),
-  // sofás: um lugar por tile
-  ...FURNITURE.filter((f) => f.kind === "sofa").flatMap((f) =>
-    Array.from({ length: f.w }, (_, i) => {
+export const SEATS: Seat[] = [];
+export function buildSeats() {
+  SEATS.length = 0;
+  for (const f of FURNITURE) {
+    if (f.kind === "chair") {
+      const cx = (f.x + f.w / 2) * TILE, cy = (f.y + f.h / 2) * TILE;
+      SEATS.push({ x: cx, y: cy, cx, cy, facing: f.facing ?? "down", furniture: f });
+    }
+  }
+  // sofás e pufes: um lugar por tile
+  for (const f of FURNITURE) {
+    if (f.kind !== "sofa" && f.kind !== "beanbag") continue;
+    for (let i = 0; i < f.w; i++) {
       const cx = (f.x + i + 0.5) * TILE, cy = (f.y + 0.5) * TILE;
-      return { x: cx, y: cy, cx, cy, facing: f.facing ?? "down", furniture: f } as Seat;
-    }),
-  ),
-];
+      SEATS.push({ x: cx, y: cy, cx, cy, facing: f.kind === "beanbag" ? "down" : f.facing ?? "down", furniture: f });
+    }
+  }
+}
+buildSeats();
 
 /** Assento mais perto de um ponto (ex.: onde a pessoa tocou). */
 export function seatAt(p: Point, maxDist = 22): Seat | null {
@@ -450,13 +458,17 @@ for (const f of FURNITURE) {
 
 // Seats have a smaller footprint than the desk bay containing them.
 const chairCells = new Map<number, Seat[]>();
-for (const seat of SEATS.filter(s => s.furniture.kind === "chair")) {
-  for (let y = Math.floor((seat.cy-18)/TILE); y <= Math.floor((seat.cy+18)/TILE); y++)
-    for (let x = Math.floor((seat.cx-24)/TILE); x <= Math.floor((seat.cx+24)/TILE); x++) {
-      const key = y * COLS + x;
-      chairCells.set(key, [...(chairCells.get(key) ?? []), seat]);
-    }
+function buildChairCells() {
+  chairCells.clear();
+  for (const seat of SEATS.filter(s => s.furniture.kind === "chair")) {
+    for (let y = Math.floor((seat.cy-18)/TILE); y <= Math.floor((seat.cy+18)/TILE); y++)
+      for (let x = Math.floor((seat.cx-24)/TILE); x <= Math.floor((seat.cx+24)/TILE); x++) {
+        const key = y * COLS + x;
+        chairCells.set(key, [...(chairCells.get(key) ?? []), seat]);
+      }
+  }
 }
+buildChairCells();
 
 export const isSolid = (tx: number, ty: number) =>
   ty < 0 || ty >= ROWS || tx < 0 || tx >= COLS ? true : SOLID[ty][tx];
@@ -604,3 +616,97 @@ export function activateExtraDesk(id:string):boolean {
  return true;
 }
 try{const v:unknown=JSON.parse(localStorage.getItem(EXTRA_KEY)??"[]");if(Array.isArray(v))for(const id of v)if(typeof id==="string")activateExtraDesk(id);}catch{/* no storage */}
+
+// ------------------------------------------------------------------ layout editável (mesas, murais, data center)
+export interface LayoutState { ts: number; moves: Record<string, { dx: number; dy: number }>; removed: string[] }
+export interface LayoutItem { key: string; label: string; kind: "desk" | "mural" | "server"; parts: Furn[]; removable: boolean }
+const LAYOUT_KEY = "movtec-layout-v1";
+export const layoutVersion = { n: 0 };
+const ORIG = new Map<Furn, { x: number; y: number }>();
+const MURAL_ORIG = new Map<string, { x: number; z: number }>();
+const INDOOR = new Set<Floor>(["wood", "darkWood", "carpet", "carpetBlue", "carpetGreen", "purple", "meeting", "tile"]);
+for (const f of FURNITURE) ORIG.set(f, { x: f.x, y: f.y });
+for (const m of MURALS) MURAL_ORIG.set(m.id, { x: m.x, z: m.z });
+
+export const LAYOUT_ITEMS: LayoutItem[] = [
+  ...FURNITURE.filter(f => f.kind === "desk" && f.id && !f.id.startsWith("mesa-flex")).map(f => ({
+    key: f.id!, label: "Mesa", kind: "desk" as const, removable: false,
+    parts: FURNITURE.filter(o => o === f || o.deskId === f.id),
+  })),
+  ...FURNITURE.filter(f => f.kind === "poster" && f.mural).map(f => ({
+    key: "mural:" + f.mural, label: MURALS.find(m => m.id === f.mural)?.name ?? "Mural", kind: "mural" as const, removable: false, parts: [f],
+  })),
+  ...FURNITURE.filter(f => f.kind === "server").map(f => ({
+    key: `server:${f.x}-${f.y}`, label: "Data center", kind: "server" as const, removable: true, parts: [f],
+  })),
+];
+for (const it of LAYOUT_ITEMS) if (it.kind === "desk") it.label = "Mesa " + (DESKS.find(d => d.id === it.key)?.n ?? "") + " · " + (zoneOfTile(Math.floor(it.parts[0].x), Math.floor(it.parts[0].y)).name ?? "");
+export const layoutItem = (key: string) => LAYOUT_ITEMS.find(i => i.key === key);
+
+export function rebuildWorld() {
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) SOLID[y][x] = FLOOR[y][x] === "wall";
+  for (const f of FURNITURE) {
+    if (!f.solid) continue;
+    for (let y = Math.floor(f.y); y < Math.ceil(f.y + f.h); y++)
+      for (let x = Math.floor(f.x); x < Math.ceil(f.x + f.w); x++) if (SOLID[y]?.[x] !== undefined) SOLID[y][x] = true;
+  }
+  buildSeats();
+  buildChairCells();
+  for (const d of DESKS) {
+    const f = FURNITURE.find(o => o.kind === "desk" && o.id === d.id);
+    if (!f) continue;
+    d.x = f.x; d.y = f.y;
+    if (d.zoneId !== "flex") { const z = zoneOfTile(Math.floor(f.x), Math.floor(f.y)); d.zoneId = z.id; d.team = z.team; }
+  }
+  for (const d of DESKS) d.n = DESKS.filter(o => o.zoneId === d.zoneId).indexOf(d) + 1;
+  layoutVersion.n++;
+}
+
+export const emptyLayout = (): LayoutState => ({ ts: 0, moves: {}, removed: [] });
+
+/** Aplica o estado absoluto (a partir das posições originais). */
+export function applyLayout(st: LayoutState) {
+  for (const it of LAYOUT_ITEMS) {
+    const hidden = st.removed.includes(it.key), mv = st.moves[it.key] ?? { dx: 0, dy: 0 };
+    for (const f of it.parts) {
+      const o = ORIG.get(f)!;
+      f.x = o.x + mv.dx; f.y = o.y + mv.dy;
+      const present = FURNITURE.includes(f);
+      if (hidden && present) FURNITURE.splice(FURNITURE.indexOf(f), 1);
+      if (!hidden && !present) FURNITURE.push(f);
+    }
+    if (it.kind === "mural") {
+      const m = MURALS.find(k => "mural:" + k.id === it.key), o = m && MURAL_ORIG.get(m.id);
+      if (m && o) { m.x = o.x + mv.dx; m.z = o.z + mv.dy; }
+    }
+  }
+  rebuildWorld();
+}
+
+/** Pode colocar o item deslocado (dx,dy) em relação à posição original? */
+export function layoutFits(it: LayoutItem, dx: number, dy: number): boolean {
+  const mine = new Set(it.parts);
+  for (const f of it.parts) {
+    const o = ORIG.get(f)!, x = o.x + dx, y = o.y + dy;
+    if (x < 0 || y < 0 || x + f.w > COLS || y + f.h > ROWS) return false;
+    for (let ty = Math.floor(y + 0.001); ty < Math.ceil(y + f.h - 0.001); ty++)
+      for (let tx = Math.floor(x + 0.001); tx < Math.ceil(x + f.w - 0.001); tx++)
+        if (!INDOOR.has(FLOOR[ty][tx])) return false;
+    for (const g of FURNITURE) {
+      if (mine.has(g) || g.kind === "rug" || g.kind === "lamp" && !g.solid) continue;
+      if (!g.solid && g.kind !== "chair") continue;
+      if (x < g.x + g.w - 0.05 && x + f.w > g.x + 0.05 && y < g.y + g.h - 0.05 && y + f.h > g.y + 0.05) return false;
+    }
+  }
+  return true;
+}
+
+export const loadLayout = (): LayoutState => {
+  try {
+    const v = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "null") as LayoutState | null;
+    if (v && typeof v.ts === "number" && v.moves && typeof v.moves === "object" && Array.isArray(v.removed)) return v;
+  } catch { /* sem storage */ }
+  return emptyLayout();
+};
+export const saveLayout = (st: LayoutState) => { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(st)); } catch { /* sem storage */ } };
+{ const st = loadLayout(); if (st.ts) applyLayout(st); }

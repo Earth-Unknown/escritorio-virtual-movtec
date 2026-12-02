@@ -17,6 +17,7 @@ import type {
 import { VoiceMesh, audioLevel } from "./voice";
 import { cleanDecor, defaultDecor, ownerKey, type DeskDecor } from "./decor";
 import {
+  applyLayout, emptyLayout, layoutFits, layoutItem, loadLayout, saveLayout, LAYOUT_ITEMS, type LayoutState,
   BOARDS, COLS, DESKS, EXTRA_SLOTS, activateExtraDesk, extraDeskIds, FURNITURE, HUG_DURATION, MURALS, ROWS, SCREENS, SPAWN, SPEED, TILE, audibility, clearSegment, findPath, isBlocked, isNear, seatAt, seatApproaches, zoneAt, zoneById,
   zoneOfTile, type Furn, type Seat, type Zone,
 } from "./world";
@@ -179,6 +180,7 @@ export class OfficeEngine {
     private session: MediaSession,
     private cb: EngineCallbacks,
   ) {
+    if (typeof location !== "undefined" && location.search.includes("debug")) (window as unknown as { __eng: unknown }).__eng = this;
     const { profile, stream, audioCtx } = session;
     const localTrack = stream?.getAudioTracks()[0] ?? null;
     this.me = {
@@ -776,12 +778,28 @@ export class OfficeEngine {
     this.publishDecor({ ...defaultDecor(d), owner: me, ownerName: this.me.name.slice(0, 20) });
     return true;
   }
+  /** Reserva uma mesa livre pra outra pessoa (ela passa a ser a dona). */
+  assignDesk(deskId: string, rawName: string): string {
+    const name = rawName.trim().slice(0, 20);
+    const d = DESKS.find((k) => k.id === deskId);
+    if (!d || !name) return "Escolha a mesa e o nome.";
+    if (this.decors[deskId]?.owner) return "Essa mesa já tem dona.";
+    const key = ownerKey(name);
+    if (Object.values(this.decors).some((x) => x.owner === key)) return `${name} já tem uma mesa. Libere a dela primeiro.`;
+    this.publishDecor({ ...defaultDecor(d), owner: key, ownerName: name });
+    return `Mesa reservada pra ${name}.`;
+  }
+  /** Tira o nome de qualquer mesa (volta ao padrão). */
+  releaseDeskOf(deskId: string) {
+    const d = DESKS.find((k) => k.id === deskId);
+    if (d) this.publishDecor({ ...defaultDecor(d) });
+  }
   releaseDesk() {
     const old = this.myDeskId();
     if (old) this.publishDecor({ ...defaultDecor(DESKS.find((k) => k.id === old)!) });
   }
   /** Muda a própria mesa (só a sua). */
-  updateMyDesk(patch: Partial<Pick<DeskDecor, "screens" | "laptop" | "chair" | "color" | "items">>) {
+  updateMyDesk(patch: Partial<Pick<DeskDecor, "screens" | "laptop" | "chair" | "color" | "items" | "plate">>) {
     const id = this.myDeskId();
     if (!id) return;
     this.publishDecor({ ...this.decorOf(id), ...patch });
@@ -992,6 +1010,7 @@ export class OfficeEngine {
       for (const tv of Object.values(this.tvs)) this.broadcast("tv", tv);
       for (const [boardId, b] of Object.entries(this.boards)) this.broadcast("board-sync", { boardId, ...b });
       if (this.mural.items.length || this.mural.deleted.length) this.broadcast("mural-sync", this.mural);
+      if (this.layout.ts) this.broadcast("layout-set", this.layout);
       const decs = Object.values(this.decors);
       if (decs.length) this.broadcast("decor-sync", decs);
     });
@@ -1052,6 +1071,12 @@ export class OfficeEngine {
       this.afterBoard(boardId);
     });
 
+    on("layout-set", (payload) => {
+      const l = payload as LayoutState;
+      if (typeof l?.ts !== "number" || l.ts <= this.layout.ts || !l.moves || !Array.isArray(l.removed)) return;
+      this.layout = { ts: l.ts, moves: l.moves, removed: l.removed.filter((k) => typeof k === "string") };
+      this.applyLayoutNow();
+    });
     on("mural-add", (payload) => {
       if (validMural(payload)) this.applyMuralAdd(payload);
     });
@@ -1343,6 +1368,66 @@ export class OfficeEngine {
       name: this.me.name, look: this.me.look, team: this.me.team, status: this.me.status, mood: this.me.mood, muted: this.me.muted,
     };
     return this.channel?.track(meta);
+  }
+
+  // ---------------- editor de layout (mesas, murais, data center)
+  private layout: LayoutState = loadLayout();
+  private editOn = false;
+  private editSel: string | null = null;
+  private editMsg = "";
+  setEdit(on: boolean) { this.editOn = on; this.editSel = null; this.editMsg = on ? "Toque numa mesa, mural ou no data center pra selecionar; depois toque no chão pra mover." : ""; this.emitUi(); }
+  private commitLayout(next: LayoutState, announce = true) {
+    this.layout = { ...next, ts: Date.now() };
+    this.applyLayoutNow();
+    if (announce) this.broadcast("layout-set", this.layout);
+  }
+  private applyLayoutNow() {
+    applyLayout(this.layout);
+    saveLayout(this.layout);
+    this.scene.syncLayout();
+    if (isBlocked(this.me.x, this.me.y)) {
+      for (let r = 1; r < 8; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        const p = { x: this.me.x + dx * TILE, y: this.me.y + dy * TILE };
+        if (!isBlocked(p.x, p.y)) { this.me.x = p.x; this.me.y = p.y; this.path = []; this.emitUi(); return; }
+      }
+    }
+    this.emitUi();
+  }
+  private moveItem(key: string, nx: number, ny: number) {
+    const it = layoutItem(key); if (!it) return;
+    const f = it.parts[0], cur = this.layout.moves[key] ?? { dx: 0, dy: 0 };
+    const dx = cur.dx + (nx - Math.round(f.x)), dy = cur.dy + (ny - Math.round(f.y));
+    if (dx === cur.dx && dy === cur.dy) return;
+    if (!layoutFits(it, dx, dy)) { this.editMsg = "Aí não cabe (parede, móvel ou fora da sala)."; this.emitUi(); return; }
+    this.editMsg = "";
+    this.commitLayout({ ...this.layout, moves: { ...this.layout.moves, [key]: { dx, dy } } });
+  }
+  editNudge(ddx: number, ddy: number) {
+    if (!this.editSel) return;
+    const f = layoutItem(this.editSel)?.parts[0]; if (!f) return;
+    this.moveItem(this.editSel, Math.round(f.x) + ddx, Math.round(f.y) + ddy);
+  }
+  editRemove() {
+    const it = this.editSel ? layoutItem(this.editSel) : null;
+    if (!it?.removable) return;
+    this.editSel = null;
+    this.commitLayout({ ...this.layout, removed: [...this.layout.removed, it.key] });
+  }
+  editRestore(key: string) { this.commitLayout({ ...this.layout, removed: this.layout.removed.filter(k => k !== key) }); }
+  editReset() { this.editSel = null; this.commitLayout(emptyLayout()); }
+  private editTap(sx: number, sy: number, pick: { kind: string; x?: number; y?: number; id?: string; seat?: Seat }) {
+    let p: Point | null = null;
+    if (pick.kind === "mural" && pick.id) { this.editSel = "mural:" + pick.id; this.editMsg = ""; this.emitUi(); return; }
+    if (pick.kind === "seat" && pick.seat) p = { x: pick.seat.cx, y: pick.seat.cy };
+    else if (pick.kind === "floor" && pick.x !== undefined && pick.y !== undefined) p = { x: pick.x, y: pick.y };
+    if (!p) return;
+    const key = this.scene.pickItems(sx, sy, LAYOUT_ITEMS.filter(i => this.layout.removed.indexOf(i.key) < 0)
+      .map(i => ({ key: i.key, parts: i.parts, h: i.kind === "server" ? 100 : 46 })));
+    const found = key ? layoutItem(key) : undefined;
+    if (found) { this.editSel = found.key; this.editMsg = ""; this.emitUi(); return; }
+    if (!this.editSel) { this.editMsg = "Toque numa mesa, mural ou no data center primeiro."; this.emitUi(); return; }
+    const f = layoutItem(this.editSel)!.parts[0];
+    this.moveItem(this.editSel, Math.round(p.x / TILE - f.w / 2), Math.floor(p.y / TILE));
   }
 
   private broadcast(event: string, payload: object) {
@@ -1685,6 +1770,7 @@ export class OfficeEngine {
       return;
     }
     this.cb.onAvatarClick(null);
+    if (this.editOn) { this.editTap(sx, sy, pick as never); return; }
     if (pick.kind === "screen") {
       if (pick.id === "daily") this.cb.onDailyClick();
       else this.cb.onScreen(pick.id);
@@ -2179,6 +2265,9 @@ export class OfficeEngine {
       myDesk: (() => { const id = this.myDeskId(); return id ? this.decorOf(id) : null; })(),
       deskOwners: Object.fromEntries(Object.values(this.decors).filter((d) => d.owner).map((d) => [d.deskId, d.ownerName])),
       extraDeskIds:extraDeskIds(),
+      edit: { on: this.editOn, sel: this.editSel ?? undefined, selLabel: this.editSel ? layoutItem(this.editSel)?.label : undefined,
+        canRemove: this.editSel ? !!layoutItem(this.editSel)?.removable : false, msg: this.editMsg,
+        removed: this.layout.removed.map(k => ({ key: k, label: layoutItem(k)?.label ?? k })) },
     };
     const key = JSON.stringify(ui);
     if (key !== this.lastUi) {

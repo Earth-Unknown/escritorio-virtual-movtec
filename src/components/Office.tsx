@@ -42,6 +42,7 @@ export function Office({ session }: { session: MediaSession }) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const [tvOpen, setTvOpen] = useState<string | null>(null);
   const [gameMin, setGameMin] = useState(false);
+  const [resetAsk, setResetAsk] = useState(false);
   const [boardOpen, setBoardOpen] = useState<string | null>(null);
   const [, setBoardVersion] = useState(0);
   const [musicOpen, setMusicOpen] = useState(false);
@@ -320,6 +321,23 @@ export function Office({ session }: { session: MediaSession }) {
             </button>
           </div>
 
+          {ui.edit?.on && <div className="edit-bar" role="group" aria-label="Editar layout">
+            <b>✏️ Editar layout</b>
+            <span>{ui.edit.sel ? <>Selecionado: <b>{ui.edit.selLabel}</b></> : "Nada selecionado"}</span>
+            {ui.edit.msg && <small>{ui.edit.msg}</small>}
+            <div className="edit-pad">
+              <button disabled={!ui.edit.sel} onClick={() => engine()?.editNudge(-1, 0)} aria-label="Esquerda">◀</button>
+              <button disabled={!ui.edit.sel} onClick={() => engine()?.editNudge(0, -1)} aria-label="Cima">▲</button>
+              <button disabled={!ui.edit.sel} onClick={() => engine()?.editNudge(0, 1)} aria-label="Baixo">▼</button>
+              <button disabled={!ui.edit.sel} onClick={() => engine()?.editNudge(1, 0)} aria-label="Direita">▶</button>
+              {ui.edit.canRemove && <button onClick={() => engine()?.editRemove()}>🗑 Tirar</button>}
+            </div>
+            {ui.edit.removed.map(r => <button key={r.key} onClick={() => engine()?.editRestore(r.key)}>↩ Recolocar {r.label}</button>)}
+            <div className="edit-pad">
+              <button onClick={() => { if (resetAsk) { engine()?.editReset(); setResetAsk(false); } else setResetAsk(true); }}>{resetAsk ? "Confirmar: voltar ao original" : "Restaurar padrão"}</button>
+              <button className="primary" onClick={() => engine()?.setEdit(false)}>Concluir</button>
+            </div>
+          </div>}
           {ui.playing && <div className={"game-dock"+(gameMin?" min":"")}><button className="dock-toggle" onClick={()=>setGameMin(v=>!v)} title="Minimizar/expandir o jogo">{gameMin?"▲ Jogo":"▼ Minimizar"}</button>{ui.boardOpen ? <GameBoundary fallback={<div className="pong-panel"><p>Não foi possível carregar os jogos. Instale as dependências do escritório e recarregue.</p><button onClick={()=>engine()?.closeBoard()}>Fechar</button></div>}><Suspense fallback={<div className="pong-panel">Carregando jogos…</div>}><BoardGames kind={ui.boardOpen} close={() => engine()?.closeBoard()} api={{
             people: ui.people.filter(x => !x.isMe).map(x => ({ id: x.id, name: x.name, zone: x.zone })),
             rank: ui.boardRank?.[ui.boardOpen] ?? {}, game: ui.boardGame ?? null, myName: (ui.people.find(x => x.isMe)?.name ?? ""),
@@ -348,6 +366,7 @@ export function Office({ session }: { session: MediaSession }) {
             </select>
             <button aria-pressed={!!ui.runMode} onClick={() => engine()?.toggleRun()} title="Segure Shift para correr temporariamente">Correr</button>
             <button onClick={() => engine()?.wave()}><kbd>F</kbd> Acenar</button>
+            <button aria-pressed={!!ui.edit?.on} onClick={() => engine()?.setEdit(!ui.edit?.on)} title="Mover mesas, mural e data center">✏️ Layout</button>
           </div>
 
           {ui.cafeOpen && <CafeMenu
@@ -427,6 +446,9 @@ export function Office({ session }: { session: MediaSession }) {
           onClaim={(id) => engine()?.claimDesk(id) ?? false}
           onAdd={() => engine()?.addExtraDesk()??"Escritório indisponível."}
           onRelease={() => engine()?.releaseDesk()}
+          onAssign={(id, name) => engine()?.assignDesk(id, name) ?? ""}
+          onReleaseDesk={(id) => engine()?.releaseDeskOf(id)}
+          names={ui.people.filter(x => !x.isMe).map(x => x.name)}
           onChange={(p) => engine()?.updateMyDesk(p)}
           onFocus={(id) => engine()?.focusDesk(id)}
           onClose={() => { setShopOpen(false); engine()?.recenter(); }}

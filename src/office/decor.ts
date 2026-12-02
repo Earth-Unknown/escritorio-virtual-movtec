@@ -15,6 +15,8 @@ export interface DeskDecor {
   chair: ChairKind;
   color: string;
   items: string[];
+  /** plaquinha da mesa: undefined = nome do dono, "" = sem plaquinha, texto = personalizada */
+  plate?: string;
   updatedAt: number;
 }
 
@@ -78,6 +80,7 @@ export function cleanDecor(x: unknown): DeskDecor | null {
     chair: CHAIRS.some((c) => c.id === d.chair) ? d.chair : "padrao",
     color: typeof d.color === "string" && HEX.test(d.color) ? d.color : "#3b9cff",
     items: Array.isArray(d.items) ? [...new Set(d.items.filter((i) => SHOP_ITEMS.some((s) => s.id === i)))].slice(0, MAX_ITEMS) : [],
+    plate: typeof d.plate === "string" ? d.plate.slice(0, 20) : undefined,
     updatedAt: Number(d.updatedAt) || 0,
   };
 }

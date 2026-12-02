@@ -139,6 +139,7 @@ export interface OfficeUiState {
   /** quem pegou cada mesa */
   deskOwners: Record<string, string>;
   extraDeskIds?:string[];
+  edit?: { on: boolean; sel?: string; selLabel?: string; canRemove?: boolean; msg?: string; removed: { key: string; label: string }[] };
 }
 
 /** Foto da TV de uma sala (imagem pequena em JPEG). */

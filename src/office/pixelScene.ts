@@ -10,7 +10,7 @@ import { paintDesk } from "./deskSprite";
 import { gardenSprites, paintWateredSoil, paintGarden } from "./garden";
 import { xmasActive, xmasSnow, xmasDrawables } from "./christmas";
 import type { Avatar, Point } from "./types";
-import { BOARDS, DESKS, FURNITURE, HUG_DURATION, MURALS, SCREENS, SEATS, SPACES, TILE, WORLD_H, WORLD_W, ZONES, zoneOfTile,
+import { layoutVersion, BOARDS, DESKS, FURNITURE, HUG_DURATION, MURALS, SCREENS, SEATS, SPACES, TILE, WORLD_H, WORLD_W, ZONES, zoneOfTile,
   type DeskInfo, type Furn, type Seat } from "./world";
 
 export type AvatarState = Pick<Avatar, "id" | "x" | "y" | "dir" | "sitting" | "moving" | "look" | "name" |
@@ -30,8 +30,8 @@ type Plane = "front" | "east" | "south";
 const CHAIR_HEIGHT = 35;
 const SOFA_HEIGHT = 48;
 let furniture = FURNITURE.filter(f => f.kind !== "rug").sort((a, b) => depth(a) - depth(b));
-let furnitureSize=FURNITURE.length;
-function refreshFurniture(){if(furnitureSize!==FURNITURE.length){furnitureSize=FURNITURE.length;furniture=FURNITURE.filter(f=>f.kind!=="rug").sort((a,b)=>depth(a)-depth(b));}}
+let furnitureSize=FURNITURE.length, furnitureVer=layoutVersion.n;
+function refreshFurniture(){if(furnitureSize!==FURNITURE.length||furnitureVer!==layoutVersion.n){furnitureSize=FURNITURE.length;furnitureVer=layoutVersion.n;furniture=FURNITURE.filter(f=>f.kind!=="rug").sort((a,b)=>depth(a)-depth(b));}}
 const rugs = [...FURNITURE.filter(f => f.kind === "rug"),
   { x: 45.5, y: 15.35, w: 5, h: 3.65, color: "#536783" },
   { x: 45, y: 21, w: 6, h: 4, color: "#85729b" }];
@@ -138,6 +138,15 @@ export class OfficeScene {
     return Math.abs(offset) <= width/2 && rise >= 0 && rise <= height;
   }
 
+  /** Qual item (lista de peças + altura do desenho) está sob o toque? O mais à frente ganha. */
+  pickItems(sx: number, sy: number, items: { key: string; parts: Furn[]; h: number }[]): string | null {
+    let best: string | null = null, bestDepth = -1;
+    for (const it of items) for (const f of it.parts) {
+      if (this.hits({ x: sx, y: sy }, (f.x + f.w / 2) * TILE, depth(f), f.w * TILE, it.h, "east") && depth(f) > bestDepth) { best = it.key; bestDepth = depth(f); }
+    }
+    return best;
+  }
+
   pick(sx: number, sy: number): ScenePick | null {
     refreshFurniture();
     for (const a of [...this.avatars].reverse()) {
@@ -164,7 +173,7 @@ export class OfficeScene {
     }
     for (const f of [...furniture].reverse()) {
       const chair = f.kind === "chair";
-      const sofa = f.kind === "sofa";
+      const sofa = f.kind === "sofa" || f.kind === "beanbag";
       const counter = f.kind === "counter";
       const pong = f.kind === "pingpong";
       if (!chair && !sofa && !counter && !pong) continue;
@@ -273,7 +282,8 @@ export class OfficeScene {
     if (f.kind === "poster") return; // o mural interativo usa uma textura dinâmica
     if (f.kind === "desk" && decor) {
       paintDesk(ctx, decor, x, depth(f), executive);
-      if (decor.ownerName) {
+      const plate = decor.plate ?? decor.ownerName;
+      if (plate) {
         const [px,py]=projected(15,-1,19);
         ctx.save();
         ctx.translate(x+px,depth(f)+py);
@@ -282,7 +292,7 @@ export class OfficeScene {
         ctx.font="4px sans-serif";
         ctx.textAlign="center";
         ctx.fillStyle="#fff3df";
-        ctx.fillText(decor.ownerName,0,2,18);
+        ctx.fillText(plate,0,2,18);
         ctx.restore();
       }
       return;
@@ -554,7 +564,7 @@ export class OfficeScene {
         ctx.save();
         const transition = this.seatTransitions.get(a.id);
         const progress = transition ? Math.min(1,Math.max(0,(time-transition.started)/180)) : 1;
-        const seatedOffset = (seat?.furniture.kind === "sofa" ? 5 : 2) + 6*(1-progress)**2;
+        const seatedOffset = (seat?.furniture.kind === "sofa" || seat?.furniture.kind === "beanbag" ? 5 : 2) + 6*(1-progress)**2;
         const riding=a.ride && pose==="stand" ? a.ride : undefined;
         if(riding)paintRide(ctx,riding,a.dir,p.x,p.y,.91,a.travel??0);
         const glide=riding && a.moving ? Math.sin((a.travel??0)/13)*.8 : 0;
@@ -618,6 +628,15 @@ export class OfficeScene {
     const ids=new Set(this.avatars.map(a=>a.id));for(const [id,el] of this.avatarLabels)if(!ids.has(id)){el.remove();this.avatarLabels.delete(id);}
     for(const a of this.avatars){let el=this.avatarLabels.get(a.id);if(!el){el=document.createElement("div");this.overlay.append(el);this.avatarLabels.set(a.id,el);}el.className="av-label"+(a.isMe?" me":"");el.style.setProperty("--avatar-status",STATUS_COLORS[a.status]);el.textContent=a.name+(a.mood?" "+a.mood:"");const p=this.project(a,28);el.style.transform=`translate(${p.x}px,${p.y}px) translate(-50%,-100%)`;}
   }
+  /** Murais mudaram de lugar (editor de layout). */
+  syncLayout() {
+    refreshFurniture();
+    for (const m of MURALS) {
+      const sc = this.screens.find(k => k.id === "mural:" + m.id);
+      if (sc) { sc.x = m.x * TILE; sc.y = m.z * TILE - sc.h; }
+    }
+  }
+
   dispose() {
     for (const l of this.labels) l.element.remove();
     for (const el of this.avatarLabels.values()) el.remove();
