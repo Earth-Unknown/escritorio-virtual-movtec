@@ -1,4 +1,5 @@
 import type { SignalData, VoiceState } from "./types";
+import { WsMic, playChunk } from "./wsAudio";
 
 interface Peer {
   pc: RTCPeerConnection;
@@ -17,6 +18,11 @@ interface Peer {
   /** candidatos juntados por tipo (se "relay" fica 0, o servidor TURN não respondeu) */
   cands: { host: number; srflx: number; relay: number };
   errors: string[];
+  /** voz de reserva (WebSocket) */
+  vol: number;
+  muted: boolean;
+  wsNext: number;
+  wsLastRx: number;
 }
 
 interface VoiceOptions {
@@ -26,6 +32,8 @@ interface VoiceOptions {
   iceServers: RTCIceServer[];
   sendSignal: (to: string, data: SignalData) => void;
   onNeedTap: () => void;
+  /** manda um pedaço de áudio de reserva pra estas pessoas */
+  sendAudio: (to: string[], chunk: string) => void;
 }
 
 /** Nível de áudio (RMS) de um analisador, para o anel de "falando". */
@@ -47,7 +55,21 @@ export function audioLevel(an: AnalyserNode | null): number {
  */
 export class VoiceMesh {
   private peers = new Map<string, Peer>();
-  constructor(private opts: VoiceOptions) {}
+  private wsMic: WsMic | null = null;
+  constructor(private opts: VoiceOptions) {
+    if (opts.audioCtx) this.wsMic = new WsMic(opts.audioCtx, (to, c) => opts.sendAudio(to, c));
+  }
+
+  /** liga a captura da voz de reserva (precisa do microfone liberado) */
+  startFallback(stream: MediaStream) { this.wsMic?.start(stream); }
+
+  receiveFallback(from: string, chunk: string) {
+    const p = this.peers.get(from), ctx = this.opts.audioCtx;
+    if (!p || !ctx || p.vol <= 0 || p.state === "connected") return;
+    p.wsLastRx = performance.now();
+    if (import.meta.env.MODE === "test") (window as unknown as { __wsrx?: number }).__wsrx = ((window as unknown as { __wsrx?: number }).__wsrx ?? 0) + 1;
+    p.wsNext = playChunk(ctx, chunk, p.vol, p.wsNext);
+  }
 
   setLocalTrack(track: MediaStreamTrack) {
     this.opts.localTrack = track;
@@ -72,7 +94,7 @@ export class VoiceMesh {
       pc, polite: myId > id, makingOffer: false, ignoreOffer: false,
       track: null, el: null, analyser: null, state: "conectando",
       pendingCandidates: [], stuckSince: performance.now(), lastKick: 0,
-      cands: { host: 0, srflx: 0, relay: 0 }, errors: [],
+      cands: { host: 0, srflx: 0, relay: 0 }, errors: [], vol: 0, muted: false, wsNext: 0, wsLastRx: 0,
     };
     this.peers.set(id, p);
 
@@ -193,12 +215,15 @@ export class VoiceMesh {
       if (!p.stuckSince) p.stuckSince = now;
       if (now - p.stuckSince > 6000 && now - p.lastKick > 8000) this.kick(id, p);
     }
+    // quem não conectou em ~5s e está ao alcance: fala por reserva (WebSocket)
+    if (this.wsMic) this.wsMic.targets = [...this.peers].filter(([, p]) => p.state !== "connected" && p.vol > 0 && !p.muted && now - p.stuckSince > 5000).map(([id]) => id);
   }
 
   /** Aplica volume (0–1) para quem eu ouço e liga/desliga minha voz para essa pessoa. */
   setProximity(id: string, volume: number, muted: boolean) {
     const p = this.peers.get(id);
     if (!p) return;
+    p.vol = volume; p.muted = muted;
     if (p.track) p.track.enabled = volume > 0 && !muted;
     if (p.el) {
       p.el.volume = volume;
@@ -210,6 +235,7 @@ export class VoiceMesh {
   level(id: string) {
     const p = this.peers.get(id);
     if (!p) return 0;
+    if (p.state !== "connected" && performance.now() - p.wsLastRx < 400) return 0.05; // falando pela voz de reserva
     try {
       const rec = p.pc.getReceivers().find((r) => r.track?.kind === "audio");
       const src = rec?.getSynchronizationSources?.()[0];

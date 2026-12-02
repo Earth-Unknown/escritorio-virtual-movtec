@@ -193,11 +193,13 @@ export class OfficeEngine {
       myId: this.myId, localTrack, audioCtx, iceServers: ICE_SERVERS,
       sendSignal: (to, data) => this.broadcast("signal", { from: this.myId, to, data }),
       onNeedTap: () => { this.needTap = true; },
+      sendAudio: (to, c) => this.broadcast("wsaudio", { from: this.myId, to, c }),
     });
+    if (stream) this.voice.startFallback(stream);
 
     this.scene = new OfficeScene(canvas, overlay, zone=>this.canEnter(zone));
     if (import.meta.env.MODE === "test") (window as unknown as { __engine: OfficeEngine }).__engine = this; // só nos testes
-    this.sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+    this.sb = createClient(SUPABASE_URL, SUPABASE_KEY, { realtime: { params: { eventsPerSecond: 40 } } });
     this.resizeObserver = new ResizeObserver(() => this.scene.resize());
 
     // estado salvo neste aparelho
@@ -289,6 +291,7 @@ export class OfficeEngine {
         if (this.stopped) { stream.getTracks().forEach(t => t.stop()); return; }
         const track = stream.getAudioTracks()[0];
         this.voice.setLocalTrack(track);
+        this.voice.startFallback(stream);
         this.session.stream = stream;
         const ctx = this.session.audioCtx;
         if (ctx) {
@@ -1068,6 +1071,10 @@ export class OfficeEngine {
       });
     });
 
+    on("wsaudio", (payload) => {
+      const k = payload as { from?: string; to?: unknown; c?: string };
+      if (typeof k.from === "string" && typeof k.c === "string" && Array.isArray(k.to) && k.to.includes(this.myId)) this.voice.receiveFallback(k.from, k.c);
+    });
     on("signal", (payload) => {
       const { from, to, data } = payload as { from: string; to: string; data: SignalData };
       if (to === this.myId) void this.voice.handleSignal(from, data);
