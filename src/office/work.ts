@@ -17,6 +17,8 @@ export const WHERE_LABELS: Record<WorkWhere, string> = {
   home: "🏠 Home office",
   cliente: "🤝 Na empresa cliente",
 };
+/** Empresas atendidas pela Movtec (a pessoa escolhe onde está). */
+export const COMPANIES = ["Options", "Brava", "Expan", "Fortebens", "Solargrid", "Santa Barbara STG", "Mikro Market", "Monteiro Lobato"];
 export const DAY_LABELS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 

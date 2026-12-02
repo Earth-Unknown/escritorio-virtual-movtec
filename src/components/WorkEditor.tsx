@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DAY_LABELS, WHERE_LABELS, type WorkInfo, type WorkWhere } from "../office/work";
+import { COMPANIES, DAY_LABELS, WHERE_LABELS, type WorkInfo, type WorkWhere } from "../office/work";
 
 interface Props {
   work?: WorkInfo;
@@ -30,8 +30,15 @@ export function WorkEditor({ work, onSave, onClose }: Props) {
         </div>
         {where === "cliente" && (
           <>
-            <label>Nome da empresa</label>
-            <input value={company} maxLength={30} placeholder="Ex.: Empresa X" onChange={(e) => setCompany(e.target.value)} />
+            <label>Em qual empresa</label>
+            <select value={COMPANIES.includes(company) ? company : company ? "__outra" : ""} onChange={(e) => setCompany(e.target.value === "__outra" ? " " : e.target.value)}>
+              <option value="">Escolha a empresa…</option>
+              {COMPANIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              <option value="__outra">Outra empresa…</option>
+            </select>
+            {company && !COMPANIES.includes(company) && (
+              <input value={company.trim() ? company : ""} maxLength={30} placeholder="Nome da empresa" onChange={(e) => setCompany(e.target.value || " ")} />
+            )}
           </>
         )}
         <label>Cargo / função (opcional)</label>
