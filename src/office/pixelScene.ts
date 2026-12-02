@@ -1,3 +1,5 @@
+import { paintRide } from "./mobility";
+import { AutomaticDoors, drawDoor } from "./automaticDoors";
 import { chairModel, solidFurniture } from "./furnitureModels";
 import { block, COS, FLOOR_PITCH, projected, SIN, viewDepth } from "./officeProjection";
 import { defaultDecor, type DeskDecor } from "./decor";
@@ -5,14 +7,14 @@ import { STATUS_COLORS } from "./look";
 import { makeRoomFloor, makeRoomLight, makeWallFaces, rectangle } from "./pixelRoom";
 import { paintCharacter, prop, sprite } from "./pixelSprites";
 import { paintDesk } from "./deskSprite";
-import { gardenSprites, paintGarden } from "./garden";
+import { gardenSprites, paintWateredSoil, paintGarden } from "./garden";
 import { xmasActive, xmasSnow, xmasDrawables } from "./christmas";
 import type { Avatar, Point } from "./types";
 import { BOARDS, DESKS, FURNITURE, HUG_DURATION, MURALS, SCREENS, SEATS, SPACES, TILE, WORLD_H, WORLD_W, ZONES, zoneOfTile,
   type DeskInfo, type Furn, type Seat } from "./world";
 
 export type AvatarState = Pick<Avatar, "id" | "x" | "y" | "dir" | "sitting" | "moving" | "look" | "name" |
-  "status" | "muted" | "speaking" | "link" | "bubble" | "waveUntil" | "order" | "running" | "travel" | "hugUntil" | "hugWith"> & { isMe: boolean };
+  "status" | "muted" | "speaking" | "link" | "bubble" | "waveUntil" | "gardening" | "order" | "running" | "ride" | "travel" | "hugUntil" | "hugWith"> & { isMe: boolean };
 type ScenePick =
   | { kind: "avatar"; id: string }
   | { kind: "screen"; id: string }
@@ -62,13 +64,15 @@ export class OfficeScene {
   private height = 1;
   private scale = 1;
   private floorScale = FLOOR_PITCH;
+  private doors=new AutomaticDoors();
   private topDown=false;
   setTopDown(on:boolean){if(on!==this.topDown){this.topDown=on;this.first=true;}}
   private density = 1;
   private overview = false;
+  private outdoorFraming = 1;
   private first = true;
 
-  constructor(private canvas: HTMLCanvasElement, private overlay: HTMLDivElement) {
+  constructor(private canvas: HTMLCanvasElement, private overlay: HTMLDivElement, private canEnter:(zone:typeof ZONES[number])=>boolean=()=>true) {
     this.ctx = canvas.getContext("2d", { alpha: false })!;
     for (const zone of [...ZONES, ...SPACES]) {
       const space = zone.id.startsWith("m-");
@@ -95,7 +99,10 @@ export class OfficeScene {
     this.floorScale = this.topDown?1:FLOOR_PITCH;
     const fit = this.topDown ? Math.min(this.width/(WORLD_W+40),this.height/(WORLD_H+40)) : Math.min(this.width / (WORLD_W*COS + WORLD_H*SIN + 40), this.height / ((WORLD_W*SIN + WORLD_H*COS)*FLOOR_PITCH + 145));
     const roomScale = Math.min(this.width / 345, this.height / 395, 2);
-    this.scale = overview ? fit : Math.max(fit, roomScale * zoom);
+    const zone = zoneOfTile(Math.floor(target.x / TILE), Math.floor(target.y / TILE)).id;
+    const framing = ["jardim","jardim-sul","pomar","trilha"].includes(zone) ? .80 : 1;
+    this.outdoorFraming += (framing-this.outdoorFraming) * (this.first || snap ? 1 : .10);
+    this.scale = overview ? fit : Math.max(fit, roomScale * zoom * this.outdoorFraming);
     const desired = overview ? { x: WORLD_W / 2, y: WORLD_H / 2 } : target;
     const ease = this.first || snap || overview || this.overview ? 1 : 0.17;
     this.center.x += (desired.x - this.center.x) * ease;
@@ -346,7 +353,7 @@ export class OfficeScene {
     ctx.drawImage(s.texture, s.x + 3, s.y + 3, s.w - 6, s.h - 6);
   }
 
-  render(avatars: AvatarState[], time: number) {
+  render(avatars: AvatarState[], time: number, selectedBed?:Point) {
     refreshFurniture();
     this.avatars = avatars.sort((a, b) => a.y - b.y);
     if(this.topDown){this.renderTop(time);return;}
@@ -360,6 +367,11 @@ export class OfficeScene {
     ctx.setTransform(zoom*COS, zoom*SIN*FLOOR_PITCH, -zoom*SIN, zoom*COS*FLOOR_PITCH, ox, oy);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(this.floor, 0, 0);
+    paintWateredSoil(ctx);
+    if(selectedBed){
+      ctx.strokeStyle="#ffe4a1";ctx.lineWidth=1.8;
+      ctx.strokeRect(selectedBed.x-TILE/2+2,selectedBed.y-TILE/2+2,TILE-4,TILE-4);
+    }
     // Exterior sprites are depth-sorted with the furniture and avatars.
     for (const r of rugs) {
       const x = r.x * TILE, y = r.y * TILE, w = r.w * TILE, h = r.h * TILE;
@@ -461,7 +473,18 @@ export class OfficeScene {
       return .18 + .82 * Math.min(1, Math.max(0, (Math.abs(horizontal)-12)/16));
     };
     const drawables = [
-      ...gardenSprites(time).map(s=>({x:s.x,anchor:s.y,order:viewDepth(s.x,s.y),plane:"front",paint:()=>s.paint(ctx)})),
+      ...this.doors.update(time,this.avatars,this.canEnter).map(d=>({
+        x:d.x,anchor:d.y,plane:d.side?"south":"east",order:viewDepth(d.x,d.y)+.1,
+        paint:()=>drawDoor(ctx,d.x,d.y,d.width,d.open),
+      })),
+      ...gardenSprites(time).map(s=>({x:s.x,anchor:s.y,order:viewDepth(s.x,s.y),plane:"front",paint:()=>{
+        ctx.save();
+        if(s.canopy && player){
+          const [dx,dy]=projected(s.x-player.x,s.y-player.y);
+          if(dy>0 && dy<198 && Math.abs(dx)<90)ctx.globalAlpha=.32+.68*Math.min(1,Math.max(0,(Math.abs(dx)-52)/38,(dy-155)/43));
+        }
+        s.paint(ctx);ctx.restore();
+      }})),
       ...this.walls.map(({ x, bottom, art, side, elevation }) => ({
         x, anchor:bottom, order:viewDepth(x,bottom), plane:"front",
         paint: () => {
@@ -483,7 +506,7 @@ export class OfficeScene {
           paint:()=>this.paintFurniture(f) };
       }),
       // sofá ocupado: o encosto passa na frente. Cadeira ocupada: o boneco fica por cima, com a cadeira aparecendo em volta
-      ...[...occupied].filter(([f])=>f.kind==="sofa").map(([f,a])=>({
+      ...[...occupied].map(([f,a])=>({
         x:(f.x+f.w/2)*TILE, anchor:depth(f), plane:"front", order:viewDepth(a.x,a.y)+.5,
         paint:()=>this.paintFurniture(f,true),
       })),
@@ -517,9 +540,12 @@ export class OfficeScene {
         ctx.save();
         const transition = this.seatTransitions.get(a.id);
         const progress = transition ? Math.min(1,Math.max(0,(time-transition.started)/180)) : 1;
-        const seatedOffset = (seat?.furniture.kind === "sofa" ? 3 : 1) + 6*(1-progress)**2;
-        paintCharacter(ctx, a.look, a.name, seat?.facing ?? a.dir, a.moving, pose, time, p.x, p.y - (seat ? seatedOffset : 0), .91,
-          a.order, a.running, a.travel,true);
+        const seatedOffset = (seat?.furniture.kind === "sofa" ? 5 : 2) - 6*(1-progress)**2;
+        const riding=a.ride && pose==="stand" ? a.ride : undefined;
+        if(riding)paintRide(ctx,riding,a.dir,p.x,p.y,.91,a.travel??0);
+        const glide=riding && a.moving ? Math.sin((a.travel??0)/13)*.8 : 0;
+        paintCharacter(ctx, a.look, a.name, seat?.facing ?? a.dir, a.moving && !riding, pose, time, p.x, p.y - (seat ? seatedOffset : riding ? 3+glide : 0), .91,
+          a.order, a.running, a.travel,true,a.gardening);
         ctx.restore();
       } })),
     ].sort((a, b) => a.order - b.order);
@@ -560,7 +586,7 @@ export class OfficeScene {
   private renderTop(time:number){
     const ctx=this.ctx,z=this.scale*this.density,o=this.project({x:0,y:0});
     ctx.setTransform(1,0,0,1,0,0);rectangle(ctx,"#26343d",0,0,this.canvas.width,this.canvas.height);
-    ctx.setTransform(z,0,0,z,o.x*this.density,o.y*this.density);ctx.imageSmoothingEnabled=false;ctx.drawImage(this.floor,0,0);
+    ctx.setTransform(z,0,0,z,o.x*this.density,o.y*this.density);ctx.imageSmoothingEnabled=false;ctx.drawImage(this.floor,0,0);paintWateredSoil(ctx);
     for(const f of FURNITURE){
       const x=f.x*TILE,y=f.y*TILE,w=f.w*TILE,h=f.h*TILE;
       if(f.kind==="rug"){rectangle(ctx,f.color??"#a6aba8",x,y,w,h);continue;}
@@ -571,7 +597,8 @@ export class OfficeScene {
     }
     paintGarden(ctx,time);
     for(const a of this.avatars){ctx.fillStyle=a.isMe?"#d8e7bd":"#eee5d1";ctx.beginPath();ctx.arc(a.x,a.y,11,0,Math.PI*2);ctx.fill();ctx.strokeStyle=STATUS_COLORS[a.status];ctx.lineWidth=2;ctx.stroke();
-      paintCharacter(ctx,a.look,a.name,a.dir,a.moving,a.sitting?"sit":(a.hugUntil??0)>time?"hug":a.waveUntil>time?"wave":"stand",time,a.x,a.y+7,.56,a.order,a.running,a.travel);
+      if(a.ride && !a.sitting)paintRide(ctx,a.ride,a.dir,a.x,a.y+7,.56,a.travel??0);
+      paintCharacter(ctx,a.look,a.name,a.dir,a.moving && !a.ride,a.sitting?"sit":(a.hugUntil??0)>time?"hug":a.waveUntil>time?"wave":"stand",time,a.x,a.y+(a.ride?5:7),.56,a.order,a.running,a.travel,false,a.gardening);
     }
     for(const {element,point,space} of this.labels){const p=this.project(point);element.hidden=space&&(this.overview||this.scale<.85);element.style.transform=`translate(${p.x}px,${p.y}px) translate(-50%,-50%)`;}
     const ids=new Set(this.avatars.map(a=>a.id));for(const [id,el] of this.avatarLabels)if(!ids.has(id)){el.remove();this.avatarLabels.delete(id);}

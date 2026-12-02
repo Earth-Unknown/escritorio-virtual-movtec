@@ -817,3 +817,16 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .office-actions select{max-width:105px;padding:5px;background:#283c36;color:#eee;border:1px solid #7c9879;border-radius:6px}.view-switch{flex-wrap:wrap;justify-content:center;white-space:normal}
 
 .first-light{image-rendering:pixelated;object-fit:fill}
+
+.office-actions .garden-tools {
+  flex: 0 1 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+  gap: 5px; padding: 7px 9px; border: 2px solid #876345; border-radius: 8px;
+  color: #443421; background: #f5e4bc; box-shadow: 0 2px 0 #5d4734;
+}
+.garden-tools label { font-weight: 600; }
+.office-actions .garden-tools select, .office-actions .garden-tools button {
+  color: #453626; background: #fff3d7; border: 1px solid #aa895f; border-radius: 4px;
+}
+.office-actions .garden-tools button:hover { background: #e4ecc9; }
+.garden-tools [role="status"] { flex-basis: 100%; text-align: right; font-size: 12px; }
+.office-actions:has(.garden-tools) { width: min(370px, calc(100% - 68px)); }

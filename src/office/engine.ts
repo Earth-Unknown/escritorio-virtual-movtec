@@ -1,3 +1,4 @@
+import { rideSpeed } from "./mobility";
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import {
   ACCESS_TTL_MS, DEFAULT_DAILY, ICE_SERVERS, ROOM, SUPABASE_KEY, SUPABASE_URL, TEAMS, isMasterTeam, teamName,
@@ -6,7 +7,7 @@ import {
 import { CAFE_DURATION, cafeItem, playCafeSound, type CafeItem } from "./cafe";
 import { OfficeScene, type AvatarState } from "./pixelScene";
 import { normalizeLook } from "./look";
-import { gardenAction, gardenState, mergeGarden, type GardenAction, type Seed } from "./garden";
+import { gardenBedAt, nextGardenBed, gardenAction, gardenState, mergeGarden, type GardenAction, type Seed } from "./garden";
 import type {
   Avatar, OfficeInteraction, AvatarClick, BoardState, ChatMessage, ChatPayload, ChatScope, DailyConfig, Dir, KnockPayload,
   KnockPrompt, KnockReplyPayload, MediaSession, MuralItem, MuralState, MusicState, OfficeUiState, QueueItem, PersonInfo, Point, PosPayload,
@@ -148,6 +149,8 @@ export class OfficeEngine {
   private pinchDist = 0;
   private path: Point[] = [];
   /** assento escolhido: senta quando chegar perto */
+  private selectedBed?:Point;
+  private pendingGarden?:{action:GardenAction;seed:Seed;target:Point;report:(message:string)=>void};
   private pendingSeat: { seat: Seat; approach: Point } | null = null;
   private hugOffers = new Map<string, HugInvite & { expires: number }>();
   /** onde estava antes de sentar (pra levantar pro lado, ex.: sofá) */
@@ -192,7 +195,7 @@ export class OfficeEngine {
       onNeedTap: () => { this.needTap = true; },
     });
 
-    this.scene = new OfficeScene(canvas, overlay);
+    this.scene = new OfficeScene(canvas, overlay, zone=>this.canEnter(zone));
     if (import.meta.env.MODE === "test") (window as unknown as { __engine: OfficeEngine }).__engine = this; // só nos testes
     this.sb = createClient(SUPABASE_URL, SUPABASE_KEY);
     this.resizeObserver = new ResizeObserver(() => this.scene.resize());
@@ -952,6 +955,11 @@ export class OfficeEngine {
       else this.pendingPos.set(p.id, p);
     });
 
+    on("garden-gesture", payload => {
+      const { id, action } = payload as {id:string;action:GardenAction};
+      const avatar = this.others.get(id);
+      if (avatar && ["plantar","regar","colher"].includes(action)) avatar.gardening = {action,started:performance.now()};
+    });
     on("garden-sync", payload => { mergeGarden(payload); });
     on("extra-desks", payload => this.applyExtraDesks(payload));
     on("hello", (payload) => {
@@ -1292,6 +1300,7 @@ export class OfficeEngine {
     o.ty = p.y;
     o.dir = p.d;
     o.sitting = p.s === 1;
+    o.ride = !o.sitting && (p.ride==="skate" || p.ride==="patins") ? p.ride : undefined;
     o.running = p.r === 1 && !o.sitting;
     if (typeof p.h === "string" && !o.sitting) {
       o.hugUntil = performance.now() + HUG_DURATION;
@@ -1326,7 +1335,7 @@ export class OfficeEngine {
   private sendPos(force: boolean) {
     const now = performance.now();
     const hugging = (this.me.hugUntil ?? 0) > now;
-    const key = `${Math.round(this.me.x)},${Math.round(this.me.y)},${this.me.dir},${this.me.sitting},${!!this.me.running},${this.me.moving},${hugging}`;
+    const key = `${Math.round(this.me.x)},${Math.round(this.me.y)},${this.me.dir},${this.me.sitting},${!!this.me.running},${this.me.moving},${this.me.ride??""},${hugging}`;
     if (!force && (key === this.lastPosKey || now - this.lastSent < SEND_EVERY_MS)) return;
     if (!this.subscribed) return;
     if (key !== this.lastPosKey && !this.me.moving) save(POS_KEY, { x: this.me.x, y: this.me.y });
@@ -1334,6 +1343,7 @@ export class OfficeEngine {
     this.lastPosKey = key;
     const payload: PosPayload = { id: this.myId, x: Math.round(this.me.x), y: Math.round(this.me.y), d: this.me.dir };
     if (this.me.sitting) payload.s = 1;
+    if (this.me.ride) payload.ride=this.me.ride;
     if (this.me.running) payload.r = 1;
     if (hugging) payload.h = this.me.hugWith;
     this.broadcast("pos", payload);
@@ -1535,7 +1545,18 @@ export class OfficeEngine {
     this.closeCafe();
   }
 
+  setRide(ride:Avatar["ride"]){
+    if(ride && (this.consuming() || (this.me.hugUntil??0)>performance.now()))return;
+    this.standUp();
+    if(this.me.sitting)return;
+    this.me.ride=ride;
+    this.runMode=false;
+    this.sendPos(true);
+    this.emitUi();
+  }
+
   toggleRun() {
+    this.me.ride=undefined;
     this.runMode = !this.runMode;
     this.emitUi();
   }
@@ -1664,6 +1685,7 @@ export class OfficeEngine {
     if (pick.kind === "floor" && this.nearGameTable() && this.pointOnFurniture(pick, "gameTable")) { this.interact(); return; }
     if (pick.kind === "floor" && this.nearFurniture("pingpong") && this.pointOnFurniture(pick, "pingpong")) { this.interact(); return; }
     this.camFree = null;
+    this.selectedBed=pick.kind==="floor" ? gardenBedAt(pick) : undefined;
     this.walkTo(pick.kind === "seat" ? pick.seat : pick, false, pick.kind === "seat" ? pick.seat : null);
     this.emitUi();
   }
@@ -1682,6 +1704,7 @@ export class OfficeEngine {
 
   /** Anda até um ponto. Se for numa sala sem permissão, vai até a porta e oferece "pedir pra entrar". */
   private walkTo(target: Point, stopBeside: boolean, seat: Seat | null = null) {
+    this.cancelGardenWalk();
     if (this.consuming() || (this.me.hugUntil ?? 0) > performance.now()) return;
     this.me.order = undefined;
     this.standUp();
@@ -1724,6 +1747,11 @@ export class OfficeEngine {
     }
   }
 
+  private cancelGardenWalk(){
+    this.pendingGarden?.report("Deslocamento ao canteiro cancelado.");
+    this.pendingGarden=undefined;
+  }
+
   private arriveAtSeat() {
     const pending = this.pendingSeat;
     this.pendingSeat = null;
@@ -1735,13 +1763,47 @@ export class OfficeEngine {
     this.me.x = s.x;
     this.me.y = s.y;
     this.me.dir = s.facing;
+    this.me.ride=undefined;
     this.me.sitting = true;
     this.me.running = false;
     this.me.moving = false;
     this.sendPos(true);
   }
 
-  garden(action:GardenAction,seed:Seed){const result=gardenAction(this.me,action,seed);if(result.changed)this.broadcast("garden-sync",gardenState());return result.message;}
+  private tendGarden(action:GardenAction,seed:Seed,target:Point){
+    const result=gardenAction(this.me,action,seed,target);
+    if(result.changed){
+      this.me.ride=undefined;
+      this.me.gardening={action,started:performance.now()};
+      this.broadcast("garden-gesture",{id:this.myId,action});
+      this.broadcast("garden-sync",gardenState());
+    }
+    return result.message;
+  }
+
+  garden(action:GardenAction,seed:Seed,report:(message:string)=>void){
+    this.pendingGarden=undefined;
+    const target=this.selectedBed??nextGardenBed(this.me,action);
+    if(!target){
+      const local=gardenAction(this.me,action,seed);
+      report(local.message.startsWith("Crescendo") ? local.message :
+        action==="regar"?"Nenhuma muda precisa de água.":action==="colher"?"Ainda não há plantas maduras.":"Os canteiros estão ocupados.");
+      return;
+    }
+    if(this.consuming() || (this.me.hugUntil??0)>performance.now()){report("Conclua a ação atual para cuidar do jardim.");return;}
+    this.path=[];
+    this.standUp();
+    if(Math.hypot(this.me.x-target.x,this.me.y-target.y)<=TILE*1.3){
+      report(this.tendGarden(action,seed,target));return;
+    }
+    this.walkTo(target,false);
+    const end=this.path.at(-1);
+    if(!end || Math.hypot(end.x-target.x,end.y-target.y)>TILE*1.3){
+      this.path=[];report("Não foi possível alcançar o canteiro.");return;
+    }
+    this.pendingGarden={action,seed,target,report};
+    report("Indo ao canteiro…");
+  }
 
   /** Usado nos testes automáticos. */
   debugWalk(x: number, y: number) {
@@ -1761,7 +1823,7 @@ export class OfficeEngine {
       this.step(dt);
       this.sendPos(false);
       this.scene.setCamera(this.camFree ?? this.me, this.userZoom, this.overview, !!this.drag?.moved);
-      this.scene.render(this.avatarStates(), t);
+      this.scene.render(this.avatarStates(), t, this.selectedBed??this.pendingGarden?.target);
     } catch (e) {
       console.error(e);
     }
@@ -1771,8 +1833,8 @@ export class OfficeEngine {
     const list: AvatarState[] = [];
     const push = (a: Avatar, isMe: boolean) =>
       list.push({
-        id: a.id, x: a.x, y: a.y, dir: a.dir, sitting: a.sitting, moving: a.moving, running: a.running, travel: a.travel, hugUntil: a.hugUntil, hugWith: a.hugWith, look: a.look, name: a.name,
-        status: a.status, muted: a.muted, speaking: a.speaking, link: a.link ?? 0, bubble: a.bubble, waveUntil: a.waveUntil, order: a.order, isMe,
+        id: a.id, x: a.x, y: a.y, dir: a.dir, sitting: a.sitting, moving: a.moving, running: a.running, ride:a.ride, travel: a.travel, hugUntil: a.hugUntil, hugWith: a.hugWith, look: a.look, name: a.name,
+        status: a.status, muted: a.muted, speaking: a.speaking, link: a.link ?? 0, bubble: a.bubble, waveUntil: a.waveUntil, gardening:a.gardening, order: a.order, isMe,
       });
     push(this.me, true);
     for (const o of this.others.values()) if (o.hasPos) push(o, false);
@@ -1786,10 +1848,12 @@ export class OfficeEngine {
     let before = { x: me.x, y: me.y };
     const hugging = (me.hugUntil ?? 0) > performance.now();
     if (hugging) vx = vy = 0;
-    const sprint = this.runMode || k.has("shift");
-    const speed = SPEED * (sprint ? RUN_MULTIPLIER : 1);
+    const sprint = !me.ride && (this.runMode || k.has("shift"));
+    const speed = SPEED * (me.ride ? rideSpeed[me.ride] : sprint ? RUN_MULTIPLIER : 1);
 
     if (vx || vy) {
+      this.cancelGardenWalk();
+      this.selectedBed=undefined;
       this.path = [];
       if (this.camFree) { this.camFree = null; this.emitUi(); }
       this.pendingSeat = null;
@@ -1828,7 +1892,12 @@ export class OfficeEngine {
         remaining -= amount;
         if (amount === distance) this.path.shift();
       }
-      if (!this.path.length) this.arriveAtSeat();
+      if (!this.path.length) {
+        this.arriveAtSeat();
+        const task=this.pendingGarden;
+        this.pendingGarden=undefined;
+        if(task)task.report(this.tendGarden(task.action,task.seed,task.target));
+      }
     }
     const mdx = me.x - before.x, mdy = me.y - before.y;
     const distance = Math.hypot(mdx, mdy);
@@ -2078,7 +2147,7 @@ export class OfficeEngine {
       interaction: this.consuming() ? undefined : this.interaction(), playing: this.playing,
       pongGame: this.pongGame, pongRank: this.pongRank,
       boardOpen: this.boardOpen, boardGame: this.boardGame, boardRank: this.boardRank,
-      cafeOpen: this.cafeOpen, cafeFridge: this.cafeFridge, cafeSound: this.cafeSound, runMode: this.runMode,
+      cafeOpen: this.cafeOpen, cafeFridge: this.cafeFridge, cafeSound: this.cafeSound, runMode: this.runMode, ride:this.me.ride,
       zone: meZone.name, inPrivate: !!meZone.private, status: this.me.status,
       muted: this.me.muted, hasMic: !!this.session.stream, needTap: this.needTap,
       zoneId: meZone.id, overview: this.overview, daily: this.daily, myTeam: this.me.team,

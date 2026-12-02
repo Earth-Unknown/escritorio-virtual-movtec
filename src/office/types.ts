@@ -2,6 +2,7 @@ import type { CafeOrder } from "./cafe";
 import type { DeskDecor } from "./decor";
 import type { TeamId } from "../config";
 
+export type Ride = "skate" | "patins";
 export type Dir = "down" | "up" | "left" | "right";
 export type Status = "disponivel" | "focado" | "ausente";
 
@@ -57,10 +58,12 @@ export interface Avatar extends Point {
   dir: Dir;
   moving: boolean;
   running?: boolean;
+  ride?: Ride;
   travel?: number;
   hugUntil?: number;
   hugWith?: string;
   bubble: { text: string; until: number } | null;
+  gardening?: {action: import("./garden").GardenAction; started:number};
   waveUntil: number;
   order?: CafeOrder;
   sitting: boolean;
@@ -105,6 +108,7 @@ export interface OfficeUiState {
   boardGame?: BoardGameUi | null;
   boardRank?: Record<BoardKind, PongRank>;
   runMode?: boolean;
+  ride?: Ride;
   cafeOpen?: boolean;
   cafeFridge?: boolean;
   cafeSound?: boolean;
@@ -264,6 +268,7 @@ export interface PosPayload {
   d: Dir;
   s?: 1;
   r?: 1;
+  ride?: Ride;
   h?: string;
 }
 

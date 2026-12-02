@@ -59,15 +59,43 @@ export function makeRoomFloor() {
     } else if(kind==="gardenPath"){
       for(let i=0;i<12;i++){const a=roll(29),b=roll(29);fill(i%3?dark:light,a,b,1+roll(3),1+roll(2));}
       for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])if(FLOOR[ty+dy]?.[tx+dx]==="grass"){for(let j=0;j<32;j+=2){const d=2+roll(5);if(dx)fill("#78944f",dx<0?0:32-d,j,d,2);else fill("#78944f",j,dy<0?0:32-d,2,d);}}
-      if((tx+ty)%3===0){const a=5+roll(15),b=6+roll(14);fill(dark,a,b+1,7,4);fill(light,a+1,b,5,3);}
+      // Uneven flagstones with a shaded lip, warm highlights and moss in the joints.
+      for(let row=0;row<2;row++)for(let col=0;col<2;col++){
+        const sx=col*16+1+roll(3), sy=row*16+2+roll(3);
+        const w=10+roll(4),h=8+roll(4);
+        const stone=["#b9b3a0","#a7aa96","#c5b69f","#b2aa97"][roll(4)];
+        for(let j=0;j<h;j++){
+          const bevel=j===0||j===h-1?3:j<3||j>h-3?1:0;
+          fill("#8d816b",sx+bevel,sy+j+2,w-bevel*2,1);
+          fill(stone,sx+bevel,sy+j,w-bevel*2,1);
+        }
+        fill("#dbcfb5",sx+3,sy,w-6,1);fill("#cfc5ad",sx+1,sy+2,3,1);
+        if(roll(3)===0)fill("#82905b",sx+w-2,sy+h,3,2);
+      }
     } else if(kind==="sidewalk"){
       for(let j=0;j<32;j+=8){fill(dark,0,j,32,1);for(let i=(j%16?8:0);i<32;i+=16){fill(dark,i,j,1,8);fill(light,i+1,j+1,13,1);}}
       if(ty===31||ty===36) fill(light,0,ty===31?29:0,32,3);
     } else if(kind==="soil"){
-      for(let row=2;row<32;row+=8){fill(dark,0,row,32,2);fill(light,0,row+2,32,1);for(let j=0;j<5;j++)fill(j%2?dark:light,roll(30),row+3+roll(3),2,1);}
-      if(FLOOR[ty-1]?.[tx]!=="soil")fill("#684c38",0,0,32,2);
-      if(FLOOR[ty+1]?.[tx]!=="soil")fill("#b78c61",0,30,32,2);
+      // Keep each planting spot readable. Adjacent furrows join in a single raised bed.
+      fill("#a57350",0,0,32,32);
+      for(const sy of [6,16,26]){
+        for(let sx=0;sx<TILE;sx+=3){
+          const depth=Math.round(Math.sin((x+sx)/6+sy)*1.3);
+          const loose=roll(8);
+          fill(loose<2?"#a4714c":"#986644",sx,sy+depth-1,Math.min(3,32-sx),3);
+          if(loose>2)fill("#80563b",sx,sy+depth,2,1);
+          if(loose<5)fill("#bd885d",sx,sy+depth+2,2,1);
+        }
+      }
+      for(let i=0;i<13;i++)fill(i%3?"#996a48":"#bf8c64",roll(31),roll(32),1+roll(2),1);
+      if(FLOOR[ty-1]?.[tx]!=="soil")fill("#c69760",0,0,32,2);
+      if(FLOOR[ty+1]?.[tx]!=="soil")fill("#634833",1,29,30,3);
     } else if (kind === "grass") {
+      for(let by=0;by<TILE;by+=4)for(let bx=0;bx<TILE;bx+=4){
+        const d=Math.sin((x+bx)/29)+Math.cos((y+by)/19)+.6*Math.sin((x+y+bx+by)/11);
+        const shade=Math.round(3*d);
+        fill(`rgb(${120+shade} ${148+shade} ${79+shade})`,bx,by,4,4);
+      }
       for(let i=0;i<13;i++){const a=roll(29),b=roll(28);fill(i%3?dark:light,a,b,1+roll(2),1+roll(3));if(i%5===0)fill(light,a+1,b-1,1,3);}
       if(roll(5)===0){const a=4+roll(20),b=6+roll(20);fill("#3e673e",a,b-2,1,5);fill("#d9c6a0",a-1,b-3,3,2);fill(roll(2)?"#f1b9bd":"#f2d88b",a,b-4,2,3);}
       if(tx>66&&roll(4)===0){for(let i=0;i<4;i++){const a=roll(27),b=roll(27);fill("#527a43",a,b,2,4);fill("#a5ba68",a+1,b-1,1,3);}}

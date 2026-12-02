@@ -1,0 +1,4 @@
+interface:
+  display_name: "Personagens do escritório Movtec"
+  short_description: "Crie sprites proporcionais no estilo de Vitória e Brenno"
+  default_prompt: "Use $criar-personagens-movtec para criar meu personagem a partir da foto e conferir sua escala dentro do escritório."

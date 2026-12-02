@@ -3,13 +3,20 @@ import type { Point, Status } from "./types";
 
 export const TILE = 32;
 export const HUG_DURATION = 1250;
-export const COLS = 116;
-export const ROWS = 46;
+export const COLS = 102;
+export const ROWS = 38;
 export const BUILDING_RIGHT = 65;
 export const BUILDING_BOTTOM = 27;
+export const LOTUS_POND = { x: 95.5, y: 4.8, rx: 2.2, ry: 1.18 };
 export const FOUNTAIN={x:83.5,y:10.5,r:1.25};
-export const OUTDOOR_TREES=[{x:6,y:31},{x:16,y:35},{x:22,y:35},{x:34,y:31},{x:40,y:40},{x:48,y:35},{x:55,y:35},{x:62,y:31},{x:72,y:31},{x:87,y:31},{x:87,y:36},{x:70,y:2},{x:76,y:2},{x:88,y:3},{x:91,y:2},{x:97,y:3},{x:107,y:3},{x:113,y:4},{x:113,y:10},{x:113,y:23},{x:110,y:28},{x:93,y:32},{x:99,y:33},{x:107,y:33},{x:113,y:33},{x:68,y:42},{x:76,y:43},{x:85,y:42},{x:94,y:43},{x:105,y:43},{x:93,y:5},{x:110,y:6},{x:96,y:21},{x:109,y:22},{x:91,y:27},{x:104,y:27},{x:70,y:4},{x:87,y:9},{x:70,y:26},{x:88,y:28},{x:85,y:14},{x:72,y:10}];
-export const OUTDOOR_BENCHES=[{x:8,y:32},{x:30,y:30},{x:51,y:36},{x:85,y:35},{x:77,y:10},{x:80,y:22},{x:96,y:17},{x:99,y:17},{x:107,y:7}];
+export const OUTDOOR_TREES = [
+ [6,31],[16,35],[22,35],[34,31],[48,35],[55,35],[62,31],[72,31],[87,31],[87,36],
+ [70,2],[76,2],[88,3],[91,2],[99,3],[100,15],[99,21],[98,28],[93,32],[99,34],
+ [91,27],[70,4],[87,9],[70,26],[88,28],[85,14],[72,10],
+].map(([x,y])=>({x,y}));
+export const OUTDOOR_BENCHES = [[8,32],[30,30],[51,36],[85,35],[77,10],[80,22],[92,5],[99,6]].map(([x,y])=>({x,y}));
+export const GARDEN_LANTERNS = [[10,33],[25,33],[43,33],[58,33],[82,33],[69,13],[89,13],[73,30],[64,30],[92,13],[99,13],[95,29]];
+export const GARDEN_TRELLISES = [[79,2],[85,5],[96,20],[54,29]];
 export const WORLD_W = COLS * TILE;
 export const WORLD_H = ROWS * TILE;
 
@@ -85,9 +92,9 @@ for (const y of [12,13,14]) FLOOR[y][BUILDING_RIGHT]="gardenPath";
 fill(66,12,90,14,"gardenPath");
 fill(66,1,68,30,"gardenPath");
 fill(4,28,68,29,"gardenPath");
-fill(67,28,68,39,"gardenPath");
+fill(67,28,68,37,"gardenPath");
 fill(4,33,89,34,"gardenPath");
-for (const x of [10,25,43,58,82]) fill(x,29,x+1,38,"gardenPath");
+for (const x of [10,25,43,58,82]) fill(x,29,x+1,37,"gardenPath");
 fill(13,30,22,32,"soil");
 fill(28,35,39,36,"soil");
 fill(46,30,55,32,"soil");
@@ -99,10 +106,10 @@ fill(78,3,86,5,"soil");
 fill(78,16,86,18,"soil");
 fill(72,23,80,25,"soil");
 // Bosque e pomar contínuos, sem piscina nem praia.
-fill(91,12,113,14,"gardenPath");fill(101,2,103,30,"gardenPath");
-fill(93,8,99,10,"soil");fill(105,16,112,19,"soil");fill(94,23,99,26,"soil");
-fill(91,29,113,30,"gardenPath");fill(1,37,114,39,"gardenPath");
-fill(96,15,99,19,"deck");fill(105,6,111,8,"gardenPath");
+fill(91,12,100,14,"gardenPath");fill(90,3,91,31,"gardenPath");
+fill(93,8,99,10,"soil");fill(93,16,100,19,"soil");fill(94,23,99,26,"soil");
+fill(91,29,100,30,"gardenPath");fill(1,37,100,37,"gardenPath");
+fill(92,6,99,7,"deck");
 // Small paved clearing surrounding the original fountain and connecting to the main path.
 for(let y=8;y<=12;y++)for(let x=80;x<=86;x++)if(Math.hypot(x+.5-83.5,y+.5-10.5)<3.3)FLOOR[y][x]="gardenPath";
 
@@ -179,8 +186,8 @@ export const ZONES: Zone[] = [
   { id: "flex", name: "Espaço de expansão", x0: 54, y0: 16, x1: 64, y1: 26, door: door(58,14,16) },
   { id: "jardim", name: "Praça e jardim", x0: 69, y0: 1, x1: 90, y1: 30 },
   { id: "jardim-sul", name: "Jardim dos Ipês", x0: 1, y0: 28, x1: 90, y1: 36 },
-  { id:"pomar",name:"Bosque das Cerejeiras",x0:91,y0:1,x1:115,y1:36 },
-  { id:"trilha",name:"Trilha do bosque",x0:1,y0:37,x1:115,y1:45 },
+  { id:"pomar",name:"Bosque das Cerejeiras",x0:91,y0:1,x1:101,y1:36 },
+  { id:"trilha",name:"Trilha do bosque",x0:1,y0:37,x1:101,y1:37 },
 ];
 
 /** "Cada mesa é um espaço": quem está dentro conversa só entre si (como no Spot). */
@@ -444,8 +451,8 @@ for (const f of FURNITURE) {
 // Seats have a smaller footprint than the desk bay containing them.
 const chairCells = new Map<number, Seat[]>();
 for (const seat of SEATS.filter(s => s.furniture.kind === "chair")) {
-  for (let y = Math.floor((seat.cy-16)/TILE); y <= Math.floor((seat.cy+16)/TILE); y++)
-    for (let x = Math.floor((seat.cx-21)/TILE); x <= Math.floor((seat.cx+21)/TILE); x++) {
+  for (let y = Math.floor((seat.cy-18)/TILE); y <= Math.floor((seat.cy+18)/TILE); y++)
+    for (let x = Math.floor((seat.cx-24)/TILE); x <= Math.floor((seat.cx+24)/TILE); x++) {
       const key = y * COLS + x;
       chairCells.set(key, [...(chairCells.get(key) ?? []), seat]);
     }
@@ -465,9 +472,16 @@ export function isBlocked(x: number, y: number, allowed?: TileFilter, ignore?: F
   for (let ty=y0; ty<=y1; ty++) for (let tx=x0; tx<=x1; tx++) {
     if (tx<0 || tx>=COLS || ty<0 || ty>=ROWS || FLOOR[ty][tx]==="wall" || (allowed && !allowed(tx,ty))) return true;
   }
+  if (Math.hypot((x-LOTUS_POND.x*TILE)/(LOTUS_POND.rx*TILE+r),(y-LOTUS_POND.y*TILE)/(LOTUS_POND.ry*TILE+ry)) < 1) return true;
   if(Math.hypot(x-FOUNTAIN.x*TILE,y-FOUNTAIN.y*TILE)<FOUNTAIN.r*TILE+r)return true;
   for(const t of OUTDOOR_TREES)if(Math.abs(x-(t.x+.5)*TILE)<r+6&&Math.abs(y-(t.y+.5)*TILE)<ry+6)return true;
-  for(const t of OUTDOOR_BENCHES)if(Math.abs(x-(t.x+.5)*TILE)<r+20&&Math.abs(y-(t.y+.5)*TILE)<ry+5)return true;
+  for(const t of OUTDOOR_BENCHES)if(Math.abs(x-(t.x+.5)*TILE)<r+23&&Math.abs(y-(t.y+.5)*TILE)<ry+5)return true;
+  for(const [tx,ty] of GARDEN_LANTERNS){
+    if(Math.abs(x-(tx+.5)*TILE)<r+4 && Math.abs(y-(ty+.5)*TILE)<ry+4)return true;
+  }
+  for(const [tx,ty] of GARDEN_TRELLISES){
+    if(Math.abs(x-(tx+.5)*TILE)<r+18 && Math.abs(y-(ty+.5)*TILE)<ry+6)return true;
+  }
   let nearSolid=false;
   for(let ty=y0;ty<=y1;ty++) for(let tx=x0;tx<=x1;tx++) if(SOLID[ty][tx]) nearSolid=true;
   if(nearSolid) for (const f of FURNITURE) {
@@ -475,7 +489,7 @@ export function isBlocked(x: number, y: number, allowed?: TileFilter, ignore?: F
     if (x+r > f.x*TILE && x-r < (f.x+f.w)*TILE && y+ry > f.y*TILE && y-ry < (f.y+f.h)*TILE) return true;
   }
   const chairs = chairCells.get(Math.floor(y/TILE)*COLS + Math.floor(x/TILE));
-  return !!chairs?.some(s => s.furniture!==ignore && Math.abs(x-s.cx)<11+r && Math.abs(y-s.cy)<10+ry);
+  return !!chairs?.some(s => s.furniture!==ignore && Math.abs(x-s.cx)<14+r && Math.abs(y-s.cy)<12+ry);
 }
 export function clearSegment(from: Point, to: Point, allowed?: TileFilter, ignore?: Furn) {
   const steps = Math.max(1, Math.ceil(Math.hypot(to.x-from.x,to.y-from.y)/3));
@@ -585,7 +599,7 @@ export function activateExtraDesk(id:string):boolean {
  for(let tx=x;tx<x+2;tx++)SOLID[y][tx]=true;
  const cx=(x+1)*TILE,cy=(y+1.5)*TILE;
  const s:Seat={x:cx,y:cy,cx,cy,furniture:chair,facing:"up"};SEATS.push(s);
- for(let ty=Math.floor((cy-16)/TILE);ty<=Math.floor((cy+16)/TILE);ty++)for(let tx=Math.floor((cx-21)/TILE);tx<=Math.floor((cx+21)/TILE);tx++){const k=ty*COLS+tx;chairCells.set(k,[...(chairCells.get(k)??[]),s]);}
+ for(let ty=Math.floor((cy-18)/TILE);ty<=Math.floor((cy+18)/TILE);ty++)for(let tx=Math.floor((cx-24)/TILE);tx<=Math.floor((cx+24)/TILE);tx++){const k=ty*COLS+tx;chairCells.set(k,[...(chairCells.get(k)??[]),s]);}
  enabledSlots.add(id);try{localStorage.setItem(EXTRA_KEY,JSON.stringify(extraDeskIds()));}catch{/* storage unavailable */}
  return true;
 }

@@ -15,11 +15,11 @@ const promo=new Chess("7k/P7/8/8/8/8/8/7K w - - 0 1");promo.move({from:"a7",to:"
 const mate=new Chess();for(const move of ["f3","e5","g4","Qh4#"])mate.move(move);assert(mate.isCheckmate());
 const world=await moduleFrom("src/office/world.ts");
 const {FLOOR,TILE,SPAWN,isBlocked,findPath,clearSegment,zoneById,zoneAt,DESKS,SEATS,seatApproaches,activateExtraDesk,extraDeskIds}=world;
-assert.equal(FLOOR.length,46);assert.equal(FLOOR[0].length,116);
+assert.equal(FLOOR.length,38);assert.equal(FLOOR[0].length,102);
 assert.equal(zoneAt({x:59*TILE,y:5*TILE}).id,"sdr");assert.equal(FLOOR[13][53],"wood");assert.equal(FLOOR[33][75],"gardenPath");assert(!FLOOR.flat().includes("asphalt"));assert.equal(zoneAt({x:15.5*TILE,y:31.5*TILE}).id,"jardim-sul");assert.equal(FLOOR[31][15],"soil");
 assert(isBlocked(9.5*TILE,4.5*TILE));assert(!isBlocked(SPAWN.x,SPAWN.y));
 const sdr=zoneById("sdr"),garden={x:76.5*TILE,y:13.5*TILE};
-for(const target of [sdr.door.inside,garden,{x:102.5*TILE,y:13.5*TILE},{x:104.5*TILE,y:39.5*TILE}]){
+for(const target of [sdr.door.inside,garden,{x:95.5*TILE,y:13.5*TILE},{x:98.5*TILE,y:37.5*TILE}]){
  const path=findPath(SPAWN,target);assert(path.length>0,"path to "+JSON.stringify(target));let p=SPAWN;for(const q of path){assert(clearSegment(p,q),"unsafe segment");p=q;}assert(Math.hypot(p.x-target.x,p.y-target.y)<1,"target unreachable");
 }
 const seat=SEATS.find(s=>s.furniture.deskId==="mesa-55-3");assert(seat);assert(seatApproaches(seat,SPAWN).length>0);

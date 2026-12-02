@@ -323,9 +323,20 @@ export function Office({ session }: { session: MediaSession }) {
             invite: (id) => engine()?.pongInvite(id), send: (d) => engine()?.pongSend(d),
             listen: (fn) => engine()?.pongListen(fn) ?? (() => {}), report: (w, r) => engine()?.pongReport(w, r), reportCpu: (w) => engine()?.pongReportCpu(w),
           }} /> : <div className="office-actions">
-            {["jardim","pomar","jardim-sul"].includes(ui.zoneId)&&<><select aria-label="Semente" value={seed} onChange={e=>setSeed(e.target.value as Seed)}><option value="flor">Flor</option><option value="horta">Horta</option><option value="arvore">Árvore</option></select><button onClick={()=>setGardenMessage(engine()?.garden("plantar",seed)??"")}>Plantar</button><button onClick={()=>setGardenMessage(engine()?.garden("regar",seed)??"")}>Regar</button><button onClick={()=>setGardenMessage(engine()?.garden("colher",seed)??"")}>Colher</button></>}
-            {["jardim","pomar","jardim-sul"].includes(ui.zoneId) && gardenMessage && <span role="status" style={{color:"white",background:"#344d35",padding:4}}>{gardenMessage}</span>}
+            {["jardim","pomar","jardim-sul"].includes(ui.zoneId) && <div className="garden-tools" role="group" aria-label="Ferramentas de cultivo">
+              <label>Sementes <select aria-label="Semente" value={seed} onChange={e=>setSeed(e.target.value as Seed)}>
+                <option value="flor">Flor</option><option value="horta">Cenoura</option><option value="ervilha">Ervilha</option><option value="orquidea">Orquídea</option>
+                <option value="bromelia">Bromélia</option><option value="macieira">Macieira</option><option value="laranjeira">Laranjeira</option><option value="arvore">Árvore</option>
+              </select></label>
+              <button onClick={()=>engine()?.garden("plantar",seed,setGardenMessage)}>Plantar</button>
+              <button onClick={()=>engine()?.garden("regar",seed,setGardenMessage)}>Regar</button>
+              <button onClick={()=>engine()?.garden("colher",seed,setGardenMessage)}>Colher</button>
+              <span role="status">{gardenMessage || "Toque na terra para escolher onde cultivar."}</span>
+            </div>}
             {ui.interaction && <button onClick={() => engine()?.interact()}><kbd>E</kbd> {INTERACTIONS[ui.interaction]}</button>}
+            <select aria-label="Locomoção" title="Como se deslocar" value={ui.ride??"pe"} onChange={e=>engine()?.setRide(e.target.value==="skate"?"skate":e.target.value==="patins"?"patins":undefined)}>
+              <option value="pe">A pé</option><option value="skate">Skate</option><option value="patins">Patins</option>
+            </select>
             <button aria-pressed={!!ui.runMode} onClick={() => engine()?.toggleRun()} title="Segure Shift para correr temporariamente">Correr</button>
             <button onClick={() => engine()?.wave()}><kbd>F</kbd> Acenar</button>
           </div>}

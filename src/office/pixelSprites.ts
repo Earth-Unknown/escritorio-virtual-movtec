@@ -13,7 +13,7 @@ const files = import.meta.glob("../assets/pixel/*.png", { eager: true, import: "
 const urls = new Map(Object.entries(files).map(([path, url]) => [path.split("/").pop()!.slice(0, -4), url as string]));
 const images = new Map<string, HTMLImageElement>();
 for (const [id, url] of urls) {
-  if (id.endsWith("-portrait") || id === "wardrobe-room") continue;
+  if (id.endsWith("-hd") || id.endsWith("-portrait") || id === "wardrobe-room") continue;
   const image = new Image();
   image.src = url;
   images.set(id, image);
@@ -23,8 +23,19 @@ export const decorationSprite = (id: string) => id === "coffee" ? "mug" : id ===
 export const chairSprite = (style: string | undefined) => style === "executiva" ? "armchair" : style === "bola" ? "beanbag" : "chair";
 export const spriteUrl = (id: string) => urls.get(id);
 
+function loadSprite(id:string){
+  let image=images.get(id);
+  const url=urls.get(id);
+  if(!image && url && id.endsWith("-hd")){
+    image=new Image();
+    images.set(id,image);
+    image.src=url;
+  }
+  return image;
+}
+
 export function sprite(id: string) {
-  const image = images.get(id);
+  const image = loadSprite(id);
   return image?.complete && image.naturalWidth ? image : undefined;
 }
 
@@ -117,8 +128,15 @@ function paintTeam(ctx: CanvasRenderingContext2D, sheet: CanvasImageSource, row:
       return drawAvatarFrame(ctx, motion, 384, 0, -64 - (phase === 2 ? 2 : 0));
     }
     if (running) ctx.transform(1, 0, -.09, 1, 0, 0);
-    return phase === 0 || !motion ? drawAvatarFrame(ctx, sheet, 0, y, -64 - rise)
-      : drawAvatarFrame(ctx, motion, stride ? 0 : 64, 0, -64 - rise);
+    return motion ? drawAvatarFrame(ctx, motion, stride ? 0 : 64, 0, -64 - rise)
+      : drawAvatarFrame(ctx, sheet, 0, y, -64 - rise);
+  }
+  if (seated && row === 1 && motion) {
+    // Use the standing profile as the source so a stride does not project through the chair.
+    region(ctx, motion, 64, 0, 64, 40, -34, -52, 64, 40);
+    region(ctx, motion, 64, 40, 64, 13, -30, -12, 64, 6);
+    region(ctx, motion, 64, 53, 64, 11, -28, -6, 64, 7);
+    return { source: motion, sx: 64, sy: 0, y: -52 };
   }
   const hip = 43;
   const base = seated ? -55 : -64 - (running && phase % 2 ? 2 : 0);
@@ -158,10 +176,13 @@ function hairSheet(image: HTMLImageElement, color: string) {
 }
 
 export function avatarLayerIds(look: Look, detailed = false) {
-  if(look.model===15)return ["vitoria-32"];
+  if(look.model===15)return ["vitoria-256"];
+  if(look.model===13)return ["brenno-256"];
   const body = avatarSprite(look);
+  if(look.model===14)return ["lorraine-hd","lorraine-actions-hd","lorraine-run-hd","lorraine-gestures-hd"];
+  if(look.model && look.model<=12)return [body+"-hd",body+"-motion-hd"];
   if (body.startsWith("chibi-")) return [body, body + "-detail"];
-  if (look.model===13||look.model===14) return [body,body+"-actions",body+"-gestures",body+"-run"];
+
   const art = !(look.body && look.hairLength) && (hairArt[look.hair] ?? (look.body && bodyHair[look.hair]));
   return [body, body+"-motion", ...(detailed && body.startsWith("body-") ? [body+"-detail",body+"-motion-detail"] : []), ...(art ? ["hair-"+art] : [])];
 }
@@ -270,8 +291,18 @@ function paintChibi(ctx: CanvasRenderingContext2D, body: string, dir: Dir, movin
 
 export function paintCharacter(ctx: CanvasRenderingContext2D, look: Look, name: string, dir: Dir, moving: boolean,
   pose: "stand" | "sit" | "wave" | "hug", time: number, x: number, y: number, scale = 1, order?: CafeOrder,
-  running = false, travel?: number, detailed = false) {
-  if(look.model===15) return paintSDR(ctx,dir,moving,pose,time,x,y,scale,travel,running);
+  running = false, travel?: number, detailed = false, gardening?: import("./types").Avatar["gardening"]) {
+  if(look.model===13){
+    const eating=order && time>=order.started && time-order.started<CAFE_DURATION;
+    paintSDR(ctx,eating?"down":dir,moving,pose,time,x,y,scale,travel,running,undefined,sprite("brenno-256"));
+    if(eating && order){
+      ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
+      prop(ctx,cafeSprite(order.item),7,-26+Math.sin((time-order.started)/220)*4,10,10);
+      ctx.restore();
+    }
+    return;
+  }
+  if(look.model===15) return paintSDR(ctx,dir,moving,pose,time,x,y,scale,travel,running,gardening,sprite("vitoria-256"));
   const identity = name.trim().toLowerCase().split(/\s+/)[0];
   const body = avatarSprite(look);
   if (body.startsWith("chibi-")) return paintChibi(ctx, body, dir, moving, pose, time, x, y, scale, travel, running, detailed);
@@ -285,26 +316,30 @@ export function paintCharacter(ctx: CanvasRenderingContext2D, look: Look, name: 
   const facing = eating || pose === "wave" ? "down" : pose==="hug"&&!team&&!side ? "right" : dir;
   const row = facing === "up" ? 2 : facing === "down" ? 0 : 1;
   const phase = Math.floor(travel === undefined ? time / (running ? 73 : 112) : travel / (running ? 16 : 13)) % 4;
-  const gesture = !team && (seated || feeding || pose === "hug") ? sprite(body + "-gestures") : undefined;
-  const waving = !team && pose === "wave" && !eating ? sprite(body + "-actions") : undefined;
-  const run = !team && walking && running ? sprite(body + "-run") : undefined;
+  const hdPreset = !!look.model && (look.model<=12 || look.model===14);
+  const suffix = hdPreset ? "-hd" : "";
+  const gesture = !team && (seated || feeding || pose === "hug") ? sprite(body + "-gestures"+suffix) : undefined;
+  const waving = !team && pose === "wave" && !eating ? sprite(body + "-actions"+suffix) : undefined;
+  const run = !team && walking && running ? sprite(body + "-run"+suffix) : undefined;
   const detail = detailed && body.startsWith("body-") && sprite(body+"-detail") && sprite(body+"-motion-detail");
-  const resolution = detail ? 3 : 1;
-  const sheet = gesture ?? waving ?? run ?? sprite(detail ? body+"-detail" : body);
+  const resolution = (hdPreset || detail) ? 4 : 1;
+  const sheet = gesture ?? waving ?? run ?? sprite(detail ? body+"-detail" : body+suffix);
   if (!sheet) return;
   const isPreset = !!premadeSprite(look) || (!look.body && identity === body && look.skin === 1 && look.hairColor === (body === "lorraine" ? 1 : 0)
     && look.shirt === (body === "lorraine" ? 4 : 7) && look.pants === 1);
   const source = isPreset ? sheet : recolor(sheet, look.body ? "neutral" : team ? "cropped" : body, look,resolution);
-  const motion = team ? sprite(body + (detail ? "-motion-detail" : "-motion")) : undefined;
+  const motion = team ? sprite(body + (detail ? "-motion-detail" : "-motion"+suffix)) : undefined;
   const variant = motion && (isPreset ? motion : recolor(motion, look.body ? "neutral" : "cropped", look,resolution));
-  if (detail) {
+  if (detail || hdPreset) {
     detailResolution.set(source,resolution);
     if (variant) detailResolution.set(variant,resolution);
   }
 
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y));
-  ctx.scale(facing === "left" ? -scale : scale, scale);
+  // The Vitória renderer draws a 32-unit frame at 1.9×. Match its 60.8-unit footprint.
+  const presetScale = hdPreset ? scale * 60.8 / 64 : scale;
+  ctx.scale(facing === "left" ? -presetScale : presetScale, presetScale);
   ctx.imageSmoothingEnabled = false;
   let frame: AvatarFrame;
   if (team) {
@@ -367,5 +402,5 @@ export function paintCharacter(ctx: CanvasRenderingContext2D, look: Look, name: 
 }
 
 export function waitForSprites(ids: string[]) {
-  return Promise.allSettled(ids.map(id => images.get(id)?.decode()));
+  return Promise.allSettled(ids.map(id => loadSprite(id)?.decode()));
 }
