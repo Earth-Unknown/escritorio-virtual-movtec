@@ -839,3 +839,55 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .game-dock .pong-panel{position:static;transform:none;width:auto}
 .game-dock.min>:not(.dock-toggle){display:none}
 .game-dock.min{max-height:none;overflow:visible}
+
+.app > .bar { background:#201f35; color:#fbf8ff; gap:clamp(5px, .7vw, 12px); font-family:system-ui,sans-serif; }
+.app > .bar.top { padding:7px 16px; border-bottom:2px solid #595076; }
+.office-brand { display:grid; line-height:1; border-left:4px solid #b6a4ff; padding-left:9px; margin-right:5px !important; }
+.office-brand span { font-size:18px; letter-spacing:-.6px; }
+.office-brand small { margin-top:3px; color:#ccc4dc; font:500 10px/1 system-ui,sans-serif; }
+.app > .bar.bottom { padding:7px 14px; border-top:1px solid #605777; }
+.bar.bottom button, .office-mood { border-radius:8px; min-height:34px; }
+.office-mood { max-width:150px; border:1px solid #635979; background:#302d46; color:#f5f1ff; padding:0 6px; font:inherit; }
+.app .zone-pill { background:#333047; color:#ece5ff; }
+@media(max-width:700px) {
+ .app > .bar { flex-wrap:wrap; gap:4px; }
+ .app > .bar.top,.app > .bar.bottom { padding:5px 7px; }
+ .bar.bottom .status-text { display:none; }
+ .office-mood { max-width:111px; font-size:12px; }
+}
+
+/* Madeira, pergaminho e ferragens do HUD do escritório. */
+.app { --hud-ink:#422d22; --hud-edge:#68452e; --hud-paper:#ffe8b9; --hud-green:#365b44; }
+.app > .bar {
+  color:#fff3ce;
+  background:repeating-linear-gradient(0deg,transparent 0 8px,#ffffff08 8px 9px),linear-gradient(#78533b,#533829);
+  border-color:#513824;
+  font-family:Georgia,serif;
+  box-shadow:inset 0 2px #bf9468,inset 0 -2px #372a21;
+}
+.bar .office-brand { border-left:0; padding:1px 13px 1px 0; border-right:2px solid #b89062; }
+.office-brand span { color:#fff1c5; font:bold 21px/1 Georgia,serif; }
+.office-brand small,.bar .online,.bar .muted-text { color:#f3dfbd; }
+.app .bar .zone-pill,.app .bar .daily-btn,.app .bar .mural-btn,
+.app .bar .office-mood,.app .bar.bottom > button,.app .status-btn,
+.stage .zoom button,.stage .office-actions > button,.stage .office-actions > select {
+  border:2px solid var(--hud-edge); border-radius:5px; color:var(--hud-ink);
+  background:linear-gradient(#fff0cf,#efce93);
+  box-shadow:inset 0 1px #fff7db,inset 0 -2px #c29b64,0 2px #38271e;
+}
+.app .bar .daily-btn,.stage .office-actions > button[aria-pressed=true],.stage .zoom button.active,.app .bar.bottom > button.active {
+  background:#426348; color:#fff4cb; box-shadow:inset 0 1px #87a275,0 2px #38271e;
+}
+.app .bar.bottom > button.off { background:#edaf96; }
+.stage .zoom { gap:5px; }
+.stage .office-actions .garden-tools {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; padding:8px;
+  color:var(--hud-ink); background:#f5dbab; border:3px solid var(--hud-edge);
+  border-radius:5px; box-shadow:inset 0 0 0 2px #fff0c7,0 3px #453023;
+}
+.garden-tools label { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; }
+.stage .garden-tools button { display:grid; justify-items:center; gap:2px; padding:4px 8px; }
+.stage .garden-tools button span { font-size:20px; }
+.stage .garden-tools button[aria-pressed=true] { background:#d8e2b3; outline:2px solid #4b693e; outline-offset:-2px; }
+.stage .garden-tools [role=status] { grid-column:1/-1; text-align:center; }
+.stage .office-actions:has(.garden-tools) { width:min(290px,calc(100% - 62px)); }

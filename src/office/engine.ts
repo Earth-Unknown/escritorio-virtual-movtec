@@ -1,3 +1,4 @@
+import { validMood } from "./mood";
 import { rideSpeed } from "./mobility";
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -150,6 +151,10 @@ export class OfficeEngine {
   private path: Point[] = [];
   /** assento escolhido: senta quando chegar perto */
   private selectedBed?:Point;
+  private gardenTool?: {action:GardenAction; seed:Seed; report:(message:string)=>void};
+  equipGardenTool(action:GardenAction | undefined, seed:Seed, report:(message:string)=>void) {
+    this.gardenTool = action ? {action,seed,report} : undefined;
+  }
   private pendingGarden?:{action:GardenAction;seed:Seed;target:Point;report:(message:string)=>void};
   private pendingSeat: { seat: Seat; approach: Point } | null = null;
   private hugOffers = new Map<string, HugInvite & { expires: number }>();
@@ -305,6 +310,12 @@ export class OfficeEngine {
       } finally { this.requestingMic = false; }
     }
     this.me.muted = !this.me.muted;
+    void this.trackPresence();
+    this.emitUi();
+  }
+
+  setMood(value: string) {
+    this.me.mood = validMood(value);
     void this.trackPresence();
     this.emitUi();
   }
@@ -933,7 +944,7 @@ export class OfficeEngine {
         const meta = cleanMeta(state[id][0]);
         if (!meta) continue; // versão antiga ou dado inválido
         const o = this.others.get(id) ?? this.newRemote(id, meta);
-        Object.assign(o, { name: meta.name, look: meta.look, team: meta.team, status: meta.status, muted: meta.muted });
+        Object.assign(o, { name: meta.name, look: meta.look, team: meta.team, status: meta.status, mood: meta.mood, muted: meta.muted });
         this.others.set(id, o);
         const pending = this.pendingPos.get(id);
         if (pending) { this.applyPos(o, pending); this.pendingPos.delete(id); }
@@ -1321,7 +1332,7 @@ export class OfficeEngine {
 
   private newRemote(id: string, meta: PresenceMeta): RemoteAvatar {
     return {
-      id, name: meta.name, look: meta.look, team: meta.team, status: meta.status, muted: meta.muted,
+      id, name: meta.name, look: meta.look, team: meta.team, status: meta.status, mood: meta.mood, muted: meta.muted,
       x: 0, y: 0, tx: 0, ty: 0, hasPos: false, speaking: false, dir: "down", moving: false,
       bubble: null, waveUntil: 0, sitting: false,
     };
@@ -1329,7 +1340,7 @@ export class OfficeEngine {
 
   private trackPresence() {
     const meta: PresenceMeta = {
-      name: this.me.name, look: this.me.look, team: this.me.team, status: this.me.status, muted: this.me.muted,
+      name: this.me.name, look: this.me.look, team: this.me.team, status: this.me.status, mood: this.me.mood, muted: this.me.muted,
     };
     return this.channel?.track(meta);
   }
@@ -1693,6 +1704,11 @@ export class OfficeEngine {
     if (pick.kind === "floor" && this.nearFurniture("pingpong") && this.pointOnFurniture(pick, "pingpong")) { this.interact(); return; }
     this.camFree = null;
     this.selectedBed=pick.kind==="floor" ? gardenBedAt(pick) : undefined;
+    if (this.selectedBed && this.gardenTool) {
+      const {action,seed,report} = this.gardenTool;
+      this.garden(action,seed,report);
+      return;
+    }
     this.walkTo(pick.kind === "seat" ? pick.seat : pick, false, pick.kind === "seat" ? pick.seat : null);
     this.emitUi();
   }
@@ -1841,7 +1857,7 @@ export class OfficeEngine {
     const push = (a: Avatar, isMe: boolean) =>
       list.push({
         id: a.id, x: a.x, y: a.y, dir: a.dir, sitting: a.sitting, moving: a.moving, running: a.running, ride:a.ride, travel: a.travel, hugUntil: a.hugUntil, hugWith: a.hugWith, look: a.look, name: a.name,
-        status: a.status, muted: a.muted, speaking: a.speaking, link: a.link ?? 0, bubble: a.bubble, waveUntil: a.waveUntil, gardening:a.gardening, order: a.order, isMe,
+        status: a.status, mood: a.mood, muted: a.muted, speaking: a.speaking, link: a.link ?? 0, bubble: a.bubble, waveUntil: a.waveUntil, gardening:a.gardening, order: a.order, isMe,
       });
     push(this.me, true);
     for (const o of this.others.values()) if (o.hasPos) push(o, false);
@@ -2133,7 +2149,7 @@ export class OfficeEngine {
     const meZone = zoneAt(this.me);
     const people: PersonInfo[] = [
       {
-        id: this.myId, name: this.me.name, look: this.me.look, team: this.me.team, status: this.me.status,
+        id: this.myId, name: this.me.name, look: this.me.look, team: this.me.team, status: this.me.status, mood: this.me.mood,
         muted: this.me.muted, zone: meZone.name, inPrivate: !!meZone.private, nearby: false, voice: null, isMe: true,
       },
     ];
@@ -2141,7 +2157,7 @@ export class OfficeEngine {
       const pos = { x: o.tx, y: o.ty };
       const z = o.hasPos ? zoneAt(pos) : null;
       people.push({
-        id, name: o.name, look: o.look, team: o.team, status: o.status, muted: o.muted,
+        id, name: o.name, look: o.look, team: o.team, status: o.status, mood: o.mood, muted: o.muted,
         zone: z?.name ?? "…", inPrivate: !!z?.private,
         nearby: o.hasPos && audibility(this.me, { ...pos, status: o.status }) > 0,
         voice: this.voice.state(id), voiceInfo: this.voice.diag(id), isMe: false,
@@ -2155,7 +2171,7 @@ export class OfficeEngine {
       pongGame: this.pongGame, pongRank: this.pongRank,
       boardOpen: this.boardOpen, boardGame: this.boardGame, boardRank: this.boardRank,
       cafeOpen: this.cafeOpen, cafeFridge: this.cafeFridge, cafeSound: this.cafeSound, runMode: this.runMode, ride:this.me.ride,
-      zone: meZone.name, inPrivate: !!meZone.private, status: this.me.status,
+      zone: meZone.name, inPrivate: !!meZone.private, status: this.me.status, mood: this.me.mood,
       muted: this.me.muted, hasMic: !!this.session.stream, needTap: this.needTap,
       zoneId: meZone.id, overview: this.overview, daily: this.daily, myTeam: this.me.team,
       music: this.music, tvInfo, mural: this.mural.items,
@@ -2219,6 +2235,7 @@ function cleanMeta(m: unknown): PresenceMeta | null {
     look: normalizeLook(meta.look),
     team: (TEAM_IDS.includes(meta.team as string) ? meta.team : "helpdesk") as TeamId,
     status: STATUSES.includes(meta.status as Status) ? (meta.status as Status) : "disponivel",
+    mood: validMood(meta.mood),
     muted: !!meta.muted,
   };
 }

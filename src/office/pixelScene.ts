@@ -14,7 +14,7 @@ import { BOARDS, DESKS, FURNITURE, HUG_DURATION, MURALS, SCREENS, SEATS, SPACES,
   type DeskInfo, type Furn, type Seat } from "./world";
 
 export type AvatarState = Pick<Avatar, "id" | "x" | "y" | "dir" | "sitting" | "moving" | "look" | "name" |
-  "status" | "muted" | "speaking" | "link" | "bubble" | "waveUntil" | "gardening" | "order" | "running" | "ride" | "travel" | "hugUntil" | "hugWith"> & { isMe: boolean };
+  "mood" | "status" | "muted" | "speaking" | "link" | "bubble" | "waveUntil" | "gardening" | "order" | "running" | "ride" | "travel" | "hugUntil" | "hugWith"> & { isMe: boolean };
 type ScenePick =
   | { kind: "avatar"; id: string }
   | { kind: "screen"; id: string }
@@ -589,7 +589,7 @@ export class OfficeScene {
       el.className = `av-label${a.isMe ? " me" : ""}${a.speaking ? " speaking" : ""}`;
       el.style.setProperty("--avatar-status", STATUS_COLORS[a.status]);
       const bubble = a.bubble && a.bubble.until > time ? a.bubble.text.slice(0, 80) : null;
-      const label = a.name + (a.muted ? " · 🔇" : "");
+      const label = a.name + (a.mood ? " "+a.mood : "") + (a.muted ? " · 🔇" : "");
       const text = bubble ? label + " · " + bubble : label;
       if (el.textContent !== text) el.textContent = text;
       const p = this.project(positions.get(a.id)!, a.sitting ? (seated.get(a.id)?.facing === "up" ? 55 : 45) : 55);
@@ -616,7 +616,7 @@ export class OfficeScene {
     }
     for(const {element,point,space} of this.labels){const p=this.project(point);element.hidden=space&&(this.overview||this.scale<.85);element.style.transform=`translate(${p.x}px,${p.y}px) translate(-50%,-50%)`;}
     const ids=new Set(this.avatars.map(a=>a.id));for(const [id,el] of this.avatarLabels)if(!ids.has(id)){el.remove();this.avatarLabels.delete(id);}
-    for(const a of this.avatars){let el=this.avatarLabels.get(a.id);if(!el){el=document.createElement("div");this.overlay.append(el);this.avatarLabels.set(a.id,el);}el.className="av-label"+(a.isMe?" me":"");el.style.setProperty("--avatar-status",STATUS_COLORS[a.status]);el.textContent=a.name;const p=this.project(a,28);el.style.transform=`translate(${p.x}px,${p.y}px) translate(-50%,-100%)`;}
+    for(const a of this.avatars){let el=this.avatarLabels.get(a.id);if(!el){el=document.createElement("div");this.overlay.append(el);this.avatarLabels.set(a.id,el);}el.className="av-label"+(a.isMe?" me":"");el.style.setProperty("--avatar-status",STATUS_COLORS[a.status]);el.textContent=a.name+(a.mood?" "+a.mood:"");const p=this.project(a,28);el.style.transform=`translate(${p.x}px,${p.y}px) translate(-50%,-100%)`;}
   }
   dispose() {
     for (const l of this.labels) l.element.remove();

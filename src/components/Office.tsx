@@ -1,8 +1,9 @@
+import { MOODS } from "../office/mood";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { OfficeEngine } from "../office/engine";
 import { DEFAULT_DAILY, TEAMS } from "../config";
 import { BOARDS, zoneById } from "../office/world";
-import type { Seed } from "../office/garden";
+import type { GardenAction, Seed } from "../office/garden";
 import { MusicModal, LazerPlayer } from "./Music";
 
 /** Rádio lo-fi ao vivo: toca na Sala de Música sempre que ninguém colocou música própria. */
@@ -52,6 +53,8 @@ export function Office({ session }: { session: MediaSession }) {
   const engineRef = useRef<OfficeEngine | null>(null);
   const [ui, setUi] = useState<OfficeUiState>(INITIAL_UI);
   const [gardenMessage,setGardenMessage]=useState("");
+  const [tool,setTool]=useState<GardenAction>("plantar");
+  const inGarden=["jardim","pomar","jardim-sul"].includes(ui.zoneId);
   const [seed,setSeed]=useState<Seed>("flor");
   useEffect(() => {
     const m = ui.music;
@@ -157,13 +160,17 @@ export function Office({ session }: { session: MediaSession }) {
     setMenu(null);
   };
   const engine = () => engineRef.current;
+  useEffect(() => {
+    engineRef.current?.equipGardenTool(inGarden ? tool : undefined, seed, setGardenMessage);
+    setGardenMessage("");
+  }, [tool, seed, inGarden]);
   const menuPerson = menu ? ui.people.find((p) => p.id === menu.id) : null;
   const nearby = ui.people.filter((p) => p.nearby);
 
   return (
     <div className="app">
       <header className="bar top">
-        <h1>Escritório <span className="accent">Movtec</span></h1>
+        <h1 className="office-brand"><span>Movtec</span><small>Escritório</small></h1>
         {newVersion && (
           <button className="daily-btn" onClick={() => location.reload()} title="Tem versão nova">🔄 Nova versão · <b>Recarregar</b></button>
         )}
@@ -324,15 +331,16 @@ export function Office({ session }: { session: MediaSession }) {
             invite: (id) => engine()?.pongInvite(id), send: (d) => engine()?.pongSend(d),
             listen: (fn) => engine()?.pongListen(fn) ?? (() => {}), report: (w, r) => engine()?.pongReport(w, r), reportCpu: (w) => engine()?.pongReportCpu(w),
           }} />}</div>}<div className="office-actions">
-            {["jardim","pomar","jardim-sul"].includes(ui.zoneId) && <div className="garden-tools" role="group" aria-label="Ferramentas de cultivo">
+            {inGarden && <div className="garden-tools" role="group" aria-label="Ferramentas de cultivo">
               <label>Sementes <select aria-label="Semente" value={seed} onChange={e=>setSeed(e.target.value as Seed)}>
                 <option value="flor">Flor</option><option value="horta">Cenoura</option><option value="ervilha">Ervilha</option><option value="orquidea">Orquídea</option>
                 <option value="bromelia">Bromélia</option><option value="macieira">Macieira</option><option value="laranjeira">Laranjeira</option><option value="arvore">Árvore</option>
               </select></label>
-              <button onClick={()=>engine()?.garden("plantar",seed,setGardenMessage)}>Plantar</button>
-              <button onClick={()=>engine()?.garden("regar",seed,setGardenMessage)}>Regar</button>
-              <button onClick={()=>engine()?.garden("colher",seed,setGardenMessage)}>Colher</button>
-              <span role="status">{gardenMessage || "Toque na terra para escolher onde cultivar."}</span>
+              {([["plantar","🌱","Plantar"],["regar","💧","Regar"],["colher","🧺","Colher"]] as const).map(([action,icon,label]) =>
+                <button key={action} aria-pressed={tool===action} onClick={()=>setTool(action)}>
+                  <span aria-hidden="true">{icon}</span>{label}
+                </button>)}
+              <span role="status">{gardenMessage || ({plantar:"Toque num lote vazio para semear.",regar:"Toque na muda para regar.",colher:"Toque na planta madura para colher."}[tool])}</span>
             </div>}
             {ui.interaction && <button onClick={() => engine()?.interact()}><kbd>E</kbd> {INTERACTIONS[ui.interaction]}</button>}
             <select aria-label="Locomoção" title="Como se deslocar" value={ui.ride??"pe"} onChange={e=>engine()?.setRide(e.target.value==="skate"?"skate":e.target.value==="patins"?"patins":undefined)}>
@@ -486,6 +494,10 @@ export function Office({ session }: { session: MediaSession }) {
 
       <footer className="bar bottom">
         <StatusMenu status={ui.status} onChange={(s) => engine()?.setStatus(s)} />
+        <select className="office-mood" aria-label="Como você está hoje?" title="Como você está hoje?" value={ui.mood ?? ""} onChange={e => engine()?.setMood(e.target.value)}>
+          <option value="">☀ Humor do dia</option>
+          {MOODS.map(([emoji,label]) => <option key={emoji} value={emoji}>{emoji} {label}</option>)}
+        </select>
         <div className="status-text">
           {nearby.length > 0 ? (
             <>🔊 {nearby.map((p, i) => (

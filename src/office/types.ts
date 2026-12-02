@@ -50,6 +50,7 @@ export interface Avatar extends Point {
   name: string;
   look: Look;
   team: TeamId;
+  mood?: string;
   status: Status;
   muted: boolean;
   speaking: boolean;
@@ -83,6 +84,7 @@ export interface PersonInfo {
   name: string;
   look: Look;
   team: TeamId;
+  mood?: string;
   status: Status;
   muted: boolean;
   zone: string;
@@ -117,6 +119,7 @@ export interface OfficeUiState {
   people: PersonInfo[];
   zone: string;
   inPrivate: boolean;
+  mood?: string;
   status: Status;
   muted: boolean;
   hasMic: boolean;
@@ -276,6 +279,7 @@ export interface PresenceMeta {
   name: string;
   look: Look;
   team: TeamId;
+  mood?: string;
   status: Status;
   muted: boolean;
 }

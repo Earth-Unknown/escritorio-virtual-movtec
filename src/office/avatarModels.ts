@@ -3,7 +3,7 @@ import type { Look } from "./types";
 export const AVATAR_MODELS = [
   "Personalizado", "Miguel Fiel", "Maria", "Lucas", "Leonardo",
   "Leandro", "João", "George", "Gabriel",
-  "Beatriz Melo", "Ana Beatriz", "Diego", "Jeans e corrente", "Brenno", "Lorraine", "Vitória · SDR",
+  "Beatriz Melo", "Ana Beatriz", "Diego", "Jeans e corrente", "Brenno", "Lorraine", "Vitória · SDR", "Mitsi",
 ];
 
 /** Usa as folhas direcionais originais, incluindo os quadros de gesto e corrida. */
@@ -23,6 +23,7 @@ export const modelOutfits: Partial<Look>[] = [
 ];
 
 export function withOutfit(look: Look, index: number): Look {
+  if (index===16) return { ...look, body:"feminine", model:16 };
   if (index===15) return { ...look, body:"feminine", model:15, skin:2, hair:3, hairLength:0, hairColor:0, top:7, shirt:12, pants:3, hat:0, glasses:0, beard:0, neck:0, detail:0 };
   return { ...look, model: index, hat: 0, beard: 0, neck: 0, detail: 0, glasses: 0, hairLength: 0, ...modelOutfits[index] };
 }

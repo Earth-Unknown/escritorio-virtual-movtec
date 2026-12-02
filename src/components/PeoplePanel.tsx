@@ -24,7 +24,7 @@ export function PeoplePanel({ people, onWave, onPoke, onGoTo, onMessage }: Props
           </div>
           <div className="person-info">
             <div className="person-name">
-              {p.name}{p.isMe && " (você)"}{p.muted && " 🔇"}
+              {p.name} {p.mood}{p.isMe && " (você)"}{p.muted && " 🔇"}
             </div>
             <div className="person-sub">
               {teamName(p.team)} · {STATUS_LABELS[p.status]} · {p.zone}

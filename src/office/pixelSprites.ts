@@ -187,6 +187,7 @@ function hairSheet(image: HTMLImageElement, color: string) {
 }
 
 export function avatarLayerIds(look: Look, detailed = false) {
+  if(look.model===16)return ["perola-hd"];
   if(look.model===15)return ["vitoria-256"];
   if(look.model===13)return ["brenno-256"];
   const body = avatarSprite(look);
@@ -303,6 +304,34 @@ function paintChibi(ctx: CanvasRenderingContext2D, body: string, dir: Dir, movin
 export function paintCharacter(ctx: CanvasRenderingContext2D, look: Look, name: string, dir: Dir, moving: boolean,
   pose: "stand" | "sit" | "wave" | "hug", time: number, x: number, y: number, scale = 1, order?: CafeOrder,
   running = false, travel?: number, detailed = false, gardening?: import("./types").Avatar["gardening"]) {
+  if (look.model === 16) {
+    const atlas = sprite("perola-hd");
+    if (!atlas) return;
+    const direction = {down:0, up:1, left:2, right:3}[dir];
+    const phase = Math.floor((travel ?? time/8)/11) % 4;
+    let frame = direction, mirror = false, lift = 0;
+    if (pose === "sit") frame = [8,9,11,10][direction];
+    else if (pose === "wave") frame = 7;
+    else if (pose === "hug") frame = 12;
+    else if (gardening && time >= gardening.started && time-gardening.started < 950)
+      frame = {plantar:13, regar:14, colher:15}[gardening.action];
+    else if (moving) {
+      if (direction >= 2) {
+        frame = (running ? [6,5,6,4] : [4,3,5,3])[phase];
+        mirror = dir === "left";
+      }
+      lift = phase % 2 * (running ? 1.5 : .75);
+    }
+    ctx.save();
+    ctx.translate(Math.round(x),Math.round(y));
+    ctx.scale(mirror ? -scale : scale,scale);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(atlas,frame%4*256,Math.floor(frame/4)*256,256,256,-30.4,-60.8-lift,60.8,60.8);
+    if (order && time >= order.started && time-order.started < CAFE_DURATION)
+      prop(ctx,cafeSprite(order.item),8,-30,10,10);
+    ctx.restore();
+    return;
+  }
   if(look.model===13){
     const eating=order && time>=order.started && time-order.started<CAFE_DURATION;
     paintSDR(ctx,eating?"down":dir,moving,pose,time,x,y,scale,travel,running,undefined,sprite("brenno-256"));
