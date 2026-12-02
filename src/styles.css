@@ -830,3 +830,4 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .office-actions .garden-tools button:hover { background: #e4ecc9; }
 .garden-tools [role="status"] { flex-basis: 100%; text-align: right; font-size: 12px; }
 .office-actions:has(.garden-tools) { width: min(370px, calc(100% - 68px)); }
+.person-sub .voice-warn small { white-space: normal; overflow: visible; text-overflow: clip; word-break: break-word; }
