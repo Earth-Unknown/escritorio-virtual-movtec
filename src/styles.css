@@ -915,3 +915,15 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .work-where button.on,.work-days button.on{background:#7c5cff;color:#fff}
 .work-hours{display:flex;align-items:center;gap:8px}
 .avatar-menu{min-width:210px;max-width:min(92%,260px)}.avatar-menu.below{transform:translate(-50%,30px)}
+
+.avatar-menu{min-width:250px;max-width:min(94%,290px);gap:8px}
+.am-top{display:flex;gap:10px;align-items:center}
+.am-photo{flex:none;width:52px;height:52px;border-radius:12px;background:#ffffff14;display:grid;place-items:center;overflow:hidden}
+.am-photo canvas{max-width:100%;max-height:100%}
+.am-id{min-width:0}.am-id .am-sub{margin:0}
+.am-chip{padding:7px 10px;border-radius:999px;font-size:13px;font-weight:600;text-align:center}
+.am-chip.escritorio{background:#10b98133;color:#a7f3d0}.am-chip.home{background:#3b82f633;color:#bfdbfe}.am-chip.cliente{background:#f59e0b33;color:#fde68a}
+.am-shift{display:grid;gap:2px;font-size:12px}.am-shift small.on{color:#86efac}.am-shift small.off{opacity:.7}
+.am-actions{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.avatar-menu .am-actions button{display:grid;gap:2px;justify-items:center;padding:6px 2px;font-size:10px;text-align:center}
+.am-actions button span{font-size:18px}.am-actions button:disabled{opacity:.35}

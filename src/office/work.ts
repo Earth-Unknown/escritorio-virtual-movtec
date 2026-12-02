@@ -49,3 +49,13 @@ export function formatShift(w: WorkInfo): string {
   const hours = w.from && w.to ? `${w.from}–${w.to}` : w.from ? `a partir de ${w.from}` : "";
   return [parts.join(", "), hours].filter(Boolean).join(" · ");
 }
+
+/** Está dentro da escala agora? undefined = escala não informada. */
+export function onShiftNow(w: WorkInfo | undefined, now = new Date()): boolean | undefined {
+  if (!w || !w.days.length) return undefined;
+  if (!w.days.includes(now.getDay())) return false;
+  if (!w.from || !w.to) return true;
+  const m = now.getHours() * 60 + now.getMinutes();
+  const t = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3));
+  return m >= t(w.from) && m < t(w.to);
+}

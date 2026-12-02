@@ -23,8 +23,9 @@ import { AvatarEditor } from "./AvatarEditor";
 import { saveProfile } from "./Login";
 import { ChatPanel, type ChatTarget } from "./ChatPanel";
 import { DailyEditor } from "./DailyEditor";
+import { AvatarCanvas } from "./AvatarCanvas";
 import { WorkEditor } from "./WorkEditor";
-import { formatShift } from "../office/work";
+import { formatShift, onShiftNow } from "../office/work";
 import { teamName } from "../config";
 import { PeoplePanel } from "./PeoplePanel";
 import { StatusMenu } from "./StatusMenu";
@@ -213,27 +214,42 @@ export function Office({ session }: { session: MediaSession }) {
             Arraste para olhar o escritório · toque para andar · numa cadeira para sentar
           </div>
 
-          {menu && menuPerson && (
-            <div className={"avatar-menu" + (menu.sy < 340 ? " below" : "")} style={{ left: `clamp(115px, ${menu.sx}px, calc(100% - 115px))`, top: menu.sy }}>
-              <div className="am-head">
-                <span className="dot-status inline" style={{ background: STATUS_COLORS[menuPerson.status] }} />
-                <b>{menuPerson.name}</b>
+          {menu && menuPerson && (() => {
+            const w = menuPerson.work, shift = w ? formatShift(w) : "", now = onShiftNow(w);
+            const where = w?.where ?? "escritorio";
+            const tn = teamName(menuPerson.team);
+            const role = w?.role && w.role.toLowerCase() !== tn.toLowerCase() ? w.role : "";
+            return (
+              <div className={"avatar-menu" + (menu.sy < 340 ? " below" : "")} style={{ left: `clamp(140px, ${menu.sx}px, calc(100% - 140px))`, top: menu.sy }}>
+                <div className="am-top">
+                  <div className="am-photo"><AvatarCanvas name={menuPerson.name} look={menuPerson.look} pixel={2} bust /></div>
+                  <div className="am-id">
+                    <div className="am-head">
+                      <span className="dot-status inline" style={{ background: STATUS_COLORS[menuPerson.status] }} />
+                      <b>{menuPerson.name}</b> {menuPerson.mood}
+                    </div>
+                    <div className="am-sub">{tn}{role && ` · ${role}`}</div>
+                    <div className="am-sub">{STATUS_LABELS[menuPerson.status]}</div>
+                  </div>
+                </div>
+                <div className={`am-chip ${where}`}>
+                  {where === "cliente" ? `🤝 ${w?.company?.trim() || "Empresa cliente"}`
+                    : where === "home" ? "🏠 Home office" : `🏢 Escritório · ${menuPerson.zone}`}
+                </div>
+                <div className="am-shift">
+                  <span>🗓 {shift || "Escala não informada"}</span>
+                  {now !== undefined && <small className={now ? "on" : "off"}>{now ? "🟢 Em expediente agora" : "⚪ Fora do horário"}</small>}
+                </div>
+                <div className="am-actions">
+                  <button onClick={() => engine()?.wave(menuPerson.id)}><span>👋</span>Acenar</button>
+                  <button onClick={() => engine()?.poke(menuPerson.id)}><span>👉</span>Cutucar</button>
+                  <button disabled={!menuPerson.nearby} onClick={() => engine()?.requestHug(menuPerson.id)}><span>🤗</span>Abraçar</button>
+                  <button onClick={() => engine()?.goTo(menuPerson.id)}><span>🚶</span>Ir lá</button>
+                  <button onClick={() => messageTo(menuPerson.id)}><span>💬</span>Msg</button>
+                </div>
               </div>
-              <div className="am-sub">{STATUS_LABELS[menuPerson.status]}</div>
-              <div className="am-card">
-                <div>👥 {teamName(menuPerson.team)}{menuPerson.work?.role ? ` · ${menuPerson.work.role}` : ""}</div>
-                <div>📍 {menuPerson.work?.where === "cliente"
-                  ? `Na empresa ${menuPerson.work.company || "cliente"}`
-                  : menuPerson.work?.where === "home" ? "Home office" : `No escritório · ${menuPerson.zone}`}</div>
-                <div>🗓 {menuPerson.work && formatShift(menuPerson.work) ? formatShift(menuPerson.work) : "Escala não informada"}</div>
-              </div>
-              <button onClick={() => engine()?.wave(menuPerson.id)}>👋 Acenar</button>
-              <button onClick={() => engine()?.poke(menuPerson.id)}>👉 Cutucar</button>
-              {menuPerson.nearby && <button onClick={() => engine()?.requestHug(menuPerson.id)}>Abraçar</button>}
-              <button onClick={() => engine()?.goTo(menuPerson.id)}>🚶 Ir até lá</button>
-              <button onClick={() => messageTo(menuPerson.id)}>💬 Mensagem</button>
-            </div>
-          )}
+            );
+          })()}
 
           <div className="toasts">
             {toasts.map((t) => (
