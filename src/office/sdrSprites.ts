@@ -29,12 +29,15 @@ export function paintSDR(ctx:CanvasRenderingContext2D,dir:Dir,moving:boolean,pos
  const k=scale*1.9;
  ctx.save();ctx.translate(Math.round(x),Math.round(y));ctx.scale(mirror?-k:k,k);ctx.imageSmoothingEnabled=false;
  if(pose==="sit"){
-   const side=dir==="left"||dir==="right";
-   const knee=dir==="left"?-3:dir==="right"?3:0;
+   const bend=dir==="left"?-5:dir==="right"?5:0;
    const sx=frame*256;
-   ctx.drawImage(atlas,sx,0,256,161,-16-knee*.45,-25,32,20);
-   ctx.drawImage(atlas,sx,161,256,42,-16+knee*.5,-6,32,4);
-   ctx.drawImage(atlas,sx,203,256,53,-16+knee,-3,32,side?4:5);
+   ctx.drawImage(atlas,sx,0,256,160,-16,-27,32,20);
+   ctx.save();
+   ctx.translate(0,-7);
+   ctx.transform(1,0,bend/2,1,0,0);
+   ctx.drawImage(atlas,sx,160,256,56,-16,0,32,2);
+   ctx.restore();
+   ctx.drawImage(atlas,sx,216,256,40,-16+bend,-5,32,5);
  }else ctx.drawImage(atlas,frame*256,0,256,256,-16,-32-bob,32,32);
  ctx.restore();
 }

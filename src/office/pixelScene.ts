@@ -446,6 +446,8 @@ export class OfficeScene {
         small ? 10 : f.w * TILE * .38, small ? 5 : 9, f.solid);
     }
     const positions = new Map(this.avatars.map(a => {
+      const seat = seated.get(a.id);
+      if (seat) return [a.id, {x:seat.cx, y:seat.cy}] as const;
       const partner = this.avatars.find(o => o.id === a.hugWith);
       const left = (a.hugUntil ?? 0) - time;
       if (!partner || left <= 0) return [a.id, { x: a.x, y: a.y }] as const;
@@ -511,13 +513,25 @@ export class OfficeScene {
         paint:()=>this.paintFurniture(f,true),
       })),
       ...(this.xmas ? xmasDrawables(ctx, time) : []),
-      ...this.screens.map(s => ({x:s.x+s.w/2, anchor:s.y+s.h, order:viewDepth(s.x+s.w,s.y+s.h)+5,
-        plane:"east", paint:()=>{
-          ctx.save();
-          ctx.globalAlpha = wallOpacity(s.x,s.y+s.h,s.w,s.h+13);
-          this.paintScreen(s);
-          ctx.restore();
-        }})),
+      ...this.screens.flatMap(s => {
+        const bottom = s.y + s.h;
+        // Each strip shares the depth of the wall directly behind it.
+        const strips = Math.ceil((s.w + 6) / 8);
+        return Array.from({length: strips}, (_, i) => {
+          const left = s.x - 3 + 8*i;
+          const width = Math.min(8, s.x + s.w + 3 - left);
+          const x = left + width/2;
+          return {x, anchor:bottom, order:viewDepth(x,bottom)+1, plane:"east", paint:()=>{
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(left, s.y-18, width + (i+1 < strips ? 1 : 0), s.h+32);
+            ctx.clip();
+            ctx.globalAlpha = wallOpacity(s.x,bottom,s.w,s.h+13);
+            this.paintScreen(s);
+            ctx.restore();
+          }};
+        });
+      }),
       ...this.avatars.map(a => ({ x:positions.get(a.id)!.x, anchor: positions.get(a.id)!.y,
         order:viewDepth(a.x,a.y), plane:"front", paint: () => {
         // círculo verde/amarelo nos pés: verde = dá pra conversar, amarelo = voz ainda conectando
@@ -540,7 +554,7 @@ export class OfficeScene {
         ctx.save();
         const transition = this.seatTransitions.get(a.id);
         const progress = transition ? Math.min(1,Math.max(0,(time-transition.started)/180)) : 1;
-        const seatedOffset = (seat?.furniture.kind === "sofa" ? 5 : 2) - 6*(1-progress)**2;
+        const seatedOffset = (seat?.furniture.kind === "sofa" ? 5 : 2) + 6*(1-progress)**2;
         const riding=a.ride && pose==="stand" ? a.ride : undefined;
         if(riding)paintRide(ctx,riding,a.dir,p.x,p.y,.91,a.travel??0);
         const glide=riding && a.moving ? Math.sin((a.travel??0)/13)*.8 : 0;

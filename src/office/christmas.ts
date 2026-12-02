@@ -41,44 +41,14 @@ function tree(ctx: Ctx, tx: number, ty: number, seed: number, time: number): Xma
   return { x: wx, anchor: wy, plane: "front", order: viewDepth(wx, wy) + 2,
     paint: () => {
       const x = Math.round(wx), y = Math.round(wy);
-      const H = 56, body = H - 6;
-      // sombra e vaso
-      ctx.fillStyle = "#00000026";
-      ctx.fillRect(x - 15, y - 1, 31, 3);
-      rectangle(ctx, "#8b2f2f", x - 5, y - 7, 11, 7);
-      rectangle(ctx, "#b94545", x - 5, y - 7, 11, 2);
-      rectangle(ctx, "#6b4226", x - 1, y - 10, 3, 4);
-      const halfAt = (r: number) => {
-        const t = r / body, tier = Math.min(2, Math.floor(t * 3)), local = t * 3 - tier;
-        return Math.round([15, 11, 7][tier] * (1 - local * .72)) + 1;
-      };
-      for (let r = 0; r < body; r++) {
-        const yy = y - 10 - r, half = halfAt(r);
-        ctx.fillStyle = "#17502b"; ctx.fillRect(x - half, yy, half * 2 + 1, 1);
-        if (half > 2) { ctx.fillStyle = "#2a8745"; ctx.fillRect(x - half + 1, yy, half * 2 - 1, 1); }
-        if (half > 4) { ctx.fillStyle = "#44b062"; ctx.fillRect(x - half + 1, yy, Math.min(3, half - 2), 1); }
-      }
-      // fio de luzes em zigue-zague + enfeites
-      for (let i = 0; i < 16; i++) {
-        const r = Math.floor(4 + hash(seed * 7 + i) * (body - 8)), half = halfAt(r) - 2;
-        const px = x + Math.round((hash(seed * 11 + i) - .5) * 2 * half), py = y - 10 - r;
-        if (i % 2) {
-          const on = Math.floor(time / 450 + i + seed) % 2 === 0;
-          ctx.fillStyle = LIGHTS[(i + seed) % LIGHTS.length] + (on ? "" : "66");
-          ctx.fillRect(px, py, 2, 2);
-          if (on) { ctx.fillStyle = "#ffffffb0"; ctx.fillRect(px, py, 1, 1); }
-        } else {
-          rectangle(ctx, ["#d9363e", "#f2b632", "#3b82f6", "#ffffff"][i % 4], px, py, 3, 3);
-          ctx.fillStyle = "#ffffff99"; ctx.fillRect(px, py, 1, 1);
-        }
-      }
-      // estrela (brilha devagar)
-      const glow = Math.floor(time / 600) % 2 === 0;
-      const sy = y - 10 - body - 2;
-      ctx.fillStyle = "#f5c518";
-      ctx.fillRect(x - 1, sy - 4, 3, 9); ctx.fillRect(x - 4, sy - 1, 9, 3); ctx.fillRect(x - 2, sy - 2, 5, 5);
-      ctx.fillStyle = glow ? "#fff3a0" : "#ffe066";
-      ctx.fillRect(x - 1, sy - 1, 3, 3);
+      ctx.fillStyle = "#28231936";
+      ctx.beginPath();
+      ctx.ellipse(x, y, 17, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      prop(ctx, "xmas", x, y, 46, 72);
+      const sparkle = Math.floor(time / 750 + seed) % 3;
+      const [dx, dy] = [[-7, -37], [5, -49], [8, -24]][sparkle];
+      rectangle(ctx, "#fff3b8", x + dx, y + dy, 1, 1);
       // presentes
       prop(ctx, "gift", wx - 19, wy + 2, 14, 14);
       if (seed % 2) prop(ctx, "gift", wx + 15, wy + 3, 12, 12);
@@ -153,7 +123,7 @@ export function xmasSnow(ctx: Ctx) {
   for (const [x0, y0, x1, y1, count] of areas) {
     for (let i = 0; i < count; i++, n++) {
       const x = (x0 + hash(n * 2) * (x1 - x0)) * TILE, y = (y0 + hash(n * 2 + 1) * (y1 - y0)) * TILE;
-      ctx.fillStyle = n % 3 === 0 ? "#ffffffd9" : n % 3 === 1 ? "#dff1ffc0" : "#c62832cc";
+      ctx.fillStyle = n % 3 === 0 ? "#ffffffd9" : n % 3 === 1 ? "#dff1ffc0" : "#efe8ce80";
       ctx.fillRect(Math.round(x), Math.round(y), n % 3 === 2 ? 2 : 1, n % 3 === 2 ? 2 : 1);
     }
   }
@@ -161,13 +131,10 @@ export function xmasSnow(ctx: Ctx) {
 
 export function xmasDrawables(ctx: Ctx, time: number): XmasDrawable[] {
   return [
-    // árvores (mesmos cantos livres da decoração anterior)
-    tree(ctx, 34.8, 24.6, 1, time), tree(ctx, 41.4, 19.2, 2, time), tree(ctx, 21.4, 13.6, 3, time), tree(ctx, 30.5, 14.2, 4, time),
-    tree(ctx, 40.8, 13.4, 5, time), tree(ctx, 8.6, 13.5, 6, time), tree(ctx, 45.2, 13.4, 7, time),
-    // guirlandas e faixas
-    garland(ctx, 19.8, 12.5, 41.5, 12.5, 96, 0, time, true),
-    garland(ctx, 2.5, 12.5, 18.2, 12.5, 96, 3, time),
-    garland(ctx, 34.4, 18.9, 41.8, 18.9, 94, 1, time, true),
-    garland(ctx, 44.5, 14.6, 51.6, 14.6, 94, 2, time),
+    tree(ctx, 34.9, 25.2, 1, time),
+    tree(ctx, 40.8, 12.6, 5, time),
+    tree(ctx, 8.6, 12.6, 6, time),
+    garland(ctx, 39.3, 16.05, 41.6, 16.05, 52, 1, time),
+    garland(ctx, 34.15, 16.05, 36.4, 16.05, 52, 3, time),
   ];
 }

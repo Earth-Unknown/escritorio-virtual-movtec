@@ -133,19 +133,30 @@ function paintTeam(ctx: CanvasRenderingContext2D, sheet: CanvasImageSource, row:
   }
   if (seated && row === 1 && motion) {
     // Use the standing profile as the source so a stride does not project through the chair.
-    region(ctx, motion, 64, 0, 64, 40, -34, -52, 64, 40);
-    region(ctx, motion, 64, 40, 64, 13, -30, -12, 64, 6);
-    region(ctx, motion, 64, 53, 64, 11, -28, -6, 64, 7);
-    return { source: motion, sx: 64, sy: 0, y: -52 };
+    region(ctx, motion, 64, 0, 64, 40, -32, -56, 64, 40);
+    ctx.save();
+    ctx.translate(0, -16);
+    ctx.transform(1, 0, 2, 1, 0, 0);
+    region(ctx, motion, 64, 40, 64, 13, -32, 0, 64, 5);
+    ctx.restore();
+    region(ctx, motion, 64, 53, 64, 11, -22, -11, 64, 11);
+    return { source: motion, sx: 64, sy: 0, y: -56 };
+  }
+  if (seated) {
+    // Foreshorten the thighs seen head-on while retaining the full shins and shoes.
+    region(ctx, sheet, 0, y, 64, 40, -32, -54, 64, 40);
+    region(ctx, sheet, 0, y+40, 64, 14, -32, -14, 64, 4);
+    region(ctx, sheet, 0, y+54, 64, 10, -32, -10, 64, 10);
+    return {source:sheet, sx:0, sy:y, y:-54};
   }
   const hip = 43;
-  const base = seated ? -55 : -64 - (running && phase % 2 ? 2 : 0);
+  const base = -64 - (running && phase % 2 ? 2 : 0);
   region(ctx, sheet, 0, y, 64, hip, -32, base, 64, hip);
   const leg = 64 - hip;
   const lift = running ? 5 : 3;
-  const h = seated ? 12 : leg;
-  const left = !seated && phase === 1 ? lift : 0;
-  const right = !seated && phase === 3 ? lift : 0;
+  const h = leg;
+  const left = phase === 1 ? lift : 0;
+  const right = phase === 3 ? lift : 0;
   region(ctx, sheet, 0, y + hip, 32, leg, -32, base + hip, 32, h - left);
   region(ctx, sheet, 32, y + hip, 32, leg, 0, base + hip, 32, h - right);
   return { source: sheet, sx: 0, sy: y, y: base };
@@ -343,7 +354,11 @@ export function paintCharacter(ctx: CanvasRenderingContext2D, look: Look, name: 
   ctx.imageSmoothingEnabled = false;
   let frame: AvatarFrame;
   if (team) {
-    if (variant && pose === "hug" && side) {
+    const seatArt = seated && side && body === "team-6" ? sprite("team-6-seat-hd") : undefined;
+    if (seatArt) {
+      detailResolution.set(seatArt, 4);
+      frame = drawAvatarFrame(ctx, seatArt, 0, 0);
+    } else if (variant && pose === "hug" && side) {
       frame = drawAvatarFrame(ctx, variant, 320, 0);
     } else if (variant && (feeding || (pose === "wave" && !eating))) {
       frame = drawAvatarFrame(ctx, variant, feeding ? 192 : 256, 0, -64 + (feeding ? 0 : Math.floor(time / 125) % 2));
