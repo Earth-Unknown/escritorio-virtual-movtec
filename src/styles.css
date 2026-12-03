@@ -964,3 +964,40 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .search-item .np-info{min-width:0;flex:1}.search-item .np-info b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sr-add{flex:none;font-size:12px;padding:4px 8px;border-radius:8px;background:#7c5cff;color:#fff}
 .link-alt{margin-top:6px;font-size:12px}.link-alt input{width:100%;box-sizing:border-box;margin:6px 0}
+
+/* ---- Sala de Música (visual novo) ---- */
+.mz{display:flex;flex-direction:column;gap:12px;max-height:88vh;overflow:auto}
+.mz-head{display:flex;align-items:center;justify-content:space-between}.mz-head h3{margin:0}
+.mz-hero{border-radius:16px;background-size:cover;background-position:center;overflow:hidden}
+.mz-hero-in{display:flex;align-items:center;gap:12px;padding:12px;background:linear-gradient(135deg,#1b1240ee,#4a2fb8cc);backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3)}
+.mz-hero-in>img{width:84px;height:84px;object-fit:cover;border-radius:12px;box-shadow:0 6px 18px #0008;flex:none}
+.mz-meta{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1;color:#fff}
+.mz-meta strong{font-size:15px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mz-by{font-size:12px;opacity:.75}
+.mz-live{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#9ff5c8}
+.mz-eq{display:inline-flex;align-items:flex-end;gap:2px;height:12px}
+.mz-eq b{width:3px;background:#9ff5c8;border-radius:2px;animation:mzeq 1s ease-in-out infinite}
+.mz-eq b:nth-child(1){animation-delay:-.2s}.mz-eq b:nth-child(2){animation-delay:-.5s}.mz-eq b:nth-child(3){animation-delay:-.8s}.mz-eq b:nth-child(4){animation-delay:-.35s}
+@keyframes mzeq{0%,100%{height:3px}50%{height:12px}}
+.mz-ctrl{display:flex;flex-direction:column;gap:6px;flex:none}
+.mz-ctrl button{width:40px;height:40px;border-radius:50%;border:0;background:#ffffff26;color:#fff;font-size:16px;cursor:pointer}
+.mz-ctrl button:active{transform:scale(.92)}
+.mz-radio{display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;background:linear-gradient(135deg,#7c5cff33,#2fd1a533);font-size:26px}
+.mz-radio div{display:flex;flex-direction:column;font-size:14px}.mz-radio span{font-size:12px;opacity:.75}
+.mz-search{display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:999px;background:#ffffff14;border:1px solid #ffffff30}
+.mz-search:focus-within{border-color:#9a85ff;box-shadow:0 0 0 3px #7c5cff44}
+.mz-search input{flex:1;min-width:0;border:0!important;background:transparent!important;outline:0;box-shadow:none!important;padding:12px 0;font-size:15px;color:inherit}
+.mz-search button{border:0;background:#ffffff22;color:inherit;border-radius:50%;width:24px;height:24px;cursor:pointer;line-height:1}
+.mz-hint{font-size:12px;opacity:.7;text-align:center}
+.mz-list,.mz-queue{display:flex;flex-direction:column;gap:6px}
+.mz-queue h4{margin:4px 0 2px;font-size:12px;opacity:.7;text-transform:uppercase;letter-spacing:.05em}
+.mz-list{max-height:34vh;overflow:auto}
+.mz-row{display:flex;align-items:center;gap:10px;padding:6px;border-radius:12px;border:1px solid #ffffff1a;background:#ffffff0d;color:inherit;text-align:left;width:100%;cursor:pointer}
+.mz-row:not(.static):hover,.mz-row:not(.static):active{background:#7c5cff30;border-color:#9a85ff}
+.mz-row img{width:64px;height:48px;object-fit:cover;border-radius:8px;flex:none}
+.mz-t{display:flex;flex-direction:column;min-width:0;flex:1}
+.mz-t b{font-size:13px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mz-t span{font-size:11px;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mz-row em{font-style:normal;font-size:12px;font-weight:700;padding:6px 10px;border-radius:999px;background:#7c5cff;color:#fff;flex:none}
+.mz-n{width:18px;text-align:center;font-size:12px;opacity:.6;flex:none}
+.mz-link{display:flex;gap:8px;margin-top:8px}.mz-link input{flex:1;min-width:0}

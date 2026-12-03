@@ -53,82 +53,88 @@ export function MusicModal({ music, onAdd, onSkip, onRemove, onStop, onClose }: 
     setMsg(r === "playing" ? "▶ Tocando agora!" : "✅ Entrou na fila!");
   }
 
+  const hq = (id: string) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+  const bad = msg.startsWith("Esse") || msg.startsWith("Não");
+
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="modal wide-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="board-head">
+      <div className="modal wide-modal mz" onClick={(e) => e.stopPropagation()}>
+        <div className="mz-head">
           <h3>🎵 Sala de Música</h3>
           <button className="x" onClick={onClose}>×</button>
         </div>
 
         {playing ? (
-          <div className="np">
-            <img src={thumb(music!.videoId!)} alt="" />
-            <div className="np-info">
-              <small>Tocando agora</small>
-              <b>{music!.title || "Música do YouTube"}</b>
-              <span className="muted-text">colocada por {music!.by}</span>
+          <div className="mz-hero" style={{ backgroundImage: `url(${hq(music!.videoId!)})` }}>
+            <div className="mz-hero-in">
+              <img src={hq(music!.videoId!)} alt="" />
+              <div className="mz-meta">
+                <span className="mz-live"><i className="mz-eq"><b /><b /><b /><b /></i> Tocando agora</span>
+                <strong>{music!.title || "Música do YouTube"}</strong>
+                <span className="mz-by">colocada por {music!.by}</span>
+              </div>
+              <div className="mz-ctrl">
+                <button onClick={onSkip} title="Pular pra próxima">⏭</button>
+                <button onClick={() => { onStop(); onClose(); }} title="Parar tudo">⏹</button>
+              </div>
             </div>
-            <button onClick={onSkip} title="Pular pra próxima">⏭</button>
           </div>
         ) : (
-          <p className="muted-text">📻 A rádio lo-fi está tocando na sala. Cole um link do YouTube pra tocar a sua música (quando acabar, a rádio volta).</p>
+          <div className="mz-radio">📻 <div><b>Rádio lo-fi tocando</b><span>Busque uma música abaixo. Quando acabar, a rádio volta.</span></div></div>
+        )}
+
+        <div className="mz-search">
+          <span>🔎</span>
+          <input
+            value={q}
+            placeholder={playing ? "Buscar a próxima música ou artista…" : "Buscar música ou artista…"}
+            onChange={(e) => { setQ(e.target.value); setMsg(""); }}
+          />
+          {q && <button onClick={() => { setQ(""); setResults([]); }} aria-label="Limpar">×</button>}
+        </div>
+        {noSearch && <div className="mz-hint">A busca ainda não está ativada. Cole um link abaixo.</div>}
+        {searching && <div className="mz-hint">Buscando…</div>}
+        {msg && <div className={bad ? "error" : "ok-msg"}>{msg}</div>}
+
+        {results.length > 0 && (
+          <div className="mz-list">
+            {results.map((r) => (
+              <button key={r.id} className="mz-row" onClick={() => pick(r.id)}>
+                <img src={thumb(r.id)} alt="" />
+                <div className="mz-t"><b>{r.title}</b><span>{r.channel}</span></div>
+                <em>{playing ? "＋ Fila" : "▶ Tocar"}</em>
+              </button>
+            ))}
+          </div>
         )}
 
         {queue.length > 0 && (
-          <div className="queue">
-            <label>Próximas ({queue.length})</label>
-            {queue.map((q, i) => (
-              <div key={q.id} className="q-item">
-                <span className="q-n">{i + 1}</span>
-                <img src={thumb(q.videoId)} alt="" />
-                <div className="np-info">
-                  <b>{q.title || "Música do YouTube"}</b>
-                  <span className="muted-text">por {q.by}</span>
-                </div>
-                <button className="x" title="Tirar da fila" onClick={() => onRemove(q.id)}>×</button>
+          <div className="mz-queue">
+            <h4>Próximas · {queue.length}</h4>
+            {queue.map((it, i) => (
+              <div key={it.id} className="mz-row static">
+                <span className="mz-n">{i + 1}</span>
+                <img src={thumb(it.videoId)} alt="" />
+                <div className="mz-t"><b>{it.title || "Música do YouTube"}</b><span>por {it.by}</span></div>
+                <button className="x" title="Tirar da fila" onClick={() => onRemove(it.id)}>×</button>
               </div>
             ))}
           </div>
         )}
 
-        <label className="muted-text" style={{ fontSize: 12 }}>{playing ? "Adicionar a próxima" : "Colocar música"}</label>
-        <input
-          value={q}
-          placeholder="🔎 Buscar música ou artista…"
-          onChange={(e) => { setQ(e.target.value); setMsg(""); }}
-        />
-        {noSearch && <div className="muted-text" style={{ fontSize: 12 }}>A busca ainda não está ativada. Cole um link abaixo.</div>}
-        {searching && <div className="muted-text" style={{ fontSize: 12 }}>Buscando…</div>}
-        {results.length > 0 && (
-          <div className="queue search-results">
-            {results.map((r) => (
-              <button key={r.id} className="q-item search-item" onClick={() => pick(r.id)}>
-                <img src={thumb(r.id)} alt="" />
-                <div className="np-info">
-                  <b>{r.title}</b>
-                  <span className="muted-text">{r.channel}</span>
-                </div>
-                <span className="sr-add">{playing ? "＋ Fila" : "▶"}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        {msg && <div className={msg.startsWith("Esse") || msg.startsWith("Não") ? "error" : "ok-msg"}>{msg}</div>}
         <details className="link-alt" open={noSearch}>
           <summary>Ou cole um link do YouTube</summary>
-          <input
-            value={url}
-            inputMode="url"
-            placeholder="https://www.youtube.com/watch?v=…"
-            onChange={(e) => { setUrl(e.target.value); setMsg(""); }}
-            onKeyDown={(e) => e.key === "Enter" && add()}
-          />
-          <button className="primary" disabled={!url.trim()} onClick={add}>{playing ? "＋ Pôr na fila" : "▶ Tocar"}</button>
+          <div className="mz-link">
+            <input
+              value={url}
+              inputMode="url"
+              placeholder="https://www.youtube.com/watch?v=…"
+              onChange={(e) => { setUrl(e.target.value); setMsg(""); }}
+              onKeyDown={(e) => e.key === "Enter" && add()}
+            />
+            <button className="primary" disabled={!url.trim()} onClick={add}>{playing ? "＋ Fila" : "▶"}</button>
+          </div>
         </details>
-        <div className="modal-actions">
-          {playing && <button onClick={() => { onStop(); onClose(); }}>⏹ Parar tudo</button>}
-        </div>
       </div>
     </div>
   );
