@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { MusicState } from "../office/types";
 
 const thumb = (id: string) => `https://i.ytimg.com/vi/${id}/default.jpg`;
@@ -199,6 +200,7 @@ export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, 
   const playingRef = useRef(false);
   const host = useRef<HTMLDivElement>(null);
   const vid = useRef<HTMLDivElement>(null);
+  const [portal] = useState<HTMLElement | null>(() => document.querySelector<HTMLElement>(".stage .overlay"));
   const tvRef = useRef(getTv);
   tvRef.current = getTv;
   const player = useRef<YTPlayer | null>(null);
@@ -262,25 +264,25 @@ export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, 
     const loop = () => {
       raf = requestAnimationFrame(loop);
       const el = vid.current;
-      if (!el) return;
+      const par = el?.parentElement;
+      if (!el || !par) return;
       const t = tvRef.current?.();
-      const cv = document.querySelector(".stage canvas") as HTMLCanvasElement | null;
-      const r = cv?.getBoundingClientRect();
       let ok = false;
-      if (t && r) {
+      if (t) {
         const k = t.w / CW, ch = CW * t.h / t.w;
-        const X = r.left + t.x, Y = r.top + t.y;
         const Wx = t.w * t.ax, Wy = t.w * t.ay, H = t.h * t.sc;
-        // só usa a TV se ela estiver inteira à vista e grande o bastante pra valer a pena
-        const minY = Math.min(Y, Y + Wy), maxY = Math.max(Y + H, Y + Wy + H);
-        ok = Wx > 70 && X > r.left + 2 && X + Wx < r.right - 2 && minY > r.top + 2 && maxY < r.bottom - 2;
+        const x0 = t.x, x1 = t.x + Wx, y0 = Math.min(t.y, t.y + Wy), y1 = Math.max(t.y + H, t.y + Wy + H);
+        const vw = Math.max(0, Math.min(x1, par.clientWidth) - Math.max(x0, 0));
+        const vh = Math.max(0, Math.min(y1, par.clientHeight) - Math.max(y0, 0));
+        // usa a TV quando boa parte dela está à vista (o que passar da tela é cortado)
+        ok = Wx > 60 && vw * vh > 0.45 * (x1 - x0) * (y1 - y0);
         if (ok) {
-          el.style.setProperty("--ch", `${ch}px`);
           el.style.height = `${ch}px`;
-          el.style.transform = `matrix(${t.ax * k},${t.ay * k},0,${t.sc * k},${X},${Y})`;
+          el.style.setProperty("--ch", `${ch}px`);
+          el.style.transform = `matrix(${t.ax * k},${t.ay * k},0,${t.sc * k},${t.x},${t.y})`;
         }
       }
-      el.classList.toggle("on-tv", ok);
+      el.dataset.tv = ok ? "1" : "";
       if (!ok) { el.style.transform = ""; el.style.height = ""; }
     };
     raf = requestAnimationFrame(loop);
@@ -296,15 +298,8 @@ export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, 
   }
 
   const next = music.queue[0];
-  return (
-    <div className={`lazer-player ${small ? "small" : ""}`}>
-      <div className="lp-head">
-        <span>🎵 {music.title || "Tocando"}{live ? "" : ` · ${music.by}`}</span>
-        {onSkip && !live && <button className="lp-skip" onClick={onSkip} title="Pular música" aria-label="Pular música">⏭</button>}
-        <button onClick={onOpen} title="Fila e próxima música">＋ Fila{music.queue.length ? ` (${music.queue.length})` : ""}</button>
-        <button onClick={() => setSmall((s) => !s)} title={small ? "Mostrar vídeo" : "Esconder vídeo"}>{small ? "▢" : "–"}</button>
-      </div>
-      <div className="lp-video" ref={vid}>
+  const videoEl = (
+    <div className={`lp-video${small ? " small" : ""}`} ref={vid}>
       {fallback ? (
         <iframe
           key={videoId + music.startedAt}
@@ -315,7 +310,17 @@ export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, 
       ) : (
         <div className="yt-host" ref={host} />
       )}
+    </div>
+  );
+  return (
+    <div className={`lazer-player ${small ? "small" : ""}`}>
+      <div className="lp-head">
+        <span>🎵 {music.title || "Tocando"}{live ? "" : ` · ${music.by}`}</span>
+        {onSkip && !live && <button className="lp-skip" onClick={onSkip} title="Pular música" aria-label="Pular música">⏭</button>}
+        <button onClick={onOpen} title="Fila e próxima música">＋ Fila{music.queue.length ? ` (${music.queue.length})` : ""}</button>
+        <button onClick={() => setSmall((s) => !s)} title={small ? "Mostrar vídeo" : "Esconder vídeo"}>{small ? "▢" : "–"}</button>
       </div>
+      {portal ? createPortal(videoEl, portal) : videoEl}
       {blocked && !fallback && (
         <button className="primary lp-listen" onClick={listen}>🔊 Toque aqui pra ouvir</button>
       )}

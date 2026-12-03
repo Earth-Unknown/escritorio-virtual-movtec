@@ -1003,6 +1003,8 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .mz-link{display:flex;gap:8px;margin-top:8px}.mz-link input{flex:1;min-width:0}
 .lp-skip{font-size:15px;padding:4px 10px}
 
-/* vídeo passando na TV da Sala de Música */
-.lp-video.on-tv{position:fixed;left:0;top:0;width:640px;overflow:hidden;transform-origin:0 0;pointer-events:none;z-index:2;background:#000}
-.lazer-player .lp-video.on-tv .yt-host,.lazer-player .lp-video.on-tv iframe{position:absolute;left:0;top:calc((var(--ch) - 360px)/2);width:640px;height:360px;aspect-ratio:auto;opacity:1}
+/* vídeo da Sala de Música: no quadradinho (flutuante) ou dentro da TV */
+.lp-video{position:absolute;left:12px;bottom:112px;width:320px;max-width:calc(100% - 24px);z-index:2;background:#000;border-radius:10px;overflow:hidden;pointer-events:auto;box-shadow:0 10px 30px #0009}
+.lp-video.small{opacity:0;height:1px;pointer-events:none}
+.lp-video[data-tv="1"],.lp-video.small[data-tv="1"]{left:0;top:0;bottom:auto;width:640px;max-width:none;border-radius:0;box-shadow:none;transform-origin:0 0;pointer-events:none;opacity:1}
+.lp-video[data-tv="1"] .yt-host,.lp-video[data-tv="1"] iframe{position:absolute;left:0;top:calc((var(--ch) - 360px)/2);width:640px;height:360px;aspect-ratio:auto}
