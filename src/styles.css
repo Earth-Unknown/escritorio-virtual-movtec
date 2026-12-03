@@ -1001,3 +1001,4 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .mz-row em{font-style:normal;font-size:12px;font-weight:700;padding:6px 10px;border-radius:999px;background:#7c5cff;color:#fff;flex:none}
 .mz-n{width:18px;text-align:center;font-size:12px;opacity:.6;flex:none}
 .mz-link{display:flex;gap:8px;margin-top:8px}.mz-link input{flex:1;min-width:0}
+.lp-skip{font-size:15px;padding:4px 10px}

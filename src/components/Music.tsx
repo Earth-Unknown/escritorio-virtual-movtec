@@ -179,8 +179,10 @@ function loadYT(): Promise<YTNamespace> {
 }
 
 /** Player que aparece só pra quem está na Sala de Música, no ponto certo; quando acaba, chama a próxima. */
-export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, onError }: {
+export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, onError, onSkip }: {
   music: MusicState;
+  /** pula pra próxima (da fila ou parecida) */
+  onSkip?: () => void;
   /** rádio ao vivo (sem posição): sempre começa do "agora" */
   live?: boolean;
   onOpen: () => void;
@@ -260,6 +262,7 @@ export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, 
     <div className={`lazer-player ${small ? "small" : ""}`}>
       <div className="lp-head">
         <span>🎵 {music.title || "Tocando"}{live ? "" : ` · ${music.by}`}</span>
+        {onSkip && !live && <button className="lp-skip" onClick={onSkip} title="Pular música" aria-label="Pular música">⏭</button>}
         <button onClick={onOpen} title="Fila e próxima música">＋ Fila{music.queue.length ? ` (${music.queue.length})` : ""}</button>
         <button onClick={() => setSmall((s) => !s)} title={small ? "Mostrar vídeo" : "Esconder vídeo"}>{small ? "▢" : "–"}</button>
       </div>
