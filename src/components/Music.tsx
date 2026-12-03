@@ -71,7 +71,7 @@ export function MusicModal({ music, onAdd, onSkip, onRemove, onStop, onClose }: 
               <div className="mz-meta">
                 <span className="mz-live"><i className="mz-eq"><b /><b /><b /><b /></i> Tocando agora</span>
                 <strong>{music!.title || "Música do YouTube"}</strong>
-                <span className="mz-by">colocada por {music!.by}</span>
+                <span className="mz-by">{music!.by === "Automático" ? "✨ sugestão automática do mesmo artista" : `colocada por ${music!.by}`}</span>
               </div>
               <div className="mz-ctrl">
                 <button onClick={onSkip} title="Pular pra próxima">⏭</button>
@@ -80,7 +80,7 @@ export function MusicModal({ music, onAdd, onSkip, onRemove, onStop, onClose }: 
             </div>
           </div>
         ) : (
-          <div className="mz-radio">📻 <div><b>Rádio lo-fi tocando</b><span>Busque uma música abaixo. Quando acabar, a rádio volta.</span></div></div>
+          <div className="mz-radio">📻 <div><b>Rádio lo-fi tocando</b><span>Busque uma música abaixo. Depois dela, tocam músicas parecidas sozinhas.</span></div></div>
         )}
 
         <div className="mz-search">

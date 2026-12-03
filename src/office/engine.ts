@@ -868,16 +868,47 @@ export class OfficeEngine {
     void this.fetchTitle(id);
     return playingNow ? "playing" : "queued";
   }
-  /** Toca a próxima da fila (ao acabar ou ao pular). Só age se a música atual ainda é a que acabou. */
+  private played: string[] = [];
+  /** Toca a próxima da fila (ao acabar ou ao pular). Sem fila, escolhe uma parecida sozinho (como o YouTube). */
   nextMusic(endedVideoId?: string | null) {
     const cur = this.music;
     if (!cur?.videoId) return;
     if (endedVideoId && endedVideoId !== cur.videoId) return;
+    this.played = [...this.played.filter((v) => v !== cur.videoId), cur.videoId].slice(-25);
     const [next, ...rest] = cur.queue;
     const now = Date.now();
+    if (next) {
+      this.publishMusic({ videoId: next.videoId, title: next.title, startedAt: now, by: next.by, updatedAt: now, queue: rest });
+      return;
+    }
+    void this.autoNext(cur);
+  }
+  /** Sem fila: procura músicas do mesmo artista/estilo e toca a primeira que ainda não passou. */
+  private async autoNext(cur: MusicState) {
+    const clean = (t: string) => t
+      .replace(/\(.*?\)|\[.*?\]/g, " ")
+      .replace(/\|.*$/, " ")
+      .replace(/\b(official|oficial|video|vídeo|clipe|clip|lyrics|letra|ao vivo|live|audio|áudio|hd|4k)\b/gi, " ")
+      .replace(/\s+/g, " ").trim();
+    const title = clean(cur.title || "");
+    const artist = title.includes(" - ") ? title.split(" - ")[0].trim() : "";
+    const query = (artist || title).slice(0, 60);
+    let pick: { id: string; title: string } | null = null;
+    if (query.length >= 2) {
+      try {
+        const r = await fetch(`/api/yt-search?q=${encodeURIComponent(query)}`);
+        if (r.ok) {
+          const items = ((await r.json()) as { items?: { id: string; title: string }[] }).items ?? [];
+          pick = items.find((i) => !this.played.includes(i.id) && i.id !== cur.videoId) ?? null;
+        }
+      } catch { /* sem rede: cai na rádio */ }
+    }
+    const m = this.music;
+    if (!m || m.videoId !== cur.videoId) return; // outra pessoa já escolheu a próxima
+    const now = Date.now();
     this.publishMusic(
-      next
-        ? { videoId: next.videoId, title: next.title, startedAt: now, by: next.by, updatedAt: now, queue: rest }
+      pick
+        ? { videoId: pick.id, title: pick.title.slice(0, 80), startedAt: now, by: "Automático", updatedAt: now, queue: m.queue }
         : { videoId: null, title: "", startedAt: 0, by: this.me.name, updatedAt: now, queue: [] },
     );
   }
