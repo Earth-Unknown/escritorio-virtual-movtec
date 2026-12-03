@@ -14,7 +14,36 @@ export function MusicModal({ music, onAdd, onSkip, onRemove, onStop, onClose }: 
 }) {
   const [url, setUrl] = useState("");
   const [msg, setMsg] = useState("");
+  const [q, setQ] = useState("");
+  const [results, setResults] = useState<{ id: string; title: string; channel: string }[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [noSearch, setNoSearch] = useState(false);
   const playing = !!music?.videoId;
+
+  // busca por nome (espera a pessoa parar de digitar)
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) { setResults([]); setSearching(false); return; }
+    setSearching(true);
+    const ctl = new AbortController();
+    const t = setTimeout(async () => {
+      try {
+        const r = await fetch(`/api/yt-search?q=${encodeURIComponent(term)}`, { signal: ctl.signal });
+        if (r.status === 501 || r.status === 404) { setNoSearch(true); setResults([]); }
+        else if (r.ok) { setNoSearch(false); setResults(((await r.json()) as { items: typeof results }).items ?? []); }
+        else setResults([]);
+      } catch { /* cancelada ou sem rede */ }
+      if (!ctl.signal.aborted) setSearching(false);
+    }, 450);
+    return () => { clearTimeout(t); ctl.abort(); };
+  }, [q]);
+
+  function pick(id: string) {
+    const r = onAdd(`https://www.youtube.com/watch?v=${id}`);
+    if (!r) return setMsg("Não consegui tocar essa. Tente outra.");
+    setMsg(r === "playing" ? "▶ Tocando agora!" : "✅ Entrou na fila!");
+    setQ(""); setResults([]);
+  }
   const queue = music?.queue ?? [];
 
   function add() {
@@ -65,18 +94,40 @@ export function MusicModal({ music, onAdd, onSkip, onRemove, onStop, onClose }: 
 
         <label className="muted-text" style={{ fontSize: 12 }}>{playing ? "Adicionar a próxima" : "Colocar música"}</label>
         <input
-          value={url}
-          inputMode="url"
-          placeholder="https://www.youtube.com/watch?v=…"
-          onChange={(e) => { setUrl(e.target.value); setMsg(""); }}
-          onKeyDown={(e) => e.key === "Enter" && add()}
+          value={q}
+          placeholder="🔎 Buscar música ou artista…"
+          onChange={(e) => { setQ(e.target.value); setMsg(""); }}
         />
-        {msg && <div className={msg.startsWith("Esse") ? "error" : "ok-msg"}>{msg}</div>}
+        {noSearch && <div className="muted-text" style={{ fontSize: 12 }}>A busca ainda não está ativada. Cole um link abaixo.</div>}
+        {searching && <div className="muted-text" style={{ fontSize: 12 }}>Buscando…</div>}
+        {results.length > 0 && (
+          <div className="queue search-results">
+            {results.map((r) => (
+              <button key={r.id} className="q-item search-item" onClick={() => pick(r.id)}>
+                <img src={thumb(r.id)} alt="" />
+                <div className="np-info">
+                  <b>{r.title}</b>
+                  <span className="muted-text">{r.channel}</span>
+                </div>
+                <span className="sr-add">{playing ? "＋ Fila" : "▶"}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {msg && <div className={msg.startsWith("Esse") || msg.startsWith("Não") ? "error" : "ok-msg"}>{msg}</div>}
+        <details className="link-alt" open={noSearch}>
+          <summary>Ou cole um link do YouTube</summary>
+          <input
+            value={url}
+            inputMode="url"
+            placeholder="https://www.youtube.com/watch?v=…"
+            onChange={(e) => { setUrl(e.target.value); setMsg(""); }}
+            onKeyDown={(e) => e.key === "Enter" && add()}
+          />
+          <button className="primary" disabled={!url.trim()} onClick={add}>{playing ? "＋ Pôr na fila" : "▶ Tocar"}</button>
+        </details>
         <div className="modal-actions">
           {playing && <button onClick={() => { onStop(); onClose(); }}>⏹ Parar tudo</button>}
-          <button className="primary" disabled={!url.trim()} onClick={add}>
-            {playing ? "＋ Pôr na fila" : "▶ Tocar"}
-          </button>
         </div>
       </div>
     </div>

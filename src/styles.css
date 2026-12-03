@@ -957,3 +957,10 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .cc-cap{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000}
 .cc-pts{font-size:12px;opacity:.9}.cc-pts b{font-size:16px}
 .game-dock{max-height:76vh;bottom:56px}
+
+.search-results{max-height:36vh;overflow:auto;display:grid;gap:4px}
+.search-item{display:flex;align-items:center;gap:8px;width:100%;padding:6px;border-radius:10px;border:1px solid #ffffff22;background:#ffffff0d;color:inherit;text-align:left;cursor:pointer}
+.search-item img{width:56px;height:42px;object-fit:cover;border-radius:6px;flex:none}
+.search-item .np-info{min-width:0;flex:1}.search-item .np-info b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr-add{flex:none;font-size:12px;padding:4px 8px;border-radius:8px;background:#7c5cff;color:#fff}
+.link-alt{margin-top:6px;font-size:12px}.link-alt input{width:100%;box-sizing:border-box;margin:6px 0}
