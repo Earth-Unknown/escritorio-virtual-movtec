@@ -387,7 +387,7 @@ function ChessMatch({ api, game, first, id, opponent, onEnd }: MatchProps) {
   const mineEaten = eaten(myColor), theirsEaten = eaten(myColor === "w" ? "b" : "w");
   const sum = (a: string[]) => a.reduce((t, k) => t + (PTS[k] ?? 0), 0);
   const lead = sum(mineEaten) - sum(theirsEaten);
-  const glyphs = (list: string[], color: "w" | "b") => list.slice().sort((a, b) => (PTS[b] ?? 0) - (PTS[a] ?? 0)).map((k) => GLYPH[color + k]).join("") || "—";
+  const glyphs = (list: string[], color: "w" | "b") => list.slice().sort((a, b) => (PTS[b] ?? 0) - (PTS[a] ?? 0)).map((k) => GLYPH[color + k]);
   const last = hist[hist.length - 1];
   const files = "abcdefgh";
   const ranks = myColor === "w" ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
@@ -395,21 +395,77 @@ function ChessMatch({ api, game, first, id, opponent, onEnd }: MatchProps) {
   const status = mate ? (turn === myColor ? `Xeque-mate. ${opponent} ganhou.` : "Xeque-mate! Você ganhou! 🎉")
     : draw ? "Empate 🤝"
     : (turn === myColor ? "Sua vez" : `Vez de ${opponent}…`) + (g.inCheck() ? " · xeque!" : "");
+  // último lance: de onde saiu, pra onde foi e o que foi comido
+  const pos = (sq: string) => ({ x: cols.indexOf(sq[0]), y: ranks.indexOf(Number(sq[1])) });
+  const lf = last ? pos(last.from) : null, lt = last ? pos(last.to) : null;
+  const capColor = last ? (last.color === "w" ? "b" : "w") : "w";
+  const NAMES: Record<string, string> = { p: "peão", n: "cavalo", b: "bispo", r: "torre", q: "dama", k: "rei" };
+  const who = last ? (last.color === myColor ? "Você" : opponent) : "";
+  const card = (name: string, color: "w" | "b", eatenList: string[], mineCard: boolean) => {
+    const pts = sum(eatenList), ahead = mineCard ? lead : -lead;
+    const active = !over && turn === color;
+    return (
+      <div className={`chess-card${active ? " active" : ""}`}>
+        <div className="cc-top">
+          <span className={`cc-dot ${color}`} aria-hidden="true" />
+          <b>{name}</b>
+          <span className="cc-side">{color === "w" ? "brancas" : "pretas"}</span>
+          {ahead > 0 && <span className="cc-lead">+{ahead}</span>}
+        </div>
+        <div className="cc-caps" aria-label={`Peças comidas por ${name}`}>
+          {eatenList.length ? glyphs(eatenList, color === "w" ? "b" : "w").map((gl, i) => <span key={i} className="cc-cap">{gl}</span>) : <i>nenhuma ainda</i>}
+        </div>
+        <div className="cc-pts"><b>{pts}</b> pts</div>
+      </div>
+    );
+  };
   return (
     <>
-      <div className="chess-grid">
-        {ranks.flatMap((r) => cols.map((c) => {
-          const sq = (c + r) as Square;
-          const p = g.get(sq);
-          const dark = (files.indexOf(c) + r) % 2 === 1;
-          return (
-            <button key={sq} className={`chess-sq ${dark ? "dark" : "light"}${sel === sq ? " sel" : ""}${targets.has(sq) ? " tgt" : ""}`} onClick={() => tap(sq)}>
-              {p ? <span className={p.color === "w" ? "pw" : "pb"}>{GLYPH[p.color + p.type]}</span> : null}
-            </button>
-          );
-        }))}
+      <div className="chess-cards">
+        {card("Você", myColor, mineEaten, true)}
+        {card(opponent, myColor === "w" ? "b" : "w", theirsEaten, false)}
       </div>
-      <small>Você joga de {myColor === "w" ? "brancas" : "pretas"} · {status}</small>
+      <div className={`chess-last${last?.captured ? " cap" : ""}`} aria-live="polite">
+        {last ? (
+          <>
+            <b>{who}</b> moveu {GLYPH[last.color + last.piece]} {last.from} → {last.to}
+            {last.captured && <> e <b>comeu</b> {GLYPH[capColor + last.captured]} {NAMES[last.captured]}!</>}
+            {last.promotion && <> · promoveu a {NAMES[last.promotion]}</>}
+          </>
+        ) : "Nenhum lance ainda. Brancas começam."}
+      </div>
+      <div className="chess-wrap">
+        <div className="chess-grid">
+          {ranks.flatMap((r) => cols.map((c) => {
+            const sq = (c + r) as Square;
+            const p = g.get(sq);
+            const dark = (files.indexOf(c) + r) % 2 === 1;
+            const isFrom = last?.from === sq, isTo = last?.to === sq;
+            return (
+              <button key={sq} className={`chess-sq ${dark ? "dark" : "light"}${sel === sq ? " sel" : ""}${targets.has(sq) ? " tgt" : ""}${isFrom ? " from" : ""}${isTo ? (last?.captured ? " to cap" : " to") : ""}`} onClick={() => tap(sq)}>
+                {isTo && last?.captured && <span key={"g" + hist.length} className={`ghost ${capColor === "w" ? "pw" : "pb"}`}>{GLYPH[capColor + last.captured]}</span>}
+                {p ? (
+                  <span key={isTo ? "m" + hist.length : sq} className={`${p.color === "w" ? "pw" : "pb"}${isTo && lf && lt ? " moved" : ""}`}
+                    style={isTo && lf && lt ? ({ "--dx": lf.x - lt.x, "--dy": lf.y - lt.y } as React.CSSProperties) : undefined}>{GLYPH[p.color + p.type]}</span>
+                ) : null}
+              </button>
+            );
+          }))}
+        </div>
+        {lf && lt && (() => {
+          const col = last?.captured ? "#ef4444" : "#f59e0b";
+          const x1 = lf.x + .5, y1 = lf.y + .5, x2 = lt.x + .5, y2 = lt.y + .5;
+          const len = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+          const hx = x2 - ux * .12, hy = y2 - uy * .12, bx = hx - ux * .42, by = hy - uy * .42, nx = -uy * .24, ny = ux * .24;
+          return (
+            <svg className="chess-arrow" viewBox="0 0 8 8" aria-hidden="true">
+              <line x1={x1} y1={y1} x2={bx} y2={by} stroke={col} strokeWidth=".17" strokeLinecap="round" opacity=".85" />
+              <polygon points={`${hx},${hy} ${bx + nx},${by + ny} ${bx - nx},${by - ny}`} fill={col} opacity=".9" />
+            </svg>
+          );
+        })()}
+      </div>
+      <small>Você joga de {myColor === "w" ? "brancas" : "pretas"} · {status}{last ? ` · ${Math.ceil(hist.length / 2)}º lance` : ""}</small>
       {error && <small role="alert">{error}</small>}
       {promotion && !over && game?.status !== "left" && (
         <div className="pong-menu" role="group" aria-label="Promoção do peão">
@@ -422,14 +478,6 @@ function ChessMatch({ api, game, first, id, opponent, onEnd }: MatchProps) {
           <button onClick={() => setPromotion(null)}>Cancelar</button>
         </div>
       )}
-      <div className="chess-score">
-        <div><b>Você comeu</b> <span className="cap">{glyphs(mineEaten, myColor === "w" ? "b" : "w")}</span> <em>{sum(mineEaten)} pts</em></div>
-        <div><b>{opponent} comeu</b> <span className="cap">{glyphs(theirsEaten, myColor)}</span> <em>{sum(theirsEaten)} pts</em></div>
-        <small>
-          {lead > 0 ? `Você está ${lead} ponto${lead > 1 ? "s" : ""} na frente` : lead < 0 ? `${opponent} está ${-lead} ponto${lead < -1 ? "s" : ""} na frente` : "Material igual"}
-          {" · "}{Math.ceil(hist.length / 2)} lance{hist.length > 2 ? "s" : ""}{last ? ` · último: ${last.san}` : ""}
-        </small>
-      </div>
     </>
   );
 }
