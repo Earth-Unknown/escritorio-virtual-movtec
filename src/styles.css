@@ -1002,3 +1002,7 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .mz-n{width:18px;text-align:center;font-size:12px;opacity:.6;flex:none}
 .mz-link{display:flex;gap:8px;margin-top:8px}.mz-link input{flex:1;min-width:0}
 .lp-skip{font-size:15px;padding:4px 10px}
+
+/* vídeo passando na TV da Sala de Música */
+.lp-video.on-tv{position:fixed;left:0;top:0;width:640px;overflow:hidden;transform-origin:0 0;pointer-events:none;z-index:2;background:#000}
+.lazer-player .lp-video.on-tv .yt-host,.lazer-player .lp-video.on-tv iframe{position:absolute;left:0;top:calc((var(--ch) - 360px)/2);width:640px;height:360px;aspect-ratio:auto;opacity:1}

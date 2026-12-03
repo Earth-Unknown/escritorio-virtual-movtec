@@ -445,6 +445,7 @@ export function Office({ session }: { session: MediaSession }) {
       {ui.zoneId === "musica" && (ui.music?.videoId ? (
         <LazerPlayer music={ui.music} onOpen={() => setMusicOpen(true)}
           onSkip={() => engine()?.nextMusic()}
+          getTv={() => engine()?.tvPlacement() ?? null}
           onEnded={(vid) => engine()?.nextMusic(vid)}
           onDuration={(vid, sec) => engine()?.setMusicDuration(vid, sec)} />
       ) : (

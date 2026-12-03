@@ -351,6 +351,17 @@ export class OfficeScene {
     return slices;
   }
 
+  /** Onde a área da tela de uma TV está na tela do celular/PC (para colocar o vídeo do YouTube por cima, no mesmo ângulo da parede). */
+  tvPlacement(id: string) {
+    if (this.topDown) return null;
+    const s = this.screens.find((k) => k.id === id);
+    if (!s) return null;
+    const ax = COS, ay = SIN * FLOOR_PITCH, sc = this.scale;
+    const base = this.project({ x: s.x, y: s.y + s.h });
+    const w = s.w - 6, h = s.h - 6;
+    return { x: base.x + sc * ax * 3, y: base.y + sc * (ay * 3 + (s.y + 3 - 13 - (s.y + s.h))), ax: sc * ax, ay: sc * ay, sc, w, h };
+  }
+
   private paintScreen(s: SceneScreen) {
     const { ctx } = this;
     if (s.kind !== "mural") ctx.translate(0,-13);

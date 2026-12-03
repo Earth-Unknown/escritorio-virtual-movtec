@@ -2243,6 +2243,9 @@ export class OfficeEngine {
     });
   }
 
+  /** posição da TV da Sala de Música na tela (pra sobrepor o vídeo) */
+  tvPlacement() { return this.scene.tvPlacement("lazer"); }
+
   private drawLazer() {
     const m = this.music;
     const thumb = m?.videoId ? this.image(`https://i.ytimg.com/vi/${m.videoId}/hqdefault.jpg`, true, () => this.drawLazer()) : null;

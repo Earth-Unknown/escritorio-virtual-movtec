@@ -179,7 +179,7 @@ function loadYT(): Promise<YTNamespace> {
 }
 
 /** Player que aparece só pra quem está na Sala de Música, no ponto certo; quando acaba, chama a próxima. */
-export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, onError, onSkip }: {
+export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, onError, onSkip, getTv }: {
   music: MusicState;
   /** pula pra próxima (da fila ou parecida) */
   onSkip?: () => void;
@@ -189,6 +189,8 @@ export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, 
   onEnded: (videoId: string) => void;
   onDuration?: (videoId: string, seconds: number) => void;
   onError?: () => void;
+  /** posição da TV na tela; quando a TV está à vista, o vídeo passa nela em vez de ficar no quadradinho */
+  getTv?: () => { x: number; y: number; ax: number; ay: number; sc: number; w: number; h: number } | null;
 }) {
   const [small, setSmall] = useState(false);
   const [fallback, setFallback] = useState(false);
@@ -196,6 +198,9 @@ export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, 
   const [blocked, setBlocked] = useState(false);
   const playingRef = useRef(false);
   const host = useRef<HTMLDivElement>(null);
+  const vid = useRef<HTMLDivElement>(null);
+  const tvRef = useRef(getTv);
+  tvRef.current = getTv;
   const player = useRef<YTPlayer | null>(null);
   const endedRef = useRef(onEnded);
   endedRef.current = onEnded;
@@ -249,6 +254,39 @@ export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, 
 
   useEffect(() => () => player.current?.destroy(), []);
 
+  // vídeo na TV: acompanha a câmera e o ângulo da parede
+  useEffect(() => {
+    if (live) return;
+    const CW = 640;
+    let raf = 0;
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      const el = vid.current;
+      if (!el) return;
+      const t = tvRef.current?.();
+      const cv = document.querySelector(".stage canvas") as HTMLCanvasElement | null;
+      const r = cv?.getBoundingClientRect();
+      let ok = false;
+      if (t && r) {
+        const k = t.w / CW, ch = CW * t.h / t.w;
+        const X = r.left + t.x, Y = r.top + t.y;
+        const Wx = t.w * t.ax, Wy = t.w * t.ay, H = t.h * t.sc;
+        // só usa a TV se ela estiver inteira à vista e grande o bastante pra valer a pena
+        const minY = Math.min(Y, Y + Wy), maxY = Math.max(Y + H, Y + Wy + H);
+        ok = Wx > 70 && X > r.left + 2 && X + Wx < r.right - 2 && minY > r.top + 2 && maxY < r.bottom - 2;
+        if (ok) {
+          el.style.setProperty("--ch", `${ch}px`);
+          el.style.height = `${ch}px`;
+          el.style.transform = `matrix(${t.ax * k},${t.ay * k},0,${t.sc * k},${X},${Y})`;
+        }
+      }
+      el.classList.toggle("on-tv", ok);
+      if (!ok) { el.style.transform = ""; el.style.height = ""; }
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [live]);
+
   function listen() {
     const p = player.current;
     if (p) { p.unMute(); p.playVideo(); }
@@ -266,6 +304,7 @@ export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, 
         <button onClick={onOpen} title="Fila e próxima música">＋ Fila{music.queue.length ? ` (${music.queue.length})` : ""}</button>
         <button onClick={() => setSmall((s) => !s)} title={small ? "Mostrar vídeo" : "Esconder vídeo"}>{small ? "▢" : "–"}</button>
       </div>
+      <div className="lp-video" ref={vid}>
       {fallback ? (
         <iframe
           key={videoId + music.startedAt}
@@ -276,6 +315,7 @@ export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, 
       ) : (
         <div className="yt-host" ref={host} />
       )}
+      </div>
       {blocked && !fallback && (
         <button className="primary lp-listen" onClick={listen}>🔊 Toque aqui pra ouvir</button>
       )}
