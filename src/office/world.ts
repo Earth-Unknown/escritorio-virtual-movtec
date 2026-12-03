@@ -45,7 +45,7 @@ export const SCREENS: WallScreen[] = [
   { id: "helpdesk", kind: "team", x: 7.2, w: 3, wallRow: 15 },
   { id: "infra", kind: "team", x: 12.5, w: 3, wallRow: 15 },
   { id: "marketing", kind: "team", x: 30, w: 2.6, wallRow: 15 },
-  { id: "lazer", kind: "lazer", x: 45, w: 7, wallRow: 0 },
+  { id: "lazer", kind: "lazer", x: 46.2, w: 4.6, wallRow: 0 },
   { id: "pong", kind: "pong", x: 49.3, w: 2.6, wallRow: 11 },
   { id: "sdr", kind: "team", x: 58, w: 3.2, wallRow: 0 },
 ];
@@ -224,7 +224,7 @@ export const zoneById = (id: string) => ZONES.find((z) => z.id === id);
 export type FurnKind =
   | "desk" | "chair" | "plant" | "bigPlant" | "shelf" | "sofa" | "coffeeTable" | "meetingTable"
   | "counter" | "fridge" | "cafeTable" | "cooler" | "tv" | "whiteboard" | "rug" | "lamp" | "cabinet"
-  | "server" | "beanbag" | "poster" | "pingpong" | "arcade" | "gameTable";
+  | "server" | "beanbag" | "poster" | "pingpong" | "arcade" | "gameTable" | "speaker";
 
 export interface Furn {
   kind: FurnKind;
@@ -369,6 +369,8 @@ add("pingpong", 46, 16, 4, 2);
 add("arcade", 51, 15);
 add("arcade", 52, 19);
 add("bigPlant", 44, 1);
+add("speaker", 45, 1);
+add("speaker", 51, 1);
 add("bigPlant", 52, 1);
 add("bigPlant", 44, 26);
 add("bigPlant", 52, 26);

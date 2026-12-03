@@ -155,10 +155,10 @@ export function solidFurniture(ctx:Ctx,f:Furn,w:number,d:number,executive:boolea
   if(["meetingTable","coffeeTable","cafeTable","pingpong","gameTable"].includes(f.kind)) {
     table(ctx,f,w,d,executive); return;
   }
-  const server=f.kind==="server", fridge=f.kind==="fridge", arcade=f.kind==="arcade", cooler=f.kind==="cooler";
-  const hw=Math.min(w*.44,server?18:fridge?15:arcade?14:cooler?9:w/2), hd=Math.min(d*.43,12);
-  const h=server?62:fridge?67:arcade?39:cooler?29:24;
-  const shell=finish(server||arcade?"#3c4856":fridge||cooler?"#c1c4c1":"#a07c59");
+  const server=f.kind==="server", fridge=f.kind==="fridge", arcade=f.kind==="arcade", cooler=f.kind==="cooler", speaker=f.kind==="speaker";
+  const hw=Math.min(w*.44,server?18:fridge?15:arcade?14:cooler?9:speaker?11:w/2), hd=Math.min(d*.43,12);
+  const h=server?62:fridge?67:arcade?39:cooler?29:speaker?72:24;
+  const shell=finish(speaker?"#1d1a38":server||arcade?"#3c4856":fridge||cooler?"#c1c4c1":"#a07c59");
   block(ctx,-hw+1,-hd+1,hw*2-2,hd*2-2,0,2,...finish("#54565a"));
   block(ctx,-hw,-hd,hw*2,hd*2,2,h,...shell);
   ctx.save();
@@ -176,6 +176,13 @@ export function solidFurniture(ctx:Ctx,f:Furn,w:number,d:number,executive:boolea
     ctx.transform(1,-drop/width,0,1,0,0);
     ctx.drawImage(facade,-left,-upper);
     ctx.restore();
+  } else if(speaker) {
+    const cx=hw, rw=2*hw;
+    for(const [cy,r] of [[h*.2,rw*.2],[h*.52,rw*.36],[h*.84,rw*.24]] as const) {
+      ctx.fillStyle="#0a0818"; ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle="#7c5cff"; ctx.lineWidth=1.2; ctx.stroke();
+      ctx.fillStyle="#4b3a9e"; ctx.beginPath(); ctx.arc(cx,cy,r*.4,0,Math.PI*2); ctx.fill();
+    }
   } else if(server) {
     for(let y=3;y<h-4;y+=6) {
       mark(ctx,"#262e37",2,y,2*hw-4,5);

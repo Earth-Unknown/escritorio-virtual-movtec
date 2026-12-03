@@ -2250,47 +2250,12 @@ export class OfficeEngine {
       ctx.fillStyle = "#0b0b12";
       ctx.fillRect(0, 0, w, h);
       if (thumb) {
-        // palco: parte de cima da tela. A capa entra inteira (sem cortar) e as laterais vazias viram torres de som.
-        const g0 = ctx.createLinearGradient(0, 0, w, h * 0.72);
-        g0.addColorStop(0, "#1b1240");
-        g0.addColorStop(1, "#3b1d6e");
-        ctx.fillStyle = g0;
-        ctx.fillRect(0, 0, w, h * 0.72);
-        // o miniatura do YouTube é 4:3 com tarja preta em cima e embaixo: usa só a faixa 16:9 do meio
+        // a capa preenche a TV inteira (o miniatura do YouTube é 4:3 com tarja preta em cima e embaixo: usa só a faixa 16:9 do meio)
         const sh = thumb.width * 9 / 16;
         const sy = (thumb.height - sh) / 2;
-        const maxH = h * 0.66, maxW = w * 0.86;
-        const k = Math.min(maxW / thumb.width, maxH / sh);
-        const iw = thumb.width * k, ih = sh * k;
-        const ix = (w - iw) / 2, iy = h * 0.03;
-        ctx.drawImage(thumb, 0, sy, thumb.width, sh, ix, iy, iw, ih);
-        ctx.strokeStyle = "#ffffff55";
-        ctx.lineWidth = Math.max(1, h * 0.006);
-        ctx.strokeRect(ix, iy, iw, ih);
-        const side = ix;
-        if (side > h * 0.07) {
-          const tw = Math.min(side - h * 0.03, h * 0.22);
-          const th = h * 0.64;
-          const ty = h * 0.04;
-          for (const tx of [(side - tw) / 2, w - side + (side - tw) / 2]) {
-            ctx.fillStyle = "#14102b";
-            ctx.beginPath();
-            ctx.roundRect(tx, ty, tw, th, tw * 0.12);
-            ctx.fill();
-            ctx.strokeStyle = "#7c5cff";
-            ctx.lineWidth = Math.max(1, h * 0.005);
-            ctx.stroke();
-            for (const [cy, r] of [[ty + th * 0.2, tw * 0.26], [ty + th * 0.55, tw * 0.4], [ty + th * 0.86, tw * 0.22]] as const) {
-              const cx = tx + tw / 2;
-              ctx.fillStyle = "#0a0818";
-              ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-              ctx.strokeStyle = "#9a85ff";
-              ctx.stroke();
-              ctx.fillStyle = "#7c5cff";
-              ctx.beginPath(); ctx.arc(cx, cy, r * 0.38, 0, Math.PI * 2); ctx.fill();
-            }
-          }
-        }
+        const k = Math.max(w / thumb.width, h / sh);
+        const cw = w / k, ch = h / k;
+        ctx.drawImage(thumb, (thumb.width - cw) / 2, sy + (sh - ch) / 2, cw, ch, 0, 0, w, h);
       } else {
         const g = ctx.createLinearGradient(0, 0, w, h);
         g.addColorStop(0, "#7c3aed");

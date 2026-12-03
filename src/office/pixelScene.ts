@@ -49,7 +49,7 @@ export class OfficeScene {
   private light = makeRoomLight();
   private decors = new Map(DESKS.map(d => [d.id, defaultDecor(d)]));
   private screens = [
-    ...SCREENS.map(s => makeScreen(s.id, "screen", s.x * TILE, s.w * TILE, (s.wallRow + 1) * TILE + 1, s.w > 4 ? 43 : 32)),
+    ...SCREENS.map(s => makeScreen(s.id, "screen", s.x * TILE, s.w * TILE, (s.wallRow + 1) * TILE + 1, s.id === "lazer" ? 64 : s.w > 4 ? 43 : 32)),
     ...BOARDS.map(b => makeScreen("board:" + b.id, "board", b.x * TILE, b.w * TILE, (b.wallRow + 1) * TILE + 1, 42)),
     ...MURALS.map(m => makeScreen("mural:" + m.id, "mural", m.x * TILE, m.w * TILE, m.z * TILE, 59)),
   ];
@@ -439,7 +439,7 @@ export class OfficeScene {
           side ? 6 : f.w*TILE*.43, side ? f.h*TILE*.45 : 6);
         continue;
       }
-      if (["desk","sofa","meetingTable","cafeTable","coffeeTable","gameTable","pingpong","fridge","server","cabinet","arcade"].includes(f.kind)) {
+      if (["desk","sofa","meetingTable","cafeTable","coffeeTable","gameTable","pingpong","fridge","server","cabinet","arcade","speaker"].includes(f.kind)) {
         const x=f.x*TILE+3, y=f.y*TILE+3, width=f.w*TILE-6, span=f.h*TILE-6;
         ctx.fillStyle="#27304225";
         ctx.beginPath();
