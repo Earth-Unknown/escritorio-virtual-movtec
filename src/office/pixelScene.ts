@@ -443,7 +443,7 @@ export class OfficeScene {
     }
     for (const id of this.seatTransitions.keys()) if (!seated.has(id)) this.seatTransitions.delete(id);
     for (const f of furniture) {
-      const small = ["chair", "plant", "bigPlant", "lamp"].includes(f.kind);
+      const small = ["chair", "plant", "bigPlant", "lamp", "cone"].includes(f.kind);
       if (f.kind==="shelf") {
         const side=f.facing==="right";
         shadow(f.x*TILE+(side ? 10 : f.w*TILE/2), f.y*TILE+(side ? f.h*TILE/2 : 11),
@@ -462,7 +462,7 @@ export class OfficeScene {
         ctx.closePath(); ctx.fill();
         continue;
       }
-      if (f.kind !== "poster") shadow((f.x + f.w / 2) * TILE, depth(f) - (f.kind==="chair" ? f.h*TILE/2 : 8),
+      if (f.kind !== "poster" && f.kind !== "tape") shadow((f.x + f.w / 2) * TILE, depth(f) - (f.kind==="chair" ? f.h*TILE/2 : 8),
         small ? 10 : f.w * TILE * .38, small ? 5 : 9, f.solid);
     }
     const positions = new Map(this.avatars.map(a => {

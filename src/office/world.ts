@@ -224,7 +224,7 @@ export const zoneById = (id: string) => ZONES.find((z) => z.id === id);
 export type FurnKind =
   | "desk" | "chair" | "plant" | "bigPlant" | "shelf" | "sofa" | "coffeeTable" | "meetingTable"
   | "counter" | "fridge" | "cafeTable" | "cooler" | "tv" | "whiteboard" | "rug" | "lamp" | "cabinet"
-  | "server" | "beanbag" | "poster" | "pingpong" | "arcade" | "gameTable" | "speaker";
+  | "server" | "beanbag" | "poster" | "pingpong" | "arcade" | "gameTable" | "speaker" | "tape" | "cone";
 
 export interface Furn {
   kind: FurnKind;
@@ -277,6 +277,11 @@ add("chair", 7, 7, 1, 1, false, { facing: "left", seatStyle: "conference" });
 add("plant", 8, 4);
 add("bigPlant", 1, 9);
 add("lamp", 8, 9);
+// obra na sala: faixas zebradas e cones
+add("tape", 3, 10, 3, 1, false);
+add("tape", 4, 1.5, 1, 3.5, false);
+add("tape", 1, 6, 3, 1, false);
+for (const [cx, cy] of [[2.7, 9.5], [6, 9.5], [1, 5.5], [7, 1.5], [4.6, 5.4]] as const) add("cone", cx, cy, 1, 1, false);
 
 // Processos — 2
 desk(11, 3, "#f59e0b", "dual");

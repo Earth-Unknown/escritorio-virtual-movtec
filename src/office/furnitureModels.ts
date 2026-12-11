@@ -139,6 +139,31 @@ function table(ctx: Ctx, f:Furn,w:number,d:number,executive:boolean) {
 }
 
 export function solidFurniture(ctx:Ctx,f:Furn,w:number,d:number,executive:boolean,backOnly=false) {
+  if(f.kind==="cone") {
+    block(ctx,-6,-6,12,12,0,2,...finish("#2d2f33"));
+    block(ctx,-4.5,-4.5,9,9,2,4,...finish("#f2661d"));
+    block(ctx,-3.5,-3.5,7,7,6,3,...finish("#f4f4ee"));
+    block(ctx,-2.5,-2.5,5,5,9,4,...finish("#f2661d"));
+    block(ctx,-1.5,-1.5,3,3,13,2,...finish("#f2661d"));
+    return;
+  }
+  if(f.kind==="tape") {
+    // faixa zebrada esticada entre dois postes
+    const horiz=f.w>=f.h, len=(horiz?w:d)-8, start=-len/2;
+    const pole=[finish("#44474f")] as const;
+    for(const e of [-len/2,len/2]) {
+      if(horiz) block(ctx,e-1.5,-1.5,3,3,0,27,...pole[0]); else block(ctx,-1.5,e-1.5,3,3,0,27,...pole[0]);
+    }
+    const seg=5;
+    for(const z of [15,22]) {
+      for(let i=0,pos=0;pos<len;i++,pos+=seg) {
+        const l=Math.min(seg,len-pos);
+        const col=finish(i%2?"#1c1c1c":"#f7c600");
+        if(horiz) block(ctx,start+pos,-.6,l,1.2,z,3.2,...col); else block(ctx,-.6,start+pos,1.2,l,z,3.2,...col);
+      }
+    }
+    return;
+  }
   if(f.kind==="sofa") {
     const hw=w/2-2, hd=d/2-2, cloth=finish(f.color || "#aa7361");
     const back=()=>block(ctx,-hw,f.facing==="up"?hd-4:-hd,hw*2,5,9,17,...cloth);
