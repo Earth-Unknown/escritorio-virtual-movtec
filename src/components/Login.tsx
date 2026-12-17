@@ -3,6 +3,7 @@ import { TEAMS } from "../config";
 import { normalizeLook } from "../office/look";
 import type { MediaSession, Profile } from "../office/types";
 import { AvatarEditor } from "./AvatarEditor";
+import { authAtivo, salvarPerfilNuvem } from "../auth";
 
 export const PROFILE_KEY = "movtec-perfil";
 
@@ -19,10 +20,11 @@ export function savedProfile(): Profile {
 
 export function saveProfile(p: Profile) {
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); } catch { /* privado */ }
+  if (authAtivo) void salvarPerfilNuvem(p);
 }
 
-export function Login({ onEnter }: { onEnter: (s: MediaSession) => void }) {
-  const [profile, setProfile] = useState<Profile>(savedProfile);
+export function Login({ onEnter, inicial }: { onEnter: (s: MediaSession) => void; inicial?: Partial<Profile> }) {
+  const [profile, setProfile] = useState<Profile>(() => ({ ...savedProfile(), ...inicial }));
   const [entering, setEntering] = useState(false);
   const name = profile.name.trim();
 
