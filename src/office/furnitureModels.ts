@@ -77,8 +77,55 @@ export function chairModel(ctx: Ctx, facing: Dir, style: ChairKind | "cafe" | "c
   if(positive) back();
 }
 
+/** Mesa fixa do Onboarding: faixa com o nome do treinamento e 4 notebooks já montados. */
+function onboardingTop(ctx: Ctx, f:Furn, hw:number, hd:number, h:number) {
+  const accent=f.color||"#4d7cf6";
+  const label=(f.id||"").includes("-gem-") ? "GEMINI ENTERPRISE" : "WORKSPACE";
+  topDetail(ctx,0,0,h+3,()=>{
+    mark(ctx,"#00000026",-hw*.66,-2.6,hw*1.32,6);
+    mark(ctx,accent,-hw*.66,-3.4,hw*1.32,6);
+    mark(ctx,"#ffffff55",-hw*.66,-3.4,hw*1.32,.8);
+    ctx.fillStyle="#ffffff"; ctx.font="bold 4.4px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.fillText(label,0,-.3,hw*1.26);
+    for(const side of [-1,1]) for(const lx of [-hw*.5,hw*.5]) mark(ctx,"#00000020",lx-5.5,side*hd*.62-3,11,7);
+  });
+  for(const side of [-1,1]) for(const lx of [-hw*.5,hw*.5]) {
+    const by=side*hd*.62, ly=by-side*3.2;
+    block(ctx,lx-5,by-3,10,6,h+3,1.3,...finish("#cfd4da"));
+    block(ctx,lx-3,by-1.8,6,3,h+4.3,.4,...finish("#9aa1aa"));
+    block(ctx,lx-5,ly-.7,10,1.4,h+4.3,6.4,...finish("#2a2e36"));
+    block(ctx,lx-3.8,ly-.5,7.6,1,h+5.6,4,...finish(accent));
+  }
+}
+
+function trophy(ctx: Ctx, f:Furn) {
+  const gold=finish("#f0bd48"), steel=finish("#c7ccd4"), dark=finish("#2c313b");
+  const z=39;
+  ctx.save();
+  ctx.translate(-7,0); // fica em cima da prateleira, não no meio do tile
+  if(f.id==="cup") {
+    block(ctx,-3.5,-3.5,7,7,z,2,...dark);
+    block(ctx,-1,-1,2,2,z+2,4,...gold);
+    block(ctx,-3.5,-3.5,7,7,z+6,5,...gold);
+    block(ctx,-4.5,-1,1,2,z+7,3,...gold); block(ctx,3.5,-1,1,2,z+7,3,...gold);
+  } else if(f.id==="totem") {
+    // pilha de blocos coloridos (peça de mesa), nas cores da parceria
+    const cols=["#3d6fe0","#e0463b","#f4b82e","#2f9c5a"];
+    block(ctx,-4,-4,8,8,z,1.5,...steel);
+    cols.forEach((c,i)=>block(ctx,-3+(i%2)*.8,-3,6,6,z+1.5+i*3.2,3,...finish(c)));
+  } else {
+    // placa "Partner Premier": painel escuro com aro colorido
+    block(ctx,-5.5,-3,11,5,z,1.6,...steel);
+    block(ctx,-5,-.8,10,1.6,z+1.6,11,...dark);
+    const cols=["#3d6fe0","#e0463b","#f4b82e","#2f9c5a"];
+    cols.forEach((c,i)=>block(ctx,-3.6+i*1.9,.9,1.6,.5,z+6.5,1.6,...finish(c)));
+    block(ctx,-3.8,.9,7.6,.5,z+3,1.4,...finish("#9fd8ff"));
+  }
+  ctx.restore();
+}
+
 function table(ctx: Ctx, f:Furn,w:number,d:number,executive:boolean) {
-  const pong=f.kind==="pingpong", meeting=f.kind==="meetingTable", coffee=f.kind==="coffeeTable"||f.kind==="gameTable";
+  const pong=f.kind==="pingpong", meeting=f.kind==="meetingTable", coffee=f.kind==="coffeeTable"||f.kind==="gameTable", onb=f.kind==="onbTable";
   const h=coffee ? 16 : 27;
   const wood=executive ? "#a07050" : "#be936d";
   const top=finish(pong ? "#388880" : wood);
@@ -94,6 +141,7 @@ function table(ctx: Ctx, f:Furn,w:number,d:number,executive:boolean) {
     return;
   }
   block(ctx,-hw,-hd,2*hw,2*hd,h,3,...top);
+  if(onb) { onboardingTop(ctx,f,hw,hd,h); return; }
   topDetail(ctx,0,0,h+3,()=>{
     if(pong) {
       for(const y of [-hd+1,0,hd-2]) mark(ctx,"#eee7cb",-hw+1,y,2*hw-2,1);
@@ -164,6 +212,16 @@ export function solidFurniture(ctx:Ctx,f:Furn,w:number,d:number,executive:boolea
     }
     return;
   }
+  if(f.kind==="trophy") { trophy(ctx,f); return; }
+  if(f.kind==="mic") {
+    // pedestal de karaokê: base redonda, haste e microfone
+    block(ctx,-7,-7,14,14,0,2,...finish("#2b2f38"));
+    block(ctx,-1,-1,2,2,2,36,...finish("#aeb4bd"));
+    block(ctx,-2.5,-2.5,5,5,38,3,...finish("#2b2f38"));
+    block(ctx,-2.2,-2.2,4.4,4.4,41,5,...finish("#d9534f"));
+    block(ctx,-4,-1.5,8,3,32,1.5,...finish("#aeb4bd"));
+    return;
+  }
   if(f.kind==="sofa") {
     const hw=w/2-2, hd=d/2-2, cloth=finish(f.color || "#aa7361");
     const back=()=>block(ctx,-hw,f.facing==="up"?hd-4:-hd,hw*2,5,9,17,...cloth);
@@ -177,7 +235,7 @@ export function solidFurniture(ctx:Ctx,f:Furn,w:number,d:number,executive:boolea
     if(f.facing==="up") back();
     return;
   }
-  if(["meetingTable","coffeeTable","cafeTable","pingpong","gameTable"].includes(f.kind)) {
+  if(["meetingTable","coffeeTable","cafeTable","pingpong","gameTable","onbTable"].includes(f.kind)) {
     table(ctx,f,w,d,executive); return;
   }
   const server=f.kind==="server", fridge=f.kind==="fridge", arcade=f.kind==="arcade", cooler=f.kind==="cooler", speaker=f.kind==="speaker";

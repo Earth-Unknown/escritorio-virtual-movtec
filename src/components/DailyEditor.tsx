@@ -6,10 +6,13 @@ interface Props {
   daily: DailyConfig;
   onSave: (d: { title: string; time: string; url: string }) => void;
   onClose: () => void;
+  /** textos quando usado pra outra sala (ex.: Onboarding) */
+  heading?: string;
+  hint?: string;
 }
 
 /** Editar título, horário e link do Meet da Daily (vale pra todo mundo, em tempo real). */
-export function DailyEditor({ daily, onSave, onClose }: Props) {
+export function DailyEditor({ daily, onSave, onClose, heading = "🎥 Daily da equipe", hint = "O link fica visível pra todo mundo no telão da Sala de Reunião e no botão do topo." }: Props) {
   const [title, setTitle] = useState(daily.title);
   const [time, setTime] = useState(daily.time);
   const [url, setUrl] = useState(daily.url);
@@ -19,8 +22,8 @@ export function DailyEditor({ daily, onSave, onClose }: Props) {
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h3>🎥 Daily da equipe</h3>
-        <p className="muted-text">O link fica visível pra todo mundo no telão da Sala de Reunião e no botão do topo.</p>
+        <h3>{heading}</h3>
+        <p className="muted-text">{hint}</p>
         <label>Nome da reunião</label>
         <input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} placeholder="Daily Movtec" />
         <label>Horário</label>

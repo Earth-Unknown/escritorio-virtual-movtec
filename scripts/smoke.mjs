@@ -23,5 +23,8 @@ for(const target of [sdr.door.inside,garden,{x:95.5*TILE,y:13.5*TILE},{x:98.5*TI
  const path=findPath(SPAWN,target);assert(path.length>0,"path to "+JSON.stringify(target));let p=SPAWN;for(const q of path){assert(clearSegment(p,q),"unsafe segment");p=q;}assert(Math.hypot(p.x-target.x,p.y-target.y)<1,"target unreachable");
 }
 const seat=SEATS.find(s=>s.furniture.deskId==="mesa-55-3");assert(seat);assert(seatApproaches(seat,SPAWN).length>0);
-const count=DESKS.length;assert(activateExtraDesk("mesa-flex-0"));assert.equal(DESKS.length,count+1);assert(!activateExtraDesk("mesa-flex-0"));assert(extraDeskIds().includes("mesa-flex-0"));assert(isBlocked(56*TILE,17.5*TILE));
-console.log("Smoke tests: chess, map, collisions, routes, seats and extra desks passed.");
+assert.equal(zoneById("onboarding").name,"Sala de Onboarding");assert(!activateExtraDesk("mesa-flex-0"));assert.equal(extraDeskIds().length,0);
+assert(isBlocked(56.5*TILE,18.5*TILE),"mesa do onboarding é sólida");assert(!isBlocked(59.5*TILE,18.5*TILE),"corredor entre as mesas livre");assert(SEATS.filter(s=>s.furniture.kind==="sofa"&&zoneAt({x:s.cx,y:s.cy}).id==="helpdesk").length===5,"sofás do HelpDesk: 2+3 lugares");
+const onbSeats=SEATS.filter(s=>zoneAt({x:s.cx,y:s.cy}).id==="onboarding"&&s.furniture.kind==="chair");assert.equal(onbSeats.length,16,"16 cadeiras nas 4 mesas");
+const onbPath=findPath(SPAWN,world.zoneById("onboarding").door.inside);assert(onbPath.length>0,"caminho até a sala de onboarding");
+console.log("Smoke tests: chess, map, collisions, routes, seats and onboarding room passed.");

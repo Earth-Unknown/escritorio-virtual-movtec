@@ -134,6 +134,8 @@ export interface OfficeUiState {
   zoneId: string;
   overview: boolean;
   daily: DailyConfig;
+  /** Meet da Sala de Onboarding */
+  onb: DailyConfig;
   myTeam: TeamId;
   myUid: string;
   music: MusicState | null;

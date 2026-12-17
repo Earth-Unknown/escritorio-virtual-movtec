@@ -4,7 +4,7 @@ import { validWork, type WorkInfo } from "./work";
 import { rideSpeed } from "./mobility";
 import { openTransport, type Transport } from "./transport";
 import {
-  ACCESS_TTL_MS, DEFAULT_DAILY, ICE_SERVERS, TEAMS, isMasterTeam, teamName,
+  ACCESS_TTL_MS, DEFAULT_DAILY, DEFAULT_ONBOARDING, ICE_SERVERS, TEAMS, isMasterTeam, teamName,
   type TeamId,
 } from "../config";
 import { CAFE_DURATION, cafeItem, playCafeSound, type CafeItem } from "./cafe";
@@ -38,6 +38,7 @@ const POS_KEY = "movtec-pos";
 const CHAT_KEY = "movtec-chat";
 const GROUPS_KEY = "movtec-grupos";
 const DAILY_KEY = "movtec-daily";
+const ONB_KEY = "movtec-onboarding-meet";
 const TVS_KEY = "movtec-tvs";
 const BOARDS_KEY = "movtec-boards";
 const MUSIC_KEY = "movtec-music";
@@ -118,6 +119,7 @@ export class OfficeEngine {
 
   // estado compartilhado
   private daily: DailyConfig = { ...DEFAULT_DAILY, updatedAt: 0 };
+  private onb: DailyConfig = { ...DEFAULT_ONBOARDING, updatedAt: 0 };
   private tvs: Record<string, TvState> = {};
   private boards: Record<string, BoardState> = {};
   private music: MusicState | null = null;
@@ -222,6 +224,8 @@ export class OfficeEngine {
     this.chat = load<ChatMessage[]>(CHAT_KEY, []).slice(-100);
     const d = load<DailyConfig | null>(DAILY_KEY, null);
     if (d && typeof d.title === "string" && (!d.url || isSafeUrl(d.url))) this.daily = d;
+    const ob = load<DailyConfig | null>(ONB_KEY, null);
+    if (ob && typeof ob.title === "string" && (!ob.url || isSafeUrl(ob.url))) this.onb = ob;
     this.tvs = load<Record<string, TvState>>(TVS_KEY, {});
     this.boards = load<Record<string, BoardState>>(BOARDS_KEY, {});
     this.music = load<MusicState | null>(MUSIC_KEY, null);
@@ -762,6 +766,20 @@ export class OfficeEngine {
     this.emitUi();
   }
 
+  // ---------------- Meet da Sala de Onboarding (vale pra todos, como a Daily)
+  setOnboarding(d: { title: string; time: string; url: string }) {
+    const url = d.url.trim();
+    if (url && !isSafeUrl(url)) return false;
+    this.onb = {
+      title: d.title.trim().slice(0, 60) || DEFAULT_ONBOARDING.title, time: d.time.trim().slice(0, 40),
+      url: url.slice(0, 300), updatedAt: Date.now(), updatedBy: this.me.name,
+    };
+    save(ONB_KEY, this.onb);
+    this.broadcast("onb-meet", this.onb);
+    this.emitUi();
+    return true;
+  }
+
   // ---------------- Daily
   setDaily(d: { title: string; time: string; url: string }) {
     const url = d.url.trim();
@@ -1162,6 +1180,7 @@ export class OfficeEngine {
       const leader = this.presenceIds.find((id) => id !== from);
       if (leader !== this.myId) return;
       if (this.daily.updatedAt > 0) this.broadcast("daily", this.daily);
+      if (this.onb.updatedAt > 0) this.broadcast("onb-meet", this.onb);
       if (this.music) this.broadcast("music", this.music);
       for (const tv of Object.values(this.tvs)) this.broadcast("tv", tv);
       for (const [boardId, b] of Object.entries(this.boards)) this.broadcast("board-sync", { boardId, ...b });
@@ -1181,6 +1200,19 @@ export class OfficeEngine {
         const dc = cleanDecor(x);
         if (dc) this.applyDecor(dc);
       }
+    });
+
+    on("onb-meet", (payload) => {
+      const d = payload as DailyConfig;
+      if (typeof d?.title !== "string" || typeof d.updatedAt !== "number") return;
+      if (d.url && !isSafeUrl(d.url)) return;
+      if (d.updatedAt <= this.onb.updatedAt) return;
+      this.onb = {
+        title: d.title.slice(0, 60), time: String(d.time ?? "").slice(0, 40), url: (d.url ?? "").slice(0, 300),
+        updatedAt: d.updatedAt, updatedBy: d.updatedBy ? String(d.updatedBy).slice(0, 40) : undefined,
+      };
+      save(ONB_KEY, this.onb);
+      this.emitUi();
     });
 
     on("daily", (payload) => {
@@ -2441,7 +2473,7 @@ export class OfficeEngine {
       cafeOpen: this.cafeOpen, cafeFridge: this.cafeFridge, cafeSound: this.cafeSound, runMode: this.runMode, ride:this.me.ride,
       zone: meZone.name, inPrivate: !!meZone.private, status: this.me.status, mood: this.me.mood, work: this.me.work,
       muted: this.me.muted, hasMic: !!this.session.stream, needTap: this.needTap,
-      zoneId: meZone.id, overview: this.overview, daily: this.daily, myTeam: this.me.team, myUid: this.myUid,
+      zoneId: meZone.id, overview: this.overview, daily: this.daily, onb: this.onb, myTeam: this.me.team, myUid: this.myUid,
       music: this.music, tvInfo, mural: this.mural.items,
       freeCam: !!this.camFree,
       myDesk: (() => { const id = this.myDeskId(); return id ? this.decorOf(id) : null; })(),

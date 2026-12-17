@@ -25,6 +25,7 @@ export const ACCESS_TTL_MS = 60 * 60 * 1000;
 
 /** Daily padrão (o link é editado dentro do escritório e compartilhado em tempo real). */
 export const DEFAULT_DAILY = { title: "Daily Movtec", time: "", url: "" };
+export const DEFAULT_ONBOARDING = { title: "Onboarding Movtec", time: "", url: "" };
 
 // TURN próprio (opcional): defina VITE_TURN_URLS (separadas por vírgula), VITE_TURN_USER e VITE_TURN_CRED.
 const env = import.meta.env as Record<string, string | undefined>;

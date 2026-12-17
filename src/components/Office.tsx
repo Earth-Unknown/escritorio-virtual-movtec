@@ -1,7 +1,7 @@
 import { MOODS } from "../office/mood";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { OfficeEngine } from "../office/engine";
-import { DEFAULT_DAILY, TEAMS } from "../config";
+import { DEFAULT_DAILY, DEFAULT_ONBOARDING, TEAMS } from "../config";
 import { BOARDS, zoneById } from "../office/world";
 import type { GardenAction, Seed } from "../office/garden";
 import { MusicModal, LazerPlayer } from "./Music";
@@ -33,7 +33,7 @@ import { StatusMenu } from "./StatusMenu";
 const INITIAL_UI: OfficeUiState = {
   online: 1, reconnecting: false, people: [], groups: [], myUid: "", zone: "", inPrivate: false,
   status: "disponivel", muted: true, hasMic: false, needTap: false,
-  zoneId: "", overview: false, daily: { ...DEFAULT_DAILY, updatedAt: 0 },
+  zoneId: "", overview: false, daily: { ...DEFAULT_DAILY, updatedAt: 0 }, onb: { ...DEFAULT_ONBOARDING, updatedAt: 0 },
   myTeam: TEAMS[0].id, music: null, tvInfo: {}, mural: [], freeCam: false, myDesk: null, deskOwners: {},
 };
 
@@ -80,6 +80,7 @@ export function Office({ session }: { session: MediaSession }) {
   const [unread, setUnread] = useState(0);
   const [showHint, setShowHint] = useState(true);
   const [editDaily, setEditDaily] = useState(false);
+  const [editOnb, setEditOnb] = useState(false);
   const [knock, setKnock] = useState<KnockPrompt | null>(null);
   const [editLook, setEditLook] = useState<Profile | null>(null);
   const profileRef = useRef<Profile>(session.profile);
@@ -339,6 +340,21 @@ export function Office({ session }: { session: MediaSession }) {
             </div>
           )}
 
+          {ui.zoneId === "onboarding" && !knock && (
+            <div className="daily-card">
+              <div className="daily-info">
+                <b>🎓 {ui.onb.title}</b>
+                <span className="muted-text">{ui.onb.time || "Sala de Onboarding"}</span>
+              </div>
+              {ui.onb.url ? (
+                <a className="daily-join" href={ui.onb.url} target="_blank" rel="noopener noreferrer" onClick={goMeet}>Entrar no Meet</a>
+              ) : (
+                <button className="primary" onClick={() => setEditOnb(true)}>Adicionar link</button>
+              )}
+              <button className="ghost" onClick={() => setEditOnb(true)} title="Editar Meet do Onboarding">✏️</button>
+            </div>
+          )}
+
           <div className="zoom">
             <button onClick={() => engine()?.zoomBy(1.2)} title="Aproximar">＋</button>
             <button onClick={() => engine()?.zoomBy(1 / 1.2)} title="Afastar">－</button>
@@ -555,6 +571,16 @@ export function Office({ session }: { session: MediaSession }) {
       )}
 
       {workOpen && <WorkEditor work={ui.work} onSave={(w) => engine()?.setWork(w)} onClose={() => setWorkOpen(false)} />}
+
+      {editOnb && (
+        <DailyEditor
+          daily={ui.onb}
+          heading="🎓 Meet do Onboarding"
+          hint="O link do Meet fica visível pra todo mundo na Sala de Onboarding."
+          onSave={(d) => engine()?.setOnboarding(d)}
+          onClose={() => setEditOnb(false)}
+        />
+      )}
 
       {editDaily && (
         <DailyEditor daily={ui.daily} onSave={(d) => engine()?.setDaily(d)} onClose={() => setEditDaily(false)} />

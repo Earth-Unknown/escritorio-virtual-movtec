@@ -10,7 +10,8 @@ import { paintDesk } from "./deskSprite";
 import { gardenSprites, paintWateredSoil, paintGarden } from "./garden";
 import { xmasActive, xmasSnow, xmasDrawables } from "./christmas";
 import type { Avatar, Point } from "./types";
-import { layoutVersion, BOARDS, DESKS, FURNITURE, HUG_DURATION, MURALS, SCREENS, SEATS, SPACES, TILE, WORLD_H, WORLD_W, ZONES, zoneOfTile,
+import { paintFrameArt } from "./onboardingArt";
+import { layoutVersion, BOARDS, FRAMES, DESKS, FURNITURE, HUG_DURATION, MURALS, SCREENS, SEATS, SPACES, TILE, WORLD_H, WORLD_W, ZONES, zoneOfTile,
   type DeskInfo, type Furn, type Seat } from "./world";
 
 export type AvatarState = Pick<Avatar, "id" | "x" | "y" | "dir" | "sitting" | "moving" | "look" | "name" |
@@ -23,9 +24,10 @@ type ScenePick =
   | { kind: "seat"; seat: Seat }
   | ({ kind: "floor" } & Point);
 type Bounds = { x: number; y: number; w: number; h: number };
-type SceneScreen = Bounds & { id: string; kind: "screen" | "board" | "mural"; texture: HTMLCanvasElement };
+type SceneScreen = Bounds & { id: string; kind: "screen" | "board" | "mural" | "frame"; texture: HTMLCanvasElement };
 const inside = (p: Point, b: Bounds) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
 const depth = (f: Furn) => (f.y + f.h) * TILE;
+const sliced = (f: Furn) => f.kind === "meetingTable" || f.kind === "cafeTable" || f.kind === "onbTable";
 type Plane = "front" | "east" | "south";
 const CHAIR_HEIGHT = 35;
 const SOFA_HEIGHT = 48;
@@ -45,13 +47,14 @@ function makeScreen(id: string, kind: SceneScreen["kind"], x: number, w: number,
 export class OfficeScene {
   private ctx: CanvasRenderingContext2D;
   private floor = makeRoomFloor();
-  private walls = makeWallFaces(ZONES, [...SCREENS, ...BOARDS]);
+  private walls = makeWallFaces(ZONES, [...SCREENS, ...BOARDS, ...FRAMES]);
   private light = makeRoomLight();
   private decors = new Map(DESKS.map(d => [d.id, defaultDecor(d)]));
   private screens = [
     ...SCREENS.map(s => makeScreen(s.id, "screen", s.x * TILE, s.w * TILE, (s.wallRow + 1) * TILE + 1, s.id === "lazer" ? 64 : s.w > 4 ? 43 : 32)),
     ...BOARDS.map(b => makeScreen("board:" + b.id, "board", b.x * TILE, b.w * TILE, (b.wallRow + 1) * TILE + 1, 42)),
     ...MURALS.map(m => makeScreen("mural:" + m.id, "mural", m.x * TILE, m.w * TILE, m.z * TILE, 59)),
+    ...FRAMES.map(fr => { const s = makeScreen("frame:" + fr.id, "frame", fr.x * TILE, fr.w * TILE, (fr.wallRow + 1) * TILE + 1, 30); paintFrameArt(s.texture, fr.art); return s; }),
   ];
   private avatars: AvatarState[] = [];
   private seatTransitions = new Map<string,{seat: Seat; started: number}>();
@@ -81,7 +84,7 @@ export class OfficeScene {
       element.textContent = zone.name;
       this.overlay.append(element);
       this.labels.push({ element, space, point: { x: (zone.x0 + zone.x1 + 1) * TILE / 2,
-        y: (space ? zone.y1 + 1.45 : zone.id === "daily" ? 2.12 : zone.y0 + .8) * TILE } });
+        y: (space ? (zone as { labelY?: number }).labelY ?? zone.y1 + 1.45 : zone.id === "daily" ? 2.12 : zone.y0 + .8) * TILE } });
     }
   }
 
@@ -160,7 +163,7 @@ export class OfficeScene {
     if(this.topDown){
       const person=[...this.avatars].reverse().find(a=>Math.hypot(a.x-p.x,a.y-p.y)<18);if(person)return {kind:"avatar",id:person.id};
       const seat=SEATS.find(s=>Math.hypot(s.cx-p.x,s.cy-p.y)<15);if(seat)return {kind:"seat",seat};
-      const screen=this.screens.find(s=>Math.abs(s.x+s.w/2-p.x)<s.w/2&&Math.abs(s.y+s.h-p.y)<12);if(screen)return {kind:screen.kind,id:screen.id.split(":").pop()!};
+      const screen=this.screens.find(s=>s.kind!=="frame"&&Math.abs(s.x+s.w/2-p.x)<s.w/2&&Math.abs(s.y+s.h-p.y)<12);if(screen&&screen.kind!=="frame")return {kind:screen.kind,id:screen.id.split(":").pop()!};
       return inside(p,{x:0,y:0,w:WORLD_W,h:WORLD_H})?{kind:"floor",...p}:null;
     }
     for (const a of [...this.avatars].reverse()) {
@@ -168,6 +171,7 @@ export class OfficeScene {
         return { kind: "avatar", id: a.id };
     }
     for (const s of this.screens) {
+      if (s.kind === "frame") continue;
       if (this.hits({x:sx,y:sy+(s.kind==="mural" ? 0 : 13*this.scale)},s.x+s.w/2,s.y+s.h,s.w,s.h,"east")) return { kind: s.kind, id: s.id.split(":").pop()! };
     }
     for (const f of [...furniture].reverse()) {
@@ -365,6 +369,13 @@ export class OfficeScene {
   private paintScreen(s: SceneScreen) {
     const { ctx } = this;
     if (s.kind !== "mural") ctx.translate(0,-13);
+    if (s.kind === "frame") {
+      rectangle(ctx, "#00000030", s.x - 1, s.y - 1, s.w + 5, s.h + 5);
+      rectangle(ctx, "#3a2e26", s.x - 3, s.y - 3, s.w + 6, s.h + 6);
+      rectangle(ctx, "#8d6e55", s.x - 3, s.y - 3, s.w + 6, 1);
+      ctx.drawImage(s.texture, s.x, s.y, s.w, s.h);
+      return;
+    }
     const frame = s.kind === "board" ? "whiteboard" : s.kind === "mural" ? "mural" : "tv";
     const image = sprite(frame);
     if (image) ctx.drawImage(image, s.x - 3, s.y - 3, s.w + 6, s.h + (s.kind === "mural" ? 12 : 6));
@@ -450,7 +461,7 @@ export class OfficeScene {
           side ? 6 : f.w*TILE*.43, side ? f.h*TILE*.45 : 6);
         continue;
       }
-      if (["desk","sofa","meetingTable","cafeTable","coffeeTable","gameTable","pingpong","fridge","server","cabinet","arcade","speaker"].includes(f.kind)) {
+      if (["desk","sofa","meetingTable","cafeTable","onbTable","coffeeTable","gameTable","pingpong","fridge","server","cabinet","arcade","speaker"].includes(f.kind)) {
         const x=f.x*TILE+3, y=f.y*TILE+3, width=f.w*TILE-6, span=f.h*TILE-6;
         ctx.fillStyle="#27304225";
         ctx.beginPath();
@@ -462,7 +473,7 @@ export class OfficeScene {
         ctx.closePath(); ctx.fill();
         continue;
       }
-      if (f.kind !== "poster" && f.kind !== "tape") shadow((f.x + f.w / 2) * TILE, depth(f) - (f.kind==="chair" ? f.h*TILE/2 : 8),
+      if (f.kind !== "poster" && f.kind !== "tape" && f.kind !== "trophy") shadow((f.x + f.w / 2) * TILE, depth(f) - (f.kind==="chair" ? f.h*TILE/2 : 8),
         small ? 10 : f.w * TILE * .38, small ? 5 : 9, f.solid);
     }
     const positions = new Map(this.avatars.map(a => {
@@ -520,8 +531,8 @@ export class OfficeScene {
           ctx.restore();
         },
       })),
-      ...furniture.filter(f=>f.kind==="meetingTable" || f.kind==="cafeTable").flatMap(f=>this.tableSlices(f)),
-      ...furniture.filter(f=>f.kind!=="meetingTable" && f.kind!=="cafeTable").map(f => {
+      ...furniture.filter(f=>sliced(f)).flatMap(f=>this.tableSlices(f)),
+      ...furniture.filter(f=>!sliced(f)).map(f => {
         const x=(f.x+f.w/2)*TILE, y=depth(f);
         return { x, anchor:y, plane:"front",
           order:f.kind==="chair" || f.kind==="sofa" ? viewDepth(x,y-f.h*TILE/2)-1 : viewDepth(x,y-f.h*TILE/2),

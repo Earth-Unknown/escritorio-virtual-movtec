@@ -48,6 +48,7 @@ export const SCREENS: WallScreen[] = [
   { id: "lazer", kind: "lazer", x: 46.2, w: 4.6, wallRow: 0 },
   { id: "pong", kind: "pong", x: 49.3, w: 2.6, wallRow: 11 },
   { id: "sdr", kind: "team", x: 58, w: 3.2, wallRow: 0 },
+  { id: "onboarding", kind: "team", x: 60.35, w: 3, wallRow: 15 },
 ];
 
 /** Quadros brancos colaborativos (na face sul da parede). */
@@ -55,6 +56,13 @@ export const BOARDS = [
   { id: "chefes", x: 6.6, w: 1.95, wallRow: 0, name: "Quadro da Sala dos Chefes" },
   { id: "daily", x: 28.5, w: 3, wallRow: 0, name: "Quadro da Daily" },
   { id: "processos", x: 10.5, w: 4, wallRow: 0, name: "Quadro de Processos" },
+  { id: "onboarding", x: 55.55, w: 2.1, wallRow: 15, name: "Quadro do Onboarding" },
+];
+
+/** Quadros decorativos de parede (só enfeite, não clicam). */
+export const FRAMES = [
+  { id: "gem-a", x: 54.25, w: 1.1, wallRow: 15, art: "dark" as const },
+  { id: "gem-b", x: 63.55, w: 1.1, wallRow: 15, art: "light" as const },
 ];
 
 /** Mural de cortiça de pé (links e recados), no lado direito da Sala do HelpDesk. Em tiles. */
@@ -183,7 +191,7 @@ export const ZONES: Zone[] = [
   { id: "musica", name: "Sala de Música", x0: 44, y0: 1, x1: 52, y1: 10, silent: true },
   { id: "lazer", name: "Sala de Lazer", x0: 44, y0: 15, x1: 52, y1: 26 },
   { id: "sdr", name: "Sala SDR", team: "sdr", x0: 54, y0: 1, x1: 64, y1: 10, private: true, door: door(58,12,10) },
-  { id: "flex", name: "Espaço de expansão", x0: 54, y0: 16, x1: 64, y1: 26, door: door(58,14,16) },
+  { id: "onboarding", name: "Sala de Onboarding", x0: 54, y0: 16, x1: 64, y1: 26, door: door(58,14,16) },
   { id: "jardim", name: "Praça e jardim", x0: 69, y0: 1, x1: 90, y1: 30 },
   { id: "jardim-sul", name: "Jardim dos Ipês", x0: 1, y0: 28, x1: 90, y1: 36 },
   { id:"pomar",name:"Bosque das Cerejeiras",x0:91,y0:1,x1:101,y1:36 },
@@ -198,6 +206,8 @@ export interface DeskSpace {
   y0: number;
   x1: number;
   y1: number;
+  /** onde fica o nome (em tiles); padrão: logo abaixo da área */
+  labelY?: number;
 }
 export const SPACES: DeskSpace[] = [
   { id: "m-chefes", name: "Mesa dos Chefes", x0: 1, y0: 2, x1: 8, y1: 4 },
@@ -207,6 +217,10 @@ export const SPACES: DeskSpace[] = [
   { id: "m-infra", name: "Mesa de Infra", x0: 12, y0: 17, x1: 19, y1: 23 },
   { id: "m-marketing", name: "Mesa de Marketing", x0: 25, y0: 17, x1: 32, y1: 19 },
   { id:"m-sdr",name:"Estações SDR",x0:54,y0:2,x1:64,y1:5 },
+  { id:"m-onb-gem-1",name:"Onboarding Gemini Enterprise",x0:55,y0:17,x1:57,y1:19,labelY:18.5 },
+  { id:"m-onb-gem-2",name:"Onboarding Gemini Enterprise",x0:61,y0:17,x1:63,y1:19,labelY:18.5 },
+  { id:"m-onb-ws-1",name:"Onboarding Workspace",x0:55,y0:21,x1:57,y1:23,labelY:22.5 },
+  { id:"m-onb-ws-2",name:"Onboarding Workspace",x0:61,y0:21,x1:63,y1:23,labelY:22.5 },
 ];
 export function spaceAt(p: Point): DeskSpace | null {
   const tx = Math.floor(p.x / TILE), ty = Math.floor(p.y / TILE);
@@ -224,7 +238,7 @@ export const zoneById = (id: string) => ZONES.find((z) => z.id === id);
 export type FurnKind =
   | "desk" | "chair" | "plant" | "bigPlant" | "shelf" | "sofa" | "coffeeTable" | "meetingTable"
   | "counter" | "fridge" | "cafeTable" | "cooler" | "tv" | "whiteboard" | "rug" | "lamp" | "cabinet"
-  | "server" | "beanbag" | "poster" | "pingpong" | "arcade" | "gameTable" | "speaker" | "tape" | "cone";
+  | "server" | "beanbag" | "poster" | "pingpong" | "arcade" | "gameTable" | "speaker" | "tape" | "cone" | "onbTable" | "trophy" | "mic";
 
 export interface Furn {
   kind: FurnKind;
@@ -321,6 +335,8 @@ desk(4, 22, "#3b82f6", "headset");
 add("shelf", 1, 22, 1, 2, true, { facing: "right" });
 add("poster", 8, 20, 3, 1, true, { mural: "mural" }); // pés do mural (só colisão; o mural é desenhado à parte)
 add("sofa", 2, 24, 2, 1, true, { color: "#7aa6c9", facing: "up" }); // sofá de 2 lugares do HelpDesk
+add("sofa", 8, 17.2, 3, 1, true, { color: "#7aa6c9", facing: "up" }); // sofá de 3 lugares de frente pra TV
+add("mic", 7, 16, 1, 1, true); // karaokê: pedestal com microfone
 add("plant", 1, 16);
 add("bigPlant", 10, 26);
 add("plant", 1, 26);
@@ -396,7 +412,32 @@ desk(55,3,"#3b82f6","headset"); desk(58,3,"#14b8a6","headset"); desk(61,3,"#f59e
 add("shelf",54,6,1,2,true,{facing:"right"}); add("plant",64,1);
 add("sofa",60,8,3,1,true,{color:"#a69b86",facing:"up"});
 add("coffeeTable",61,6,2,1); add("plant",54,10);
-add("plant",54,16); add("shelf",64,23,1,2,true,{facing:"right"});
+// Sala de Onboarding: 4 mesas fixas (sem dono) com 4 notebooks e 4 cadeiras cada.
+{
+  const tables: [string, number, number, string][] = [
+    ["onb-gem-1", 55, 18, "#4d7cf6"], ["onb-gem-2", 61, 18, "#4d7cf6"],
+    ["onb-ws-1", 55, 22, "#1fa97a"], ["onb-ws-2", 61, 22, "#1fa97a"],
+  ];
+  for (const [id, x, y, color] of tables) {
+    add("onbTable", x, y, 3, 1, true, { id, color });
+    for (const cx of [x + 0.25, x + 1.75]) {
+      add("chair", cx, y - 1, 1, 1, false, { facing: "down", seatStyle: "conference" });
+      add("chair", cx, y + 1, 1, 1, false, { facing: "up", seatStyle: "conference" });
+    }
+  }
+  // prateleiras com troféus nas duas paredes laterais
+  for (const [sx, sy] of [[54, 17], [54, 21], [64.5, 17], [64.5, 21]] as const) {
+    add("shelf", sx, sy, 1, 2, true, { facing: "right" });
+    add("trophy", sx, sy, 1, 1, false, { id: "plaque" });
+    add("trophy", sx, sy + 1, 1, 1, false, { id: sy === 17 ? "cup" : "totem" });
+  }
+  add("rug", 55, 24.55, 9, 2.2, false, { color: "#365766" });
+  add("sofa", 55, 25, 2, 1, true, { color: "#4d7cf6", facing: "up" });
+  add("sofa", 62, 25, 2, 1, true, { color: "#1fa97a", facing: "up" });
+  add("coffeeTable", 58.5, 25, 2, 1);
+  add("plant", 54, 16); add("plant", 64, 16); add("bigPlant", 54, 26); add("bigPlant", 64, 26);
+  add("lamp", 57.3, 25.2);
+}
 /** Mesas de trabalho (cada pessoa pode pegar uma da sua equipe e decorar). */
 export interface DeskInfo {
   id: string;
@@ -606,7 +647,8 @@ export function isNear(a: Point, b: Point): boolean {
 
 /** Slots livres da sala de expansão. A ativação é monotônica e idempotente, sem sobrepor salas. */
 const EXTRA_KEY="movtec-expansion-v1";
-export const EXTRA_SLOTS=Array.from({length:9},(_,i)=>({id:"mesa-flex-"+i,x:55+(i%3)*3,y:17+Math.floor(i/3)*3}));
+// A sala virou a Sala de Onboarding (mesas fixas): não há mais mesas de expansão.
+export const EXTRA_SLOTS:{id:string;x:number;y:number}[]=[];
 const enabledSlots=new Set<string>();
 export const extraDeskIds=()=>[...enabledSlots].sort();
 export function activateExtraDesk(id:string):boolean {
