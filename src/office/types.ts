@@ -74,6 +74,7 @@ export interface Avatar extends Point {
 
 /** Outra pessoa: (x, y) é a posição desenhada, (tx, ty) a última recebida. */
 export interface RemoteAvatar extends Avatar {
+  uid?: string;
   hasPos: boolean;
   tx: number;
   ty: number;
@@ -272,6 +273,7 @@ export interface AvatarClick {
 }
 
 export interface MediaSession {
+  uid?: string;
   profile: Profile;
   stream: MediaStream | null;
   audioCtx: AudioContext | null;
@@ -289,6 +291,8 @@ export interface PosPayload {
 }
 
 export interface PresenceMeta {
+  /** identidade estável da pessoa (conta Google); vale entre atualizações da página */
+  uid?: string;
   name: string;
   look: Look;
   team: TeamId;

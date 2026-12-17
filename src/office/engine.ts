@@ -36,6 +36,7 @@ const WAVE_MS = 3500;
 const ZOOM_MIN = 0.5, ZOOM_MAX = 2.5;
 const POS_KEY = "movtec-pos";
 const CHAT_KEY = "movtec-chat";
+const GROUPS_KEY = "movtec-grupos";
 const DAILY_KEY = "movtec-daily";
 const TVS_KEY = "movtec-tvs";
 const BOARDS_KEY = "movtec-boards";
@@ -101,6 +102,8 @@ function save(key: string, value: unknown) {
  */
 export class OfficeEngine {
   readonly myId = officeId();
+  /** identidade estável (conta Google) usada nos grupos; sem login, cai no id da sessão */
+  private myUid: string;
   private me: Avatar;
   private others = new Map<string, RemoteAvatar>();
   private voice: VoiceMesh;
@@ -186,6 +189,8 @@ export class OfficeEngine {
   ) {
     if (typeof location !== "undefined" && location.search.includes("debug")) (window as unknown as { __eng: unknown }).__eng = this;
     const { profile, stream, audioCtx } = session;
+    this.myUid = session.uid ?? this.myId;
+    for (const g of load<ChatGroup[]>(GROUPS_KEY, [])) if (Array.isArray(g?.members) && g.members.includes(this.myUid)) this.groups.set(g.id, g);
     const localTrack = stream?.getAudioTracks()[0] ?? null;
     this.me = {
       id: this.myId, name: profile.name, look: normalizeLook(profile.look), team: profile.team, status: "disponivel",
@@ -622,20 +627,38 @@ export class OfficeEngine {
 
   // ---------------- grupos de conversa
   private groups = new Map<string, ChatGroup>();
+  private saveGroups() { save(GROUPS_KEY, [...this.groups.values()]); }
+  private uidOf(id: string) { return this.others.get(id)?.uid ?? id; }
+  private nameOfUid(uid: string) {
+    if (uid === this.myUid) return "você";
+    for (const o of this.others.values()) if ((o.uid ?? o.id) === uid) return o.name;
+    return "alguém";
+  }
+  private groupNote(g: ChatGroup, by: string) {
+    const names = g.members.map((u) => this.nameOfUid(u)).join(", ");
+    this.addChat({ id: officeId(), fromId: "", fromName: "Grupo", text: `👥 ${by} criou o grupo “${g.name}” com: ${names}`, scope: "group", gid: g.id, gname: g.name, ts: Date.now(), mine: false });
+  }
   createGroup(name: string, ids: string[]): string | null {
-    const members = [...new Set([this.myId, ...ids.filter((i) => this.others.has(i))])];
+    const members = [...new Set([this.myUid, ...ids.filter((i) => this.others.has(i)).map((i) => this.uidOf(i))])];
     if (members.length < 2) return null;
     const g: ChatGroup = { id: officeId(), name: name.trim().slice(0, 30) || "Grupo", members, by: this.me.name };
     this.groups.set(g.id, g);
+    this.saveGroups();
     this.broadcast("chat-group", g);
+    this.groupNote(g, "Você");
     this.emitUi();
     return g.id;
   }
-  leaveGroup(gid: string) { this.groups.delete(gid); this.emitUi(); }
+  leaveGroup(gid: string) { this.groups.delete(gid); this.saveGroups(); this.emitUi(); }
   private learnGroup(g: ChatGroup, announce: boolean) {
-    if (!Array.isArray(g?.members) || !g.members.includes(this.myId) || this.groups.has(g.id)) return;
-    this.groups.set(g.id, { id: String(g.id), name: String(g.name).slice(0, 30), members: g.members.map(String), by: String(g.by ?? "") });
-    if (announce) this.notify({ id: officeId(), kind: "info", fromId: "", title: `${g.by} criou o grupo “${g.name}”` });
+    if (!Array.isArray(g?.members) || !g.members.includes(this.myUid) || this.groups.has(g.id)) return;
+    const ng: ChatGroup = { id: String(g.id), name: String(g.name).slice(0, 30), members: g.members.map(String), by: String(g.by ?? "") };
+    this.groups.set(ng.id, ng);
+    this.saveGroups();
+    if (announce) {
+      this.groupNote(ng, ng.by);
+      this.notify({ id: officeId(), kind: "dm", fromId: "", title: `${ng.by} adicionou você ao grupo “${ng.name}”` });
+    }
     this.emitUi();
   }
 
@@ -645,7 +668,7 @@ export class OfficeEngine {
     let to: string[] = [];
     let toName: string | undefined;
     const grp = scope === "group" && gid ? this.groups.get(gid) : undefined;
-    if (scope === "group") { if (!grp) return; to = grp.members.filter((i) => i !== this.myId); }
+    if (scope === "group") { if (!grp) return; to = grp.members.filter((i) => i !== this.myUid); }
     if (scope === "nearby") to = [...this.others].filter(([, o]) => o.hasPos && isNear(this.me, { x: o.tx, y: o.ty })).map(([id]) => id);
     if (scope === "dm" && dmId) {
       to = [dmId];
@@ -1028,7 +1051,7 @@ export class OfficeEngine {
         const meta = cleanMeta(state[id]);
         if (!meta) continue; // versão antiga ou dado inválido
         const o = this.others.get(id) ?? this.newRemote(id, meta);
-        Object.assign(o, { name: meta.name, look: meta.look, team: meta.team, status: meta.status, mood: meta.mood, work: meta.work, muted: meta.muted });
+        Object.assign(o, { uid: meta.uid, name: meta.name, look: meta.look, team: meta.team, status: meta.status, mood: meta.mood, work: meta.work, muted: meta.muted });
         this.others.set(id, o);
         const pending = this.pendingPos.get(id);
         if (pending) { this.applyPos(o, pending); this.pendingPos.delete(id); }
@@ -1373,7 +1396,7 @@ export class OfficeEngine {
 
     on("chat", (payload) => {
       const m = payload as ChatPayload;
-      if (m.scope !== "all" && !m.to.includes(this.myId)) return;
+      if (m.scope === "group" ? !m.to.includes(this.myUid) : m.scope !== "all" && !m.to.includes(this.myId)) return;
       if (m.scope === "group" && m.gid && m.members) this.learnGroup({ id: m.gid, name: m.gname ?? "Grupo", members: m.members, by: m.fromName }, false);
       this.addChat({ ...m, mine: false });
       const from = this.others.get(m.fromId);
@@ -1426,7 +1449,7 @@ export class OfficeEngine {
 
   private newRemote(id: string, meta: PresenceMeta): RemoteAvatar {
     return {
-      id, name: meta.name, look: meta.look, team: meta.team, status: meta.status, mood: meta.mood, work: meta.work, muted: meta.muted,
+      id, uid: meta.uid, name: meta.name, look: meta.look, team: meta.team, status: meta.status, mood: meta.mood, work: meta.work, muted: meta.muted,
       x: 0, y: 0, tx: 0, ty: 0, hasPos: false, speaking: false, dir: "down", moving: false,
       bubble: null, waveUntil: 0, sitting: false,
     };
@@ -1434,7 +1457,7 @@ export class OfficeEngine {
 
   private trackPresence() {
     const meta: PresenceMeta = {
-      name: this.me.name, look: this.me.look, team: this.me.team, status: this.me.status, mood: this.me.mood, work: this.me.work, muted: this.me.muted,
+      uid: this.myUid, name: this.me.name, look: this.me.look, team: this.me.team, status: this.me.status, mood: this.me.mood, work: this.me.work, muted: this.me.muted,
     };
     return this.tr?.track(meta);
   }
@@ -2401,6 +2424,7 @@ function cleanMeta(m: unknown): PresenceMeta | null {
   if (!meta || typeof meta.name !== "string" || !meta.look || typeof meta.look !== "object") return null;
   for (const k of LOOK_KEYS) if (!Number.isInteger(meta.look[k])) return null;
   return {
+    uid: typeof meta.uid === "string" ? meta.uid.slice(0, 64) : undefined,
     name: meta.name.slice(0, 20),
     look: normalizeLook(meta.look),
     team: (TEAM_IDS.includes(meta.team as string) ? meta.team : "helpdesk") as TeamId,

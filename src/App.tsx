@@ -8,7 +8,7 @@ import type { MediaSession, Profile } from "./office/types";
 
 type Fase = "carregando" | "entrar" | "login" | "erro";
 
-function novaSessao(profile: Profile): MediaSession {
+function novaSessao(profile: Profile, uid?: string): MediaSession {
   let audioCtx: AudioContext | null = null;
   try {
     audioCtx = new AudioContext();
@@ -17,7 +17,7 @@ function novaSessao(profile: Profile): MediaSession {
     document.addEventListener("pointerdown", lib, { once: true });
     document.addEventListener("keydown", lib, { once: true });
   } catch { audioCtx = null; }
-  return { profile, stream: null, audioCtx };
+  return { uid, profile, stream: null, audioCtx };
 }
 
 export default function App() {
@@ -32,7 +32,7 @@ export default function App() {
     const salvo = await carregarPerfil(u.uid).catch(() => null);
     if (salvo?.name && salvo.look) {
       const team = TEAMS.some((t) => t.id === salvo.team) ? salvo.team! : TEAMS[0].id;
-      setSession(novaSessao({ name: salvo.name, look: normalizeLook(salvo.look), team }));
+      setSession(novaSessao({ name: salvo.name, look: normalizeLook(salvo.look), team }, u.uid));
       return;
     }
     // Primeira vez: monta o boneco (nome já vem da conta Google).
@@ -69,6 +69,5 @@ export default function App() {
       </div>
     );
   }
-  void user;
-  return <Login onEnter={setSession} inicial={inicial} />;
+  return <Login onEnter={(s) => setSession({ ...s, uid: user?.uid })} inicial={inicial} />;
 }
