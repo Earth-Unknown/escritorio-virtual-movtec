@@ -949,14 +949,14 @@ export class OfficeEngine {
   }
 
   // ================================================================ salas de equipe
+  // Todos entram em todas as salas, menos na Sala dos Chefes (fechada para todo mundo, em obra).
   canEnter(z: Zone): boolean {
-    if (!z.team || z.id === "helpdesk") return true; // HelpDesk atende todo mundo
-    if (isMasterTeam(this.me.team) || z.team === this.me.team) return true;
-    return (this.grants.get(z.id) ?? 0) > Date.now();
+    return z.id !== "chefes";
   }
   private allowedTile = (tx: number, ty: number) => this.canEnter(zoneOfTile(tx, ty));
 
   private promptKnock(z: Zone) {
+    if (z.id === "chefes") return; // ninguém pede para entrar lá
     if (this.knock?.zoneId === z.id && this.knock.state === "waiting") return;
     this.knock = { zoneId: z.id, zoneName: z.name, teamName: teamName(z.team ?? ""), state: "ask" };
     this.cb.onKnockPrompt(this.knock);
