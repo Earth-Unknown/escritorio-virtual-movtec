@@ -797,6 +797,7 @@ export class OfficeEngine {
 
   // ---------------- TV da equipe
   canEditTv(zoneId: string) {
+    if (zoneId === "onboarding") return true; // TV da Sala de Onboarding: qualquer pessoa troca a foto
     const z = zoneById(zoneId);
     return !!z?.team && (z.team === this.me.team || isMasterTeam(this.me.team));
   }

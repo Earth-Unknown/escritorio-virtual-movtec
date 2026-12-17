@@ -77,24 +77,46 @@ export function chairModel(ctx: Ctx, facing: Dir, style: ChairKind | "cafe" | "c
   if(positive) back();
 }
 
-/** Mesa fixa do Onboarding: faixa com o nome do treinamento e 4 notebooks já montados. */
-function onboardingTop(ctx: Ctx, f:Furn, hw:number, hd:number, h:number) {
+/** Mesa fixa do Onboarding: faixa com o nome do treinamento e 4 estações prontas (monitor + teclado). */
+function onboardingTop(ctx: Ctx, f:Furn, hw:number, _hd:number, h:number) {
   const accent=f.color||"#4d7cf6";
   const label=(f.id||"").includes("-gem-") ? "GEMINI ENTERPRISE" : "WORKSPACE";
+  const spots=[-1,1].flatMap(side=>[-hw*.5,hw*.5].map(lx=>({side,lx})));
   topDetail(ctx,0,0,h+3,()=>{
-    mark(ctx,"#00000026",-hw*.66,-2.6,hw*1.32,6);
-    mark(ctx,accent,-hw*.66,-3.4,hw*1.32,6);
-    mark(ctx,"#ffffff55",-hw*.66,-3.4,hw*1.32,.8);
-    ctx.fillStyle="#ffffff"; ctx.font="bold 4.4px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
-    ctx.fillText(label,0,-.3,hw*1.26);
-    for(const side of [-1,1]) for(const lx of [-hw*.5,hw*.5]) mark(ctx,"#00000020",lx-5.5,side*hd*.62-3,11,7);
+    mark(ctx,"#00000026",-hw*.66,-2.2,hw*1.32,5);
+    mark(ctx,accent,-hw*.66,-2.9,hw*1.32,5);
+    mark(ctx,"#ffffff55",-hw*.66,-2.9,hw*1.32,.8);
+    ctx.fillStyle="#ffffff"; ctx.font="bold 3.8px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.fillText(label,0,-.4,hw*1.26);
+    // teclados azuis, como nas mesas de trabalho
+    for(const {side,lx} of spots) {
+      const ky=side*10.2;
+      mark(ctx,"#00000022",lx-8.8,ky-2.6,17.6,5.6);
+      mark(ctx,"#79a8d6",lx-8.5,ky-2.8,17,5.2);
+      ctx.fillStyle="#3a4048";
+      for(let row=0;row<2;row++) for(let key=0;key<7;key++) ctx.fillRect(lx-6.6+key*1.9,ky-1.7+row*1.7,1.4,1.1);
+    }
   });
-  for(const side of [-1,1]) for(const lx of [-hw*.5,hw*.5]) {
-    const by=side*hd*.62, ly=by-side*3.2;
-    block(ctx,lx-5,by-3,10,6,h+3,1.3,...finish("#cfd4da"));
-    block(ctx,lx-3,by-1.8,6,3,h+4.3,.4,...finish("#9aa1aa"));
-    block(ctx,lx-5,ly-.7,10,1.4,h+4.3,6.4,...finish("#2a2e36"));
-    block(ctx,lx-3.8,ly-.5,7.6,1,h+5.6,4,...finish(accent));
+  for(const {side,lx} of spots) {
+    const my=side*5.6, bottom=h+7;
+    block(ctx,lx-4,my-2,8,4,h+3,1,"#626b72","#444b52","#393d44");
+    block(ctx,lx-1,my-1,2,2,h+4,bottom-h-4,"#6b7278","#484e54","#313943");
+    block(ctx,lx-9,my-.8,18,1.6,bottom,11,"#667078","#26343f","#404b52");
+    if(side>0) {
+      // lado de quem senta embaixo: a tela com código aparece pra cadeira de baixo
+      ctx.save();
+      ctx.translate(...projected(lx-8,my+.9,bottom+10));
+      ctx.transform(COS,SIN*FLOOR_PITCH,0,1,0,0);
+      ctx.fillStyle="#34485c"; ctx.fillRect(0,0,16,9);
+      for(let line=0;line<4;line++) {
+        ctx.fillStyle=["#87c7c1","#c9a9c1","#d6b782","#9cbed6"][line];
+        ctx.fillRect(2+(line%2),1+line*2,5+(line*3+lx)%7,.8);
+      }
+      ctx.restore();
+    } else {
+      // costas do monitor: plaquinha da cor do treinamento
+      block(ctx,lx-2.5,my-1,5,.6,bottom+4,3,...finish(accent));
+    }
   }
 }
 
