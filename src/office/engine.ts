@@ -629,37 +629,104 @@ export class OfficeEngine {
   private groups = new Map<string, ChatGroup>();
   private saveGroups() { save(GROUPS_KEY, [...this.groups.values()]); }
   private uidOf(id: string) { return this.others.get(id)?.uid ?? id; }
-  private nameOfUid(uid: string) {
+  private nameOfUid(uid: string, g?: ChatGroup) {
     if (uid === this.myUid) return "você";
     for (const o of this.others.values()) if ((o.uid ?? o.id) === uid) return o.name;
-    return "alguém";
+    return g?.names[uid] ?? "alguém";
   }
-  private groupNote(g: ChatGroup, by: string) {
-    const names = g.members.map((u) => this.nameOfUid(u)).join(", ");
-    this.addChat({ id: officeId(), fromId: "", fromName: "Grupo", text: `👥 ${by} criou o grupo “${g.name}” com: ${names}`, scope: "group", gid: g.id, gname: g.name, ts: Date.now(), mine: false });
+  private groupInfo(g: ChatGroup, text: string) {
+    this.addChat({ id: officeId(), fromId: "", fromName: "Grupo", text: `👥 ${text}`, scope: "group", gid: g.id, gname: g.name, ts: Date.now(), mine: false });
   }
+  private cleanGroup(g: ChatGroup): ChatGroup | null {
+    if (!g || typeof g.id !== "string" || !Array.isArray(g.members)) return null;
+    const names: Record<string, string> = {};
+    for (const [k, v] of Object.entries(g.names ?? {})) if (typeof v === "string") names[String(k).slice(0, 64)] = v.slice(0, 20);
+    return { id: g.id.slice(0, 64), name: String(g.name ?? "Grupo").slice(0, 30), members: [...new Set(g.members.map((m) => String(m).slice(0, 64)))].slice(0, 40), by: String(g.by ?? "").slice(0, 20), owner: String(g.owner ?? "").slice(0, 64), names };
+  }
+  private namesFor(uids: string[], base: Record<string, string> = {}) {
+    const out = { ...base };
+    for (const u of uids) { const n = this.nameOfUid(u); if (n !== "você" && n !== "alguém") out[u] = n; else if (u === this.myUid) out[u] = this.me.name; }
+    return out;
+  }
+  private putGroup(g: ChatGroup) { this.groups.set(g.id, g); this.saveGroups(); this.emitUi(); }
+  private dropGroup(gid: string) { this.groups.delete(gid); this.saveGroups(); this.emitUi(); }
+
   createGroup(name: string, ids: string[]): string | null {
     const members = [...new Set([this.myUid, ...ids.filter((i) => this.others.has(i)).map((i) => this.uidOf(i))])];
     if (members.length < 2) return null;
-    const g: ChatGroup = { id: officeId(), name: name.trim().slice(0, 30) || "Grupo", members, by: this.me.name };
-    this.groups.set(g.id, g);
-    this.saveGroups();
-    this.broadcast("chat-group", g);
-    this.groupNote(g, "Você");
-    this.emitUi();
+    const g: ChatGroup = { id: officeId(), name: name.trim().slice(0, 30) || "Grupo", members, by: this.me.name, owner: this.myUid, names: this.namesFor(members) };
+    this.putGroup(g);
+    this.broadcast("group-update", g);
+    this.groupInfo(g, `Você criou o grupo “${g.name}” com: ${members.filter((u) => u !== this.myUid).map((u) => this.nameOfUid(u, g)).join(", ")}`);
     return g.id;
   }
-  leaveGroup(gid: string) { this.groups.delete(gid); this.saveGroups(); this.emitUi(); }
-  private learnGroup(g: ChatGroup, announce: boolean) {
-    if (!Array.isArray(g?.members) || !g.members.includes(this.myUid) || this.groups.has(g.id)) return;
-    const ng: ChatGroup = { id: String(g.id), name: String(g.name).slice(0, 30), members: g.members.map(String), by: String(g.by ?? "") };
-    this.groups.set(ng.id, ng);
-    this.saveGroups();
-    if (announce) {
-      this.groupNote(ng, ng.by);
-      this.notify({ id: officeId(), kind: "dm", fromId: "", title: `${ng.by} adicionou você ao grupo “${ng.name}”` });
+
+  /** Só quem criou: renomear, adicionar (ids de pessoas online) e remover (uids). */
+  updateGroup(gid: string, patch: { name?: string; add?: string[]; remove?: string[] }) {
+    const g = this.groups.get(gid);
+    if (!g || g.owner !== this.myUid) return;
+    const addUids = (patch.add ?? []).filter((i) => this.others.has(i)).map((i) => this.uidOf(i)).filter((u) => !g.members.includes(u));
+    const rem = (patch.remove ?? []).filter((u) => u !== this.myUid && g.members.includes(u));
+    const ng: ChatGroup = { ...g, name: patch.name?.trim().slice(0, 30) || g.name, members: [...g.members.filter((u) => !rem.includes(u)), ...addUids] };
+    ng.names = this.namesFor(ng.members, g.names);
+    this.putGroup(ng);
+    // avisa também quem saiu, pra o grupo sumir pra essa pessoa
+    this.broadcast("group-update", { ...ng, removed: rem });
+    if (ng.name !== g.name) this.groupInfo(ng, `Você renomeou o grupo para “${ng.name}”`);
+    if (addUids.length) this.groupInfo(ng, `Você adicionou ${addUids.map((u) => this.nameOfUid(u, ng)).join(", ")}`);
+    if (rem.length) this.groupInfo(ng, `Você removeu ${rem.map((u) => g.names[u] ?? this.nameOfUid(u, g)).join(", ")}`);
+  }
+
+  /** Só quem criou: apaga o grupo para todos. */
+  deleteGroup(gid: string) {
+    const g = this.groups.get(gid);
+    if (!g || g.owner !== this.myUid) return;
+    this.broadcast("group-delete", { id: g.id, owner: g.owner, by: this.me.name, name: g.name });
+    this.dropGroup(gid);
+  }
+
+  /** Qualquer membro pode sair. Se quem sai é quem administra, passa para o próximo membro. */
+  leaveGroup(gid: string) {
+    const g = this.groups.get(gid);
+    if (!g) return;
+    this.broadcast("group-leave", { id: gid, uid: this.myUid, name: this.me.name });
+    this.dropGroup(gid);
+  }
+
+  private applyLeave(gid: string, uid: string, name: string) {
+    const g = this.groups.get(gid);
+    if (!g || !g.members.includes(uid) || uid === this.myUid) return;
+    const members = g.members.filter((u) => u !== uid);
+    if (members.length < 2) { this.dropGroup(gid); this.notify({ id: officeId(), kind: "info", fromId: "", title: `${name} saiu e o grupo “${g.name}” acabou` }); return; }
+    const ng: ChatGroup = { ...g, members, owner: g.owner === uid ? members[0] : g.owner };
+    this.putGroup(ng);
+    this.groupInfo(ng, `${name} saiu do grupo`);
+    if (g.owner === uid && ng.owner === this.myUid) this.groupInfo(ng, "Você agora administra o grupo");
+  }
+
+  private learnGroup(raw: ChatGroup & { removed?: string[] }, announce: boolean) {
+    const g = this.cleanGroup(raw);
+    if (!g) return;
+    const old = this.groups.get(g.id);
+    if (old && old.owner && g.owner && old.owner !== g.owner) return; // só quem administra altera
+    if (!g.members.includes(this.myUid)) {
+      if (old) { this.dropGroup(g.id); this.notify({ id: officeId(), kind: "dm", fromId: "", title: `Você foi removido do grupo “${old.name}”` }); }
+      return;
     }
-    this.emitUi();
+    if (!old) {
+      this.putGroup(g);
+      if (announce) {
+        this.groupInfo(g, `${g.by} criou o grupo “${g.name}” com: ${g.members.filter((u) => u !== this.myUid).map((u) => this.nameOfUid(u, g)).join(", ")}`);
+        this.notify({ id: officeId(), kind: "dm", fromId: "", title: `${g.by} adicionou você ao grupo “${g.name}”` });
+      }
+      return;
+    }
+    if (!announce) return; // mensagem comum não altera o grupo
+    this.putGroup(g);
+    if (g.name !== old.name) this.groupInfo(g, `O grupo agora se chama “${g.name}”`);
+    const added = g.members.filter((u) => !old.members.includes(u)), gone = old.members.filter((u) => !g.members.includes(u));
+    if (added.length) this.groupInfo(g, `${added.map((u) => this.nameOfUid(u, g)).join(", ")} entrou no grupo`);
+    if (gone.length) this.groupInfo(g, `${gone.map((u) => this.nameOfUid(u, old)).join(", ")} saiu do grupo`);
   }
 
   sendChat(text: string, scope: ChatScope, dmId?: string, gid?: string, img?: string) {
@@ -676,7 +743,7 @@ export class OfficeEngine {
     }
     const payload: ChatPayload = {
       id: officeId(), fromId: this.myId, fromName: this.me.name, text: clean, scope, to, toName, ts: Date.now(),
-      ...(grp ? { gid: grp.id, gname: grp.name, members: grp.members } : {}),
+      ...(grp ? { gid: grp.id, gname: grp.name, members: grp.members, gown: grp.owner, gnames: grp.names } : {}),
       ...(img ? { img } : {}),
     };
     this.broadcast("chat", payload);
@@ -1397,7 +1464,7 @@ export class OfficeEngine {
     on("chat", (payload) => {
       const m = payload as ChatPayload;
       if (m.scope === "group" ? !m.to.includes(this.myUid) : m.scope !== "all" && !m.to.includes(this.myId)) return;
-      if (m.scope === "group" && m.gid && m.members) this.learnGroup({ id: m.gid, name: m.gname ?? "Grupo", members: m.members, by: m.fromName }, false);
+      if (m.scope === "group" && m.gid && m.members) this.learnGroup({ id: m.gid, name: m.gname ?? "Grupo", members: m.members, by: m.fromName, owner: m.gown ?? "", names: m.gnames ?? {} }, false);
       this.addChat({ ...m, mine: false });
       const from = this.others.get(m.fromId);
       if (from && (m.scope === "all" || m.scope === "nearby") && m.text) from.bubble = { text: m.text, until: performance.now() + BUBBLE_MS };
@@ -1406,7 +1473,18 @@ export class OfficeEngine {
         this.notify({ id: m.id, kind: "dm", fromId: m.fromId, title, body: m.text || "📷 imagem" });
       }
     });
-    on("chat-group", (payload) => this.learnGroup(payload as ChatGroup, true));
+    on("group-update", (payload) => this.learnGroup(payload as ChatGroup, true));
+    on("group-delete", (payload) => {
+      const d = payload as { id?: string; owner?: string; by?: string; name?: string };
+      const g = d?.id ? this.groups.get(d.id) : undefined;
+      if (!g || g.owner !== d.owner) return;
+      this.dropGroup(g.id);
+      this.notify({ id: officeId(), kind: "dm", fromId: "", title: `${d.by ?? "Alguém"} apagou o grupo “${g.name}”` });
+    });
+    on("group-leave", (payload) => {
+      const d = payload as { id?: string; uid?: string; name?: string };
+      if (d?.id && d.uid) this.applyLeave(d.id, d.uid, String(d.name ?? "Alguém").slice(0, 20));
+    });
 
     channel.subscribe(async (status) => {
       if (status === "SUBSCRIBED") {
@@ -2339,7 +2417,7 @@ export class OfficeEngine {
     const meZone = zoneAt(this.me);
     const people: PersonInfo[] = [
       {
-        id: this.myId, name: this.me.name, look: this.me.look, team: this.me.team, status: this.me.status, mood: this.me.mood, work: this.me.work,
+        id: this.myId, uid: this.myUid, name: this.me.name, look: this.me.look, team: this.me.team, status: this.me.status, mood: this.me.mood, work: this.me.work,
         muted: this.me.muted, zone: meZone.name, inPrivate: !!meZone.private, nearby: false, voice: null, isMe: true,
       },
     ];
@@ -2347,7 +2425,7 @@ export class OfficeEngine {
       const pos = { x: o.tx, y: o.ty };
       const z = o.hasPos ? zoneAt(pos) : null;
       people.push({
-        id, name: o.name, look: o.look, team: o.team, status: o.status, mood: o.mood, work: o.work, muted: o.muted,
+        id, uid: o.uid ?? id, name: o.name, look: o.look, team: o.team, status: o.status, mood: o.mood, work: o.work, muted: o.muted,
         zone: z?.name ?? "…", inPrivate: !!z?.private,
         nearby: o.hasPos && audibility(this.me, { ...pos, status: o.status }) > 0,
         voice: this.voice.state(id), voiceInfo: this.voice.diag(id), isMe: false,
@@ -2363,7 +2441,7 @@ export class OfficeEngine {
       cafeOpen: this.cafeOpen, cafeFridge: this.cafeFridge, cafeSound: this.cafeSound, runMode: this.runMode, ride:this.me.ride,
       zone: meZone.name, inPrivate: !!meZone.private, status: this.me.status, mood: this.me.mood, work: this.me.work,
       muted: this.me.muted, hasMic: !!this.session.stream, needTap: this.needTap,
-      zoneId: meZone.id, overview: this.overview, daily: this.daily, myTeam: this.me.team,
+      zoneId: meZone.id, overview: this.overview, daily: this.daily, myTeam: this.me.team, myUid: this.myUid,
       music: this.music, tvInfo, mural: this.mural.items,
       freeCam: !!this.camFree,
       myDesk: (() => { const id = this.myDeskId(); return id ? this.decorOf(id) : null; })(),

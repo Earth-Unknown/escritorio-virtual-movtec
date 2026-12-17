@@ -84,6 +84,7 @@ export type VoiceState = RTCPeerConnectionState | "conectando";
 
 export interface PersonInfo {
   id: string;
+  uid?: string;
   name: string;
   look: Look;
   team: TeamId;
@@ -134,6 +135,7 @@ export interface OfficeUiState {
   overview: boolean;
   daily: DailyConfig;
   myTeam: TeamId;
+  myUid: string;
   music: MusicState | null;
   /** quem trocou a foto de cada TV (sem a imagem, pra comparar rápido) */
   tvInfo: Record<string, { by: string; updatedAt: number }>;
@@ -216,7 +218,18 @@ export interface DailyConfig {
 export type ChatScope = "all" | "nearby" | "dm" | "group";
 
 /** Grupo de conversa: só os membros recebem as mensagens (vale enquanto estão online). */
-export interface ChatGroup { id: string; name: string; members: string[]; by: string }
+export interface ChatGroup {
+  id: string;
+  name: string;
+  /** identidades (uid) dos membros */
+  members: string[];
+  /** nome de quem criou (pra mensagens) */
+  by: string;
+  /** uid de quem administra: só essa pessoa apaga, renomeia, adiciona e remove */
+  owner: string;
+  /** uid -> nome, pra mostrar membros que estão offline */
+  names: Record<string, string>;
+}
 
 export interface ChatMessage {
   id: string;
@@ -314,6 +327,8 @@ export interface ChatPayload {
   gid?: string;
   gname?: string;
   members?: string[];
+  gown?: string;
+  gnames?: Record<string, string>;
   img?: string;
 }
 

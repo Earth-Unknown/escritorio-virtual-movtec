@@ -1026,3 +1026,4 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .grp-bar { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; font-size: 13px; color: #7dd3fc; border-top: 1px solid #ffffff22; }
 .composer { flex-wrap: wrap; }
 .composer input[type=text], .composer input:not([type]) { min-width: 120px; }
+.grp-new .danger, .grp-actions .danger { background: #7f1d1d; color: #fff; border-color: #ef4444; }

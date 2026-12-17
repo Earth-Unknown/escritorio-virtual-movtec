@@ -15,8 +15,11 @@ interface Props {
   target: ChatTarget;
   onTarget: (t: ChatTarget) => void;
   onSend: (text: string, t: ChatTarget, img?: string) => void;
+  myUid: string;
   onCreateGroup: (name: string, ids: string[]) => void;
   onLeaveGroup: (gid: string) => void;
+  onDeleteGroup: (gid: string) => void;
+  onUpdateGroup: (gid: string, patch: { name?: string; add?: string[]; remove?: string[] }) => void;
 }
 
 const time = (ts: number) => new Date(ts).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -28,7 +31,7 @@ function scopeTag(m: ChatMessage) {
   return "";
 }
 
-export function ChatPanel({ messages, people, groups, target, onTarget, onSend, onCreateGroup, onLeaveGroup }: Props) {
+export function ChatPanel({ messages, people, groups, target, onTarget, onSend, myUid, onCreateGroup, onLeaveGroup, onDeleteGroup, onUpdateGroup }: Props) {
   const [text, setText] = useState("");
   const [img, setImg] = useState<string | null>(null);
   const [zoom, setZoom] = useState<string | null>(null);
@@ -36,6 +39,9 @@ export function ChatPanel({ messages, people, groups, target, onTarget, onSend, 
   const [gname, setGname] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const [err, setErr] = useState("");
+  const [managing, setManaging] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [toAdd, setToAdd] = useState<string[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const others = people.filter((p) => !p.isMe);
@@ -117,10 +123,52 @@ export function ChatPanel({ messages, people, groups, target, onTarget, onSend, 
         </div>
       )}
 
+      {group && managing && group.owner === myUid && (
+        <div className="grp-new">
+          <b>Gerenciar “{group.name}”</b>
+          <div className="grp-actions" style={{ justifyContent: "stretch" }}>
+            <input style={{ flex: 1 }} value={newName} maxLength={30} placeholder="Novo nome" onChange={(e) => setNewName(e.target.value)} />
+            <button disabled={!newName.trim()} onClick={() => { onUpdateGroup(group.id, { name: newName }); setNewName(""); }}>Renomear</button>
+          </div>
+          <div className="small">Membros</div>
+          <div className="grp-people">
+            {group.members.map((u) => (
+              <div key={u} className="grp-row">
+                <span>{u === myUid ? "Você (administra)" : group.names[u] ?? "alguém"}</span>
+                {u !== myUid && <button style={{ marginLeft: "auto" }} onClick={() => onUpdateGroup(group.id, { remove: [u] })} title="Remover do grupo">Remover</button>}
+              </div>
+            ))}
+          </div>
+          {others.filter((p) => !group.members.includes(p.uid ?? p.id)).length > 0 && (
+            <>
+              <div className="small">Adicionar (online agora)</div>
+              <div className="grp-people">
+                {others.filter((p) => !group.members.includes(p.uid ?? p.id)).map((p) => (
+                  <label key={p.id} className="grp-row">
+                    <input type="checkbox" checked={toAdd.includes(p.id)} onChange={(e) => setToAdd((l) => (e.target.checked ? [...l, p.id] : l.filter((x) => x !== p.id)))} />
+                    <span>{p.name}</span>
+                    <span className="small">{p.status === "disponivel" ? "🟢 disponível" : p.status === "focado" ? "🔴 focado" : "🟡 ausente"}</span>
+                  </label>
+                ))}
+              </div>
+              <div className="grp-actions">
+                <button className="primary" disabled={!toAdd.length} onClick={() => { onUpdateGroup(group.id, { add: toAdd }); setToAdd([]); }}>Adicionar ({toAdd.length})</button>
+              </div>
+            </>
+          )}
+          <div className="grp-actions">
+            <button onClick={() => setManaging(false)}>Fechar</button>
+            <button className="danger" onClick={() => { if (window.confirm(`Apagar o grupo “${group.name}” para todos?`)) { onDeleteGroup(group.id); setManaging(false); } }}>Apagar grupo</button>
+          </div>
+        </div>
+      )}
       {group && (
         <div className="grp-bar">
           <span>👥 {group.name} · {group.members.length} pessoas</span>
-          <button onClick={() => onLeaveGroup(group.id)} title="Sair do grupo (só pra você)">Sair</button>
+          <span style={{ display: "flex", gap: 6 }}>
+            {group.owner === myUid && <button onClick={() => setManaging((v) => !v)} title="Renomear, adicionar, remover ou apagar">⚙️ Gerenciar</button>}
+            <button onClick={() => { if (window.confirm(`Sair do grupo “${group.name}”?`)) onLeaveGroup(group.id); }} title="Sair do grupo (só você)">Sair</button>
+          </span>
         </div>
       )}
       {img && (
