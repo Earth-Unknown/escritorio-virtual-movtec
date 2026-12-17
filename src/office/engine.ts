@@ -1,3 +1,4 @@
+import { YT_SEARCH_URL } from "../config";
 import { validMood } from "./mood";
 import { validWork, type WorkInfo } from "./work";
 import { rideSpeed } from "./mobility";
@@ -896,7 +897,7 @@ export class OfficeEngine {
     let pick: { id: string; title: string } | null = null;
     if (query.length >= 2) {
       try {
-        const r = await fetch(`/api/yt-search?q=${encodeURIComponent(query)}`);
+        const r = await fetch(`${YT_SEARCH_URL}?q=${encodeURIComponent(query)}`);
         if (r.ok) {
           const items = ((await r.json()) as { items?: { id: string; title: string }[] }).items ?? [];
           pick = items.find((i) => !this.played.includes(i.id) && i.id !== cur.videoId) ?? null;

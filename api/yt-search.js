@@ -2,6 +2,8 @@
 const decode = (s = "") => s.replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">");
 
 export default async function handler(req, res) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  if (req.method === "OPTIONS") return res.status(204).end();
   const q = String(req.query?.q ?? "").trim().slice(0, 80);
   const key = process.env.YOUTUBE_API_KEY;
   if (!key) return res.status(501).json({ error: "sem-chave" });

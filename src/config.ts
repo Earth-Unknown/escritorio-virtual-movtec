@@ -60,3 +60,9 @@ if (env.VITE_METERED_APP && env.VITE_METERED_KEY) {
     })
     .catch(() => {});
 }
+
+// Busca de músicas: roda na Vercel (onde fica a chave do YouTube). Fora da Vercel (ex.: Firebase), chama a URL completa.
+export const YT_SEARCH_URL =
+  typeof location !== "undefined" && /vercel\.app$/.test(location.hostname)
+    ? "/api/yt-search"
+    : "https://escritorio-virtual-movtec.vercel.app/api/yt-search";

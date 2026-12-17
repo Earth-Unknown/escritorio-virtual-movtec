@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { YT_SEARCH_URL } from "../config";
 import type { MusicState } from "../office/types";
 
 const thumb = (id: string) => `https://i.ytimg.com/vi/${id}/default.jpg`;
@@ -29,7 +30,7 @@ export function MusicModal({ music, onAdd, onSkip, onRemove, onStop, onClose }: 
     const ctl = new AbortController();
     const t = setTimeout(async () => {
       try {
-        const r = await fetch(`/api/yt-search?q=${encodeURIComponent(term)}`, { signal: ctl.signal });
+        const r = await fetch(`${YT_SEARCH_URL}?q=${encodeURIComponent(term)}`, { signal: ctl.signal });
         if (r.status === 501 || r.status === 404) { setNoSearch(true); setResults([]); }
         else if (r.ok) { setNoSearch(false); setResults(((await r.json()) as { items: typeof results }).items ?? []); }
         else setResults([]);
