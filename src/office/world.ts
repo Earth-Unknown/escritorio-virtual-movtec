@@ -320,6 +320,7 @@ desk(6, 18, "#14b8a6", "headset");
 desk(4, 22, "#3b82f6", "headset");
 add("shelf", 1, 22, 1, 2, true, { facing: "right" });
 add("poster", 8, 20, 3, 1, true, { mural: "mural" }); // pés do mural (só colisão; o mural é desenhado à parte)
+add("sofa", 2, 24, 2, 1, true, { color: "#7aa6c9", facing: "up" }); // sofá de 2 lugares do HelpDesk
 add("plant", 1, 16);
 add("bigPlant", 10, 26);
 add("plant", 1, 26);
