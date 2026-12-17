@@ -12,7 +12,7 @@ import { OfficeScene, type AvatarState } from "./pixelScene";
 import { normalizeLook } from "./look";
 import { gardenBedAt, nextGardenBed, gardenAction, gardenState, mergeGarden, type GardenAction, type Seed } from "./garden";
 import type {
-  Avatar, OfficeInteraction, AvatarClick, BoardState, ChatGroup, ChatMessage, ChatPayload, ChatScope, DailyConfig, Dir, KnockPayload,
+  Avatar, OfficeInteraction, AvatarClick, BoardState, ChatGroup, ChatMessage, ChatPayload, ChatScope, DailyConfig, RoomLights, Dir, KnockPayload,
   KnockPrompt, KnockReplyPayload, MediaSession, MuralItem, MuralState, MusicState, OfficeUiState, QueueItem, PersonInfo, Point, PosPayload,
   PresenceMeta, Profile, RemoteAvatar, SignalData, Status, Stroke, Toast, TvState, PokePayload, WavePayload, PongGameUi, PongRank, BoardKind, BoardGameUi,
 } from "./types";
@@ -39,8 +39,13 @@ const CHAT_KEY = "movtec-chat";
 const GROUPS_KEY = "movtec-grupos";
 const DAILY_KEY = "movtec-daily";
 const ONB_KEY = "movtec-onboarding-meet";
+const LIGHTS_KEY = "movtec-luzes-musica";
 const TVS_KEY = "movtec-tvs";
 const BOARDS_KEY = "movtec-boards";
+const validLights = (l: unknown): l is RoomLights => {
+  const x = l as RoomLights;
+  return !!x && ["on", "off", "color", "party"].includes(x.mode) && typeof x.color === "string" && /^#[0-9a-f]{6}$/i.test(x.color) && typeof x.updatedAt === "number";
+};
 const MUSIC_KEY = "movtec-music";
 const PONG_KEY = "movtec-pong";
 const BOARD_KEY = "movtec-boards";
@@ -120,6 +125,7 @@ export class OfficeEngine {
   // estado compartilhado
   private daily: DailyConfig = { ...DEFAULT_DAILY, updatedAt: 0 };
   private onb: DailyConfig = { ...DEFAULT_ONBOARDING, updatedAt: 0 };
+  private lights: RoomLights = { mode: "on", color: "#a855f7", updatedAt: 0 };
   private tvs: Record<string, TvState> = {};
   private boards: Record<string, BoardState> = {};
   private music: MusicState | null = null;
@@ -224,6 +230,8 @@ export class OfficeEngine {
     this.chat = load<ChatMessage[]>(CHAT_KEY, []).slice(-100);
     const d = load<DailyConfig | null>(DAILY_KEY, null);
     if (d && typeof d.title === "string" && (!d.url || isSafeUrl(d.url))) this.daily = d;
+    const lt = load<RoomLights | null>(LIGHTS_KEY, null);
+    if (lt && validLights(lt)) { this.lights = lt; this.scene.setLights(lt); }
     const ob = load<DailyConfig | null>(ONB_KEY, null);
     if (ob && typeof ob.title === "string" && (!ob.url || isSafeUrl(ob.url))) this.onb = ob;
     this.tvs = load<Record<string, TvState>>(TVS_KEY, {});
@@ -766,6 +774,16 @@ export class OfficeEngine {
     this.emitUi();
   }
 
+  // ---------------- Luzes da Sala de Música
+  setLights(mode: RoomLights["mode"], color?: string) {
+    const c = color && /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : this.lights.color;
+    this.lights = { mode, color: c, updatedAt: Date.now(), by: this.me.name };
+    save(LIGHTS_KEY, this.lights);
+    this.scene.setLights(this.lights);
+    this.broadcast("luzes", this.lights);
+    this.emitUi();
+  }
+
   // ---------------- Meet da Sala de Onboarding (vale pra todos, como a Daily)
   setOnboarding(d: { title: string; time: string; url: string }) {
     const url = d.url.trim();
@@ -1182,6 +1200,7 @@ export class OfficeEngine {
       if (leader !== this.myId) return;
       if (this.daily.updatedAt > 0) this.broadcast("daily", this.daily);
       if (this.onb.updatedAt > 0) this.broadcast("onb-meet", this.onb);
+      if (this.lights.updatedAt > 0) this.broadcast("luzes", this.lights);
       if (this.music) this.broadcast("music", this.music);
       for (const tv of Object.values(this.tvs)) this.broadcast("tv", tv);
       for (const [boardId, b] of Object.entries(this.boards)) this.broadcast("board-sync", { boardId, ...b });
@@ -1201,6 +1220,15 @@ export class OfficeEngine {
         const dc = cleanDecor(x);
         if (dc) this.applyDecor(dc);
       }
+    });
+
+    on("luzes", (payload) => {
+      const l = payload as RoomLights;
+      if (!validLights(l) || l.updatedAt <= this.lights.updatedAt) return;
+      this.lights = { mode: l.mode, color: l.color.toLowerCase(), updatedAt: l.updatedAt, by: l.by ? String(l.by).slice(0, 40) : undefined };
+      save(LIGHTS_KEY, this.lights);
+      this.scene.setLights(this.lights);
+      this.emitUi();
     });
 
     on("onb-meet", (payload) => {
@@ -2474,7 +2502,7 @@ export class OfficeEngine {
       cafeOpen: this.cafeOpen, cafeFridge: this.cafeFridge, cafeSound: this.cafeSound, runMode: this.runMode, ride:this.me.ride,
       zone: meZone.name, inPrivate: !!meZone.private, status: this.me.status, mood: this.me.mood, work: this.me.work,
       muted: this.me.muted, hasMic: !!this.session.stream, needTap: this.needTap,
-      zoneId: meZone.id, overview: this.overview, daily: this.daily, onb: this.onb, myTeam: this.me.team, myUid: this.myUid,
+      zoneId: meZone.id, overview: this.overview, daily: this.daily, onb: this.onb, lights: this.lights, myTeam: this.me.team, myUid: this.myUid,
       music: this.music, tvInfo, mural: this.mural.items,
       freeCam: !!this.camFree,
       myDesk: (() => { const id = this.myDeskId(); return id ? this.decorOf(id) : null; })(),

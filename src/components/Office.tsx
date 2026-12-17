@@ -33,7 +33,7 @@ import { StatusMenu } from "./StatusMenu";
 const INITIAL_UI: OfficeUiState = {
   online: 1, reconnecting: false, people: [], groups: [], myUid: "", zone: "", inPrivate: false,
   status: "disponivel", muted: true, hasMic: false, needTap: false,
-  zoneId: "", overview: false, daily: { ...DEFAULT_DAILY, updatedAt: 0 }, onb: { ...DEFAULT_ONBOARDING, updatedAt: 0 },
+  zoneId: "", overview: false, daily: { ...DEFAULT_DAILY, updatedAt: 0 }, onb: { ...DEFAULT_ONBOARDING, updatedAt: 0 }, lights: { mode: "on", color: "#a855f7", updatedAt: 0 },
   myTeam: TEAMS[0].id, music: null, tvInfo: {}, mural: [], freeCam: false, myDesk: null, deskOwners: {},
 };
 
@@ -337,6 +337,24 @@ export function Office({ session }: { session: MediaSession }) {
                 <button className="primary" onClick={() => setEditDaily(true)}>Adicionar link</button>
               )}
               <button className="ghost" onClick={() => setEditDaily(true)} title="Editar Daily">✏️</button>
+            </div>
+          )}
+
+          {ui.zoneId === "musica" && !knock && (
+            <div className="daily-card lights-card">
+              <b>💡 Luzes da sala</b>
+              <div className="lights-row">
+                <button className={ui.lights.mode === "on" ? "active" : ""} onClick={() => engine()?.setLights("on")}>☀️ Normal</button>
+                <button className={ui.lights.mode === "off" ? "active" : ""} onClick={() => engine()?.setLights("off")}>🌙 Apagar</button>
+                <button className={ui.lights.mode === "party" ? "active" : ""} onClick={() => engine()?.setLights("party")}>🌈 Várias cores</button>
+              </div>
+              <div className="lights-row">
+                <span className="muted-text">Cor única:</span>
+                {["#a855f7", "#3b82f6", "#22c55e", "#facc15", "#f97316", "#ef4444", "#ec4899"].map((c) => (
+                  <button key={c} className={"swatch" + (ui.lights.mode === "color" && ui.lights.color === c ? " active" : "")}
+                    style={{ background: c }} aria-label={"Luz " + c} onClick={() => engine()?.setLights("color", c)} />
+                ))}
+              </div>
             </div>
           )}
 

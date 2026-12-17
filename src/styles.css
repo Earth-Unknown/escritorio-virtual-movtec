@@ -1027,3 +1027,10 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .composer { flex-wrap: wrap; }
 .composer input[type=text], .composer input:not([type]) { min-width: 120px; }
 .grp-new .danger, .grp-actions .danger { background: #7f1d1d; color: #fff; border-color: #ef4444; }
+
+.lights-card { flex-direction: column; align-items: stretch; gap: 6px; }
+.lights-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lights-row button { padding: 5px 9px; font-size: 13px; }
+.lights-row button.active { outline: 2px solid #ffe4a1; }
+.lights-row .swatch { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid #ffffff88; }
+.lights-row .swatch.active { outline: 2px solid #fff; }

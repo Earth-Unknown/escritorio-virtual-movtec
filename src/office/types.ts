@@ -136,6 +136,7 @@ export interface OfficeUiState {
   daily: DailyConfig;
   /** Meet da Sala de Onboarding */
   onb: DailyConfig;
+  lights: RoomLights;
   myTeam: TeamId;
   myUid: string;
   music: MusicState | null;
@@ -207,6 +208,14 @@ export interface MusicState {
   queue: QueueItem[];
   /** duração em segundos (quem toca primeiro informa); serve pra saber quando acabou mesmo sem ninguém na sala */
   duration?: number;
+}
+
+/** Luzes da Sala de Música (valem pra todo mundo). */
+export interface RoomLights {
+  mode: "on" | "off" | "color" | "party";
+  color: string;
+  updatedAt: number;
+  by?: string;
 }
 
 export interface DailyConfig {

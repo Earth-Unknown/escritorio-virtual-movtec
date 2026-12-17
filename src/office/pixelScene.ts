@@ -9,7 +9,7 @@ import { paintCharacter, prop, sprite } from "./pixelSprites";
 import { paintDesk } from "./deskSprite";
 import { gardenSprites, paintWateredSoil, paintGarden } from "./garden";
 import { xmasActive, xmasSnow, xmasDrawables } from "./christmas";
-import type { Avatar, Point } from "./types";
+import type { Avatar, Point, RoomLights } from "./types";
 import { paintFrameArt } from "./onboardingArt";
 import { layoutVersion, BOARDS, FRAMES, DESKS, FURNITURE, HUG_DURATION, MURALS, SCREENS, SEATS, SPACES, TILE, WORLD_H, WORLD_W, ZONES, zoneOfTile,
   type DeskInfo, type Furn, type Seat } from "./world";
@@ -27,6 +27,7 @@ type Bounds = { x: number; y: number; w: number; h: number };
 type SceneScreen = Bounds & { id: string; kind: "screen" | "board" | "mural" | "frame"; texture: HTMLCanvasElement };
 const inside = (p: Point, b: Bounds) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
 const depth = (f: Furn) => (f.y + f.h) * TILE;
+const hexA = (hex: string, a: number) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
 const sliced = (f: Furn) => f.kind === "meetingTable" || f.kind === "cafeTable" || f.kind === "onbTable";
 type Plane = "front" | "east" | "south";
 const CHAIR_HEIGHT = 35;
@@ -54,8 +55,10 @@ export class OfficeScene {
     ...SCREENS.map(s => makeScreen(s.id, "screen", s.x * TILE, s.w * TILE, (s.wallRow + 1) * TILE + 1, s.id === "lazer" ? 64 : s.w > 4 ? 43 : 32)),
     ...BOARDS.map(b => makeScreen("board:" + b.id, "board", b.x * TILE, b.w * TILE, (b.wallRow + 1) * TILE + 1, 42)),
     ...MURALS.map(m => makeScreen("mural:" + m.id, "mural", m.x * TILE, m.w * TILE, m.z * TILE, 59)),
-    ...FRAMES.map(fr => { const s = makeScreen("frame:" + fr.id, "frame", fr.x * TILE, fr.w * TILE, (fr.wallRow + 1) * TILE + 1, 30); paintFrameArt(s.texture, fr.art); return s; }),
+    ...FRAMES.map(fr => { const s = makeScreen("frame:" + fr.id, "frame", fr.x * TILE, fr.w * TILE, (fr.wallRow + 1) * TILE + 1, fr.wallRow === 0 ? 30 : 30); paintFrameArt(s.texture, fr.art); return s; }),
   ];
+  private lights: RoomLights = { mode: "on", color: "#a855f7", updatedAt: 0 };
+  setLights(l: RoomLights) { this.lights = l; }
   private avatars: AvatarState[] = [];
   private seatTransitions = new Map<string,{seat: Seat; started: number}>();
   private tableImages = new Map<Furn,HTMLCanvasElement>();
@@ -366,10 +369,53 @@ export class OfficeScene {
     return { x: base.x + sc * ax * 3, y: base.y + sc * (ay * 3 + (s.y + 3 - 13 - (s.y + s.h))), ax: sc * ax, ay: sc * ay, sc, w, h };
   }
 
+  /** Luzes da Sala de Música: escurece o ambiente e joga cores no chão e nas pessoas (em tela, sobre o que já foi desenhado). */
+  private paintMusicLights(time: number) {
+    const L = this.lights;
+    if (L.mode === "on") return;
+    const z = ZONES.find(k => k.id === "musica");
+    if (!z) return;
+    const { ctx, density: d } = this;
+    const x0 = z.x0 * TILE, y0 = z.y0 * TILE, x1 = (z.x1 + 1) * TILE, y1 = (z.y1 + 1) * TILE;
+    const pts: Point[] = [];
+    for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) for (const el of [0, 70]) {
+      const p = this.project({ x, y }, el); pts.push({ x: p.x * d, y: p.y * d });
+    }
+    // casco convexo dos 8 pontos
+    const sorted = [...pts].sort((a, b) => a.x - b.x || a.y - b.y);
+    const cross = (o: Point, a: Point, b: Point) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+    const half = (list: Point[]) => { const h: Point[] = []; for (const p of list) { while (h.length >= 2 && cross(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
+    const hull = [...half(sorted), ...half([...sorted].reverse())];
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.beginPath(); hull.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
+    ctx.clip();
+    ctx.fillStyle = L.mode === "off" ? "rgba(8,10,34,.55)" : "rgba(8,10,34,.42)";
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    if (L.mode !== "off") {
+      ctx.globalCompositeOperation = "lighter";
+      const spots: [number, number][] = [[.2, .25], [.8, .25], [.5, .5], [.2, .75], [.8, .75], [.5, .9]];
+      spots.forEach(([fx, fy], i) => {
+        const hue = L.mode === "party" ? ((time / 25 + i * 60) % 360) : -1;
+        const sway = L.mode === "party" ? Math.sin(time / 700 + i) * 10 : 0;
+        const p = this.project({ x: x0 + (x1 - x0) * fx + sway, y: y0 + (y1 - y0) * fy + sway }, 0);
+        const r = (L.mode === "party" ? 120 : 140) * this.scale * d;
+        const g = ctx.createRadialGradient(p.x * d, p.y * d, 0, p.x * d, p.y * d, r);
+        const col = hue >= 0 ? `hsla(${hue},100%,58%,` : L.color + "";
+        if (hue >= 0) { g.addColorStop(0, col + ".42)"); g.addColorStop(1, col + "0)"); }
+        else { g.addColorStop(0, hexA(L.color, .38)); g.addColorStop(1, hexA(L.color, 0)); }
+        ctx.fillStyle = g;
+        ctx.fillRect(p.x * d - r, p.y * d - r, 2 * r, 2 * r);
+      });
+    }
+    ctx.restore();
+  }
+
   private paintScreen(s: SceneScreen) {
     const { ctx } = this;
     if (s.kind !== "mural") ctx.translate(0,-13);
     if (s.kind === "frame") {
+      if (s.y + s.h < 40) ctx.translate(0, -16); // quadros da parede de cima ficam mais altos, acima de piano e prateleiras
       rectangle(ctx, "#00000030", s.x - 1, s.y - 1, s.w + 5, s.h + 5);
       rectangle(ctx, "#3a2e26", s.x - 3, s.y - 3, s.w + 6, s.h + 6);
       rectangle(ctx, "#8d6e55", s.x - 3, s.y - 3, s.w + 6, 1);
@@ -602,6 +648,8 @@ export class OfficeScene {
         base.x*this.density-zoom*ax*d.x, base.y*this.density-zoom*(ay*d.x+d.anchor));
       d.paint();
     }
+
+    this.paintMusicLights(time);
 
     for (const { element, point, space } of this.labels) {
       const p = this.project(point);
