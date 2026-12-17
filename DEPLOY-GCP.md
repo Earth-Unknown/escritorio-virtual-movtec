@@ -12,6 +12,6 @@
    npm run build
    firebase deploy
    ```
-5. As variáveis `VITE_*` (Supabase, Metered etc.) precisam existir **no momento do `npm run build`** (arquivo `.env.production` local).
+5. O Supabase já vem com valores padrão no código. Se quiser o TURN do Metered, crie um `.env.production` com `VITE_METERED_APP` e `VITE_METERED_KEY` **antes** do `npm run build`.
 
 Atenção: o tempo real ainda é do Supabase. Se o Supabase estiver restrito (erro 402), o site no Firebase também ficará sem tempo real.
