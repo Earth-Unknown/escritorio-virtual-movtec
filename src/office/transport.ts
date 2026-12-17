@@ -131,7 +131,13 @@ class FbTransport implements Transport {
 
 async function openFirebase(myId: string): Promise<Transport> {
   const [m, app] = await Promise.all([import("firebase/database"), firebaseApp()]);
-  return new FbTransport(m, m.getDatabase(app), myId);
+  // Endereço do banco passado explicitamente (e validado), pra não depender do que vem na configuração.
+  const opt = app.options as { databaseURL?: string; projectId?: string };
+  const raw = String(opt.databaseURL ?? "").trim().replace(/\/+$/, "");
+  const ok = /^https:\/\/[a-z0-9-]+\.(firebaseio\.com|[a-z0-9-]+\.firebasedatabase\.app)$/.test(raw);
+  const url = ok ? raw : `https://${opt.projectId}-default-rtdb.firebaseio.com`;
+  console.info("[tempo real] Firebase RTDB:", url);
+  return new FbTransport(m, m.getDatabase(app, url), myId);
 }
 
 export async function openTransport(myId: string): Promise<Transport> {
