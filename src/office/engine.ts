@@ -779,7 +779,7 @@ export class OfficeEngine {
   // ---------------- Piano da Sala de Música
   playPiano(note: number) {
     if (!Number.isInteger(note) || note < 36 || note > 96) return;
-    playPianoNote(note);
+    playPianoNote(note, this.session.audioCtx);
     this.broadcast("piano", { n: note });
   }
 
@@ -1250,7 +1250,7 @@ export class OfficeEngine {
       const now = performance.now();
       if (now - this.lastPianoIn < 40) return;
       this.lastPianoIn = now;
-      playPianoNote(n);
+      playPianoNote(n, this.session.audioCtx);
     });
 
     on("luzes", (payload) => {
