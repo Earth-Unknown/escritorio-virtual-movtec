@@ -335,8 +335,7 @@ desk(4, 22, "#3b82f6", "headset");
 add("shelf", 1, 22, 1, 2, true, { facing: "right" });
 add("poster", 8, 20, 3, 1, true, { mural: "mural" }); // pés do mural (só colisão; o mural é desenhado à parte)
 add("sofa", 2, 24, 2, 1, true, { color: "#7aa6c9", facing: "up" }); // sofá de 2 lugares do HelpDesk
-add("sofa", 8, 17.2, 3, 1, true, { color: "#7aa6c9", facing: "up" }); // sofá de 3 lugares de frente pra TV
-add("mic", 7, 16, 1, 1, true); // karaokê: pedestal com microfone
+add("sofa", 6, 24, 3, 1, true, { color: "#7aa6c9", facing: "up" }); // sofá de 3 lugares, nos fundos
 add("plant", 1, 16);
 add("bigPlant", 10, 26);
 add("plant", 1, 26);
