@@ -369,45 +369,33 @@ export class OfficeScene {
     return { x: base.x + sc * ax * 3, y: base.y + sc * (ay * 3 + (s.y + 3 - 13 - (s.y + s.h))), ax: sc * ax, ay: sc * ay, sc, w, h };
   }
 
-  /** Luzes da Sala de Música: escurece o ambiente e joga cores no chão e nas pessoas (em tela, sobre o que já foi desenhado). */
+  /** Luzes da Sala de Música: escurece o chão da sala e joga poças de cor nele (sem cobrir paredes nem móveis). */
   private paintMusicLights(time: number) {
     const L = this.lights;
     if (L.mode === "on") return;
     const z = ZONES.find(k => k.id === "musica");
     if (!z) return;
-    const { ctx, density: d } = this;
-    const x0 = z.x0 * TILE, y0 = z.y0 * TILE, x1 = (z.x1 + 1) * TILE, y1 = (z.y1 + 1) * TILE;
-    const pts: Point[] = [];
-    for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) for (const el of [0, 70]) {
-      const p = this.project({ x, y }, el); pts.push({ x: p.x * d, y: p.y * d });
-    }
-    // casco convexo dos 8 pontos
-    const sorted = [...pts].sort((a, b) => a.x - b.x || a.y - b.y);
-    const cross = (o: Point, a: Point, b: Point) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-    const half = (list: Point[]) => { const h: Point[] = []; for (const p of list) { while (h.length >= 2 && cross(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
-    const hull = [...half(sorted), ...half([...sorted].reverse())];
+    const { ctx } = this;
+    const x0 = z.x0 * TILE, y0 = z.y0 * TILE, w = (z.x1 - z.x0 + 1) * TILE, h = (z.y1 - z.y0 + 1) * TILE;
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.beginPath(); hull.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
-    ctx.clip();
-    ctx.fillStyle = L.mode === "off" ? "rgba(8,10,34,.55)" : "rgba(8,10,34,.42)";
-    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.fillStyle = L.mode === "off" ? "rgba(8,10,34,.5)" : "rgba(8,10,34,.38)";
+    ctx.fillRect(x0, y0, w, h);
     if (L.mode !== "off") {
+      ctx.beginPath(); ctx.rect(x0, y0, w, h); ctx.clip();
       ctx.globalCompositeOperation = "lighter";
-      const spots: [number, number][] = [[.2, .25], [.8, .25], [.5, .5], [.2, .75], [.8, .75], [.5, .9]];
+      const beat = Math.floor(time / 380);
+      const spots: [number, number][] = [[.2, .25], [.8, .25], [.5, .5], [.2, .75], [.8, .75], [.5, .92]];
       spots.forEach(([fx, fy], i) => {
-        const beat = Math.floor(time / 380);
-        const hue = L.mode === "party" ? (((beat + i) * 60) % 360) : -1; // troca de cor a cada batida
-        const blink = L.mode === "party" ? ((beat + i) % 2 ? 1.35 : 0.25) : 1; // piscando
-        const sway = 0;
-        const p = this.project({ x: x0 + (x1 - x0) * fx + sway, y: y0 + (y1 - y0) * fy + sway }, 0);
-        const r = (L.mode === "party" ? 120 : 140) * this.scale * d;
-        const g = ctx.createRadialGradient(p.x * d, p.y * d, 0, p.x * d, p.y * d, r);
-        const col = hue >= 0 ? `hsla(${hue},100%,58%,` : L.color + "";
-        if (hue >= 0) { g.addColorStop(0, col + (0.42 * blink).toFixed(2) + ")"); g.addColorStop(1, col + "0)"); }
-        else { g.addColorStop(0, hexA(L.color, .38)); g.addColorStop(1, hexA(L.color, 0)); }
+        const party = L.mode === "party";
+        const blink = party ? ((beat + i) % 2 ? 1.3 : 0.25) : 1;
+        const cx = x0 + w * fx, cy = y0 + h * fy, r = party ? 70 : 85;
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+        if (party) {
+          const col = `hsla(${((beat + i) * 60) % 360},100%,58%,`;
+          g.addColorStop(0, col + (0.5 * blink).toFixed(2) + ")"); g.addColorStop(1, col + "0)");
+        } else { g.addColorStop(0, hexA(L.color, .45)); g.addColorStop(1, hexA(L.color, 0)); }
         ctx.fillStyle = g;
-        ctx.fillRect(p.x * d - r, p.y * d - r, 2 * r, 2 * r);
+        ctx.fillRect(cx - r, cy - r, 2 * r, 2 * r);
       });
     }
     ctx.restore();
@@ -462,7 +450,7 @@ export class OfficeScene {
         rectangle(ctx, "#12121c", x - 2, y - 2, w + 4, h + 4);
         for (let i = 0; i < r.w; i++) for (let j = 0; j < r.h; j++) {
           const c = pal[(i + j + (party ? step : 0)) % pal.length];
-          rectangle(ctx, off ? "#2a2a3a" : c, x + i * TILE + 1, y + j * TILE + 1, TILE - 2, TILE - 2);
+          rectangle(ctx, off ? "#4a4a68" : c, x + i * TILE + 1, y + j * TILE + 1, TILE - 2, TILE - 2);
           if (!off) rectangle(ctx, party ? "#ffffff55" : "#ffffff30", x + i * TILE + 3, y + j * TILE + 3, TILE - 10, 3);
         }
         continue;
@@ -483,6 +471,7 @@ export class OfficeScene {
         rectangle(ctx, "#fff2dc0e", x + 10, y + row, w - 20, 1);
     }
     ctx.drawImage(this.light, 0, 0);
+    this.paintMusicLights(time);
     if (this.xmas) xmasSnow(ctx);
     const shadow = (x: number, y: number, rx: number, ry: number, tall = false) => {
       ctx.fillStyle = "#15233227";
@@ -663,8 +652,6 @@ export class OfficeScene {
         base.x*this.density-zoom*ax*d.x, base.y*this.density-zoom*(ay*d.x+d.anchor));
       d.paint();
     }
-
-    this.paintMusicLights(time);
 
     for (const { element, point, space } of this.labels) {
       const p = this.project(point);
