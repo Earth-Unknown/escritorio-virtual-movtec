@@ -1044,3 +1044,5 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .pk-white:active { background: #ddd6c2; }
 .pk-black { position: absolute; top: 0; height: 62%; background: #17171d; border: 1px solid #000; border-radius: 0 0 4px 4px; z-index: 2; padding: 0; }
 .pk-black:active { background: #3a3a48; }
+.pk-name { position: absolute; left: 0; right: 0; bottom: 5px; font-size: 11px; font-weight: 700; color: #4a4558; pointer-events: none; }
+@media (max-width: 480px) { .pk-name { font-size: 9px; } }
