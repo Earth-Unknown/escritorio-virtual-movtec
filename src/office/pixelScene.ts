@@ -396,13 +396,15 @@ export class OfficeScene {
       ctx.globalCompositeOperation = "lighter";
       const spots: [number, number][] = [[.2, .25], [.8, .25], [.5, .5], [.2, .75], [.8, .75], [.5, .9]];
       spots.forEach(([fx, fy], i) => {
-        const hue = L.mode === "party" ? ((time / 25 + i * 60) % 360) : -1;
-        const sway = L.mode === "party" ? Math.sin(time / 700 + i) * 10 : 0;
+        const beat = Math.floor(time / 380);
+        const hue = L.mode === "party" ? (((beat + i) * 60) % 360) : -1; // troca de cor a cada batida
+        const blink = L.mode === "party" ? ((beat + i) % 2 ? 1.35 : 0.25) : 1; // piscando
+        const sway = 0;
         const p = this.project({ x: x0 + (x1 - x0) * fx + sway, y: y0 + (y1 - y0) * fy + sway }, 0);
         const r = (L.mode === "party" ? 120 : 140) * this.scale * d;
         const g = ctx.createRadialGradient(p.x * d, p.y * d, 0, p.x * d, p.y * d, r);
         const col = hue >= 0 ? `hsla(${hue},100%,58%,` : L.color + "";
-        if (hue >= 0) { g.addColorStop(0, col + ".42)"); g.addColorStop(1, col + "0)"); }
+        if (hue >= 0) { g.addColorStop(0, col + (0.42 * blink).toFixed(2) + ")"); g.addColorStop(1, col + "0)"); }
         else { g.addColorStop(0, hexA(L.color, .38)); g.addColorStop(1, hexA(L.color, 0)); }
         ctx.fillStyle = g;
         ctx.fillRect(p.x * d - r, p.y * d - r, 2 * r, 2 * r);
