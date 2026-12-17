@@ -64,10 +64,8 @@ export const FRAMES = [
   { id: "gem-a", x: 54.25, w: 1.1, wallRow: 15, art: "dark" as const },
   { id: "gem-b", x: 63.55, w: 1.1, wallRow: 15, art: "light" as const },
   // Sala de Música: parede de quadros e violões pendurados
-  { id: "mus-1", x: 44.2, w: 0.8, wallRow: 0, art: "vinyl" as const },
-  { id: "mus-2", x: 45.15, w: 0.8, wallRow: 0, art: "sunset" as const },
-  { id: "mus-3", x: 51.1, w: 0.8, wallRow: 0, art: "guitarRed" as const },
-  { id: "mus-4", x: 52.05, w: 0.8, wallRow: 0, art: "guitarWhite" as const },
+  { id: "mus-1", x: 44.1, w: 0.8, wallRow: 0, art: "vinyl" as const },
+  { id: "mus-2", x: 52.1, w: 0.8, wallRow: 0, art: "guitarWhite" as const },
 ];
 
 /** Mural de cortiça de pé (links e recados), no lado direito da Sala do HelpDesk. Em tiles. */
@@ -382,26 +380,25 @@ add("plant", 34, 26);
 add("bigPlant", 42, 26);
 
 // Sala de Música — sofás de frente pro telão e pufes (só ouvir)
-add("rug", 44.6, 4.4, 7.8, 5.2, false, { color: "#6b4a3a" });
-add("piano", 44, 2, 3, 2, true);
-add("chair", 45, 4, 1, 1, false, { facing: "up", seatStyle: "cafe" }); // banquinho do piano
-add("guitar", 52, 4, 1, 1, true);
+add("rug", 46, 3.6, 5, 3, false, { color: "disco" }); // pista de dança: tapete de discoteca
+add("piano", 44, 2, 2, 1, true);
+add("chair", 44.5, 3.4, 1, 1, false, { facing: "up", seatStyle: "cafe", id: "piano-stool" }); // banquinho do piano: sentou, aparecem as teclas
+add("guitar", 51, 3, 1, 1, true);
 add("sofa", 45, 7, 3, 1, true, { color: "#7b4a2e", facing: "up" }); // sofás de couro
 add("sofa", 49, 7, 3, 1, true, { color: "#7b4a2e", facing: "up" });
-add("coffeeTable", 47, 5.5, 3, 1);
 add("beanbag", 51, 4, 1, 1, true, { color: "#ec4899" });
 add("beanbag", 44, 6, 1, 1, true, { color: "#3b82f6" });
 add("beanbag", 52, 7, 1, 1, true, { color: "#facc15" });
 add("beanbag", 44, 9, 1, 1, true, { color: "#22c55e" });
 add("beanbag", 51, 9, 1, 1, true, { color: "#f97316" });
-add("lamp", 51, 6);
+add("lamp", 52, 5);
 // Sala de Lazer — pingue-pongue, fliperamas e sofá pra conversar
 add("pingpong", 46, 16, 4, 2);
 add("arcade", 51, 15);
 add("arcade", 52, 19);
 add("plant", 44, 10);
-add("speaker", 44, 4);
-add("speaker", 52, 2);
+add("speaker", 45, 1);
+add("speaker", 51, 1);
 add("plant", 52, 10);
 add("bigPlant", 44, 26);
 add("bigPlant", 52, 26);

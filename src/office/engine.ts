@@ -8,6 +8,7 @@ import {
   type TeamId,
 } from "../config";
 import { CAFE_DURATION, cafeItem, playCafeSound, type CafeItem } from "./cafe";
+import { playPianoNote } from "./piano";
 import { OfficeScene, type AvatarState } from "./pixelScene";
 import { normalizeLook } from "./look";
 import { gardenBedAt, nextGardenBed, gardenAction, gardenState, mergeGarden, type GardenAction, type Seed } from "./garden";
@@ -20,7 +21,7 @@ import { VoiceMesh, audioLevel } from "./voice";
 import { cleanDecor, defaultDecor, ownerKey, type DeskDecor } from "./decor";
 import {
   applyLayout, emptyLayout, layoutFits, layoutItem, loadLayout, saveLayout, LAYOUT_ITEMS, type LayoutState,
-  BOARDS, COLS, DESKS, EXTRA_SLOTS, activateExtraDesk, extraDeskIds, FURNITURE, HUG_DURATION, MURALS, ROWS, SCREENS, SPAWN, SPEED, TILE, audibility, clearSegment, findPath, isBlocked, isNear, seatAt, seatApproaches, zoneAt, zoneById,
+  BOARDS, COLS, DESKS, EXTRA_SLOTS, SEATS, activateExtraDesk, extraDeskIds, FURNITURE, HUG_DURATION, MURALS, ROWS, SCREENS, SPAWN, SPEED, TILE, audibility, clearSegment, findPath, isBlocked, isNear, seatAt, seatApproaches, zoneAt, zoneById,
   zoneOfTile, type Furn, type Seat, type Zone,
 } from "./world";
 
@@ -125,6 +126,7 @@ export class OfficeEngine {
   // estado compartilhado
   private daily: DailyConfig = { ...DEFAULT_DAILY, updatedAt: 0 };
   private onb: DailyConfig = { ...DEFAULT_ONBOARDING, updatedAt: 0 };
+  private lastPianoIn = 0;
   private lights: RoomLights = { mode: "on", color: "#a855f7", updatedAt: 0 };
   private tvs: Record<string, TvState> = {};
   private boards: Record<string, BoardState> = {};
@@ -774,6 +776,13 @@ export class OfficeEngine {
     this.emitUi();
   }
 
+  // ---------------- Piano da Sala de Música
+  playPiano(note: number) {
+    if (!Number.isInteger(note) || note < 36 || note > 96) return;
+    playPianoNote(note);
+    this.broadcast("piano", { n: note });
+  }
+
   // ---------------- Luzes da Sala de Música
   setLights(mode: RoomLights["mode"], color?: string) {
     const c = color && /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : this.lights.color;
@@ -1220,6 +1229,16 @@ export class OfficeEngine {
         const dc = cleanDecor(x);
         if (dc) this.applyDecor(dc);
       }
+    });
+
+    on("piano", (payload) => {
+      const n = (payload as { n?: number })?.n;
+      if (typeof n !== "number" || !Number.isInteger(n) || n < 36 || n > 96) return;
+      if (zoneAt(this.me).id !== "musica") return; // só quem está na Sala de Música ouve
+      const now = performance.now();
+      if (now - this.lastPianoIn < 40) return;
+      this.lastPianoIn = now;
+      playPianoNote(n);
     });
 
     on("luzes", (payload) => {
@@ -2502,7 +2521,7 @@ export class OfficeEngine {
       cafeOpen: this.cafeOpen, cafeFridge: this.cafeFridge, cafeSound: this.cafeSound, runMode: this.runMode, ride:this.me.ride,
       zone: meZone.name, inPrivate: !!meZone.private, status: this.me.status, mood: this.me.mood, work: this.me.work,
       muted: this.me.muted, hasMic: !!this.session.stream, needTap: this.needTap,
-      zoneId: meZone.id, overview: this.overview, daily: this.daily, onb: this.onb, lights: this.lights, myTeam: this.me.team, myUid: this.myUid,
+      zoneId: meZone.id, overview: this.overview, daily: this.daily, onb: this.onb, lights: this.lights, atPiano: this.me.sitting && SEATS.some((s) => s.furniture.id === "piano-stool" && Math.hypot(this.me.x - s.x, this.me.y - s.y) < 14), myTeam: this.me.team, myUid: this.myUid,
       music: this.music, tvInfo, mural: this.mural.items,
       freeCam: !!this.camFree,
       myDesk: (() => { const id = this.myDeskId(); return id ? this.decorOf(id) : null; })(),

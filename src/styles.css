@@ -1034,3 +1034,13 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .lights-row button.active { outline: 2px solid #ffe4a1; }
 .lights-row .swatch { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid #ffffff88; }
 .lights-row .swatch.active { outline: 2px solid #fff; }
+
+.piano-panel { position: fixed; left: 50%; transform: translateX(-50%); bottom: 76px; width: min(560px, 96vw); z-index: 30;
+  background: #1c1830; border: 1px solid #4b4483; border-radius: 12px; padding: 8px 10px 10px; box-shadow: 0 6px 24px #0008; }
+.piano-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.piano-head .ghost { margin-left: auto; }
+.piano-keys { position: relative; height: 110px; user-select: none; touch-action: manipulation; }
+.pk-white { position: absolute; top: 0; height: 100%; background: #f6f2e8; border: 1px solid #9a9485; border-radius: 0 0 5px 5px; padding: 0; }
+.pk-white:active { background: #ddd6c2; }
+.pk-black { position: absolute; top: 0; height: 62%; background: #17171d; border: 1px solid #000; border-radius: 0 0 4px 4px; z-index: 2; padding: 0; }
+.pk-black:active { background: #3a3a48; }

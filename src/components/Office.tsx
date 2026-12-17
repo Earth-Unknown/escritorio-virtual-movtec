@@ -23,6 +23,7 @@ import { AvatarEditor } from "./AvatarEditor";
 import { saveProfile } from "./Login";
 import { ChatPanel, type ChatTarget } from "./ChatPanel";
 import { DailyEditor } from "./DailyEditor";
+import { PianoPanel } from "./PianoPanel";
 import { AvatarCanvas } from "./AvatarCanvas";
 import { WorkEditor } from "./WorkEditor";
 import { formatShift, onShiftNow } from "../office/work";
@@ -33,7 +34,7 @@ import { StatusMenu } from "./StatusMenu";
 const INITIAL_UI: OfficeUiState = {
   online: 1, reconnecting: false, people: [], groups: [], myUid: "", zone: "", inPrivate: false,
   status: "disponivel", muted: true, hasMic: false, needTap: false,
-  zoneId: "", overview: false, daily: { ...DEFAULT_DAILY, updatedAt: 0 }, onb: { ...DEFAULT_ONBOARDING, updatedAt: 0 }, lights: { mode: "on", color: "#a855f7", updatedAt: 0 },
+  zoneId: "", overview: false, daily: { ...DEFAULT_DAILY, updatedAt: 0 }, onb: { ...DEFAULT_ONBOARDING, updatedAt: 0 }, lights: { mode: "on", color: "#a855f7", updatedAt: 0 }, atPiano: false,
   myTeam: TEAMS[0].id, music: null, tvInfo: {}, mural: [], freeCam: false, myDesk: null, deskOwners: {},
 };
 
@@ -340,7 +341,9 @@ export function Office({ session }: { session: MediaSession }) {
             </div>
           )}
 
-          {ui.zoneId === "musica" && !knock && (
+          {ui.atPiano && <PianoPanel onNote={(n) => engine()?.playPiano(n)} onClose={() => engine()?.interact()} />}
+
+          {ui.zoneId === "musica" && !knock && !ui.atPiano && (
             <div className="daily-card lights-card">
               <b>💡 Luzes da sala</b>
               <div className="lights-row">

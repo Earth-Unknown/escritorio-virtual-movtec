@@ -237,28 +237,28 @@ export function solidFurniture(ctx:Ctx,f:Furn,w:number,d:number,executive:boolea
   if(f.kind==="trophy") { trophy(ctx,f); return; }
   if(f.kind==="piano") {
     // piano de cauda, teclado virado pra baixo (pra quem toca de frente pro piano)
+    // piano vertical (cabe sem atrapalhar a TV), teclado virado pra baixo
     const hw=w/2-2, hd=d/2-2, black=finish("#1d1d26"), gloss=finish("#2c2c3a");
-    for(const [x,y] of [[-hw+3,-hd+3],[hw-6,-hd+3],[-hw+3,hd-6],[hw-6,hd-6]]) block(ctx,x,y,3,3,0,19,...black);
-    block(ctx,-hw,-hd,2*hw,2*hd-10,19,11,...gloss);
-    block(ctx,-hw+4,hd-12,2*hw-8,11,19,5,...black);
-    topDetail(ctx,0,0,24.1,()=>{
-      mark(ctx,"#f4f1e8",-hw+6,hd-11,2*hw-12,7);
-      for(let k=0;k<22;k++) mark(ctx,"#c9c5b8",-hw+6+k*(2*hw-12)/22,hd-11,.4,7);
-      for(let k=0;k<22;k++) if(k%7!==2&&k%7!==6) mark(ctx,"#16161c",-hw+6+k*(2*hw-12)/22+(2*hw-12)/44,hd-11,(2*hw-12)/44*1.1,4.2);
+    block(ctx,-hw,-hd,2*hw,hd+3,0,38,...gloss);
+    block(ctx,-hw+3,hd-5,3,3,0,17,...black); block(ctx,hw-6,hd-5,3,3,0,17,...black);
+    block(ctx,-hw+1,hd-7,2*hw-2,8,17,4,...black);
+    topDetail(ctx,0,0,21.1,()=>{
+      const n=14, kw=(2*hw-6)/n;
+      mark(ctx,"#f4f1e8",-hw+3,hd-6.5,2*hw-6,5.5);
+      for(let k=1;k<n;k++) mark(ctx,"#c9c5b8",-hw+3+k*kw,hd-6.5,.4,5.5);
+      for(let k=0;k<n-1;k++) if(k%7!==2&&k%7!==6) mark(ctx,"#16161c",-hw+3+(k+.65)*kw,hd-6.5,kw*.7,3.4);
     });
-    // tampa aberta
-    block(ctx,-hw+3,-hd+1,2*hw-6,2,30,16,...finish("#232330"));
     return;
   }
   if(f.kind==="guitar") {
     // violão no suporte
     block(ctx,-5,-4,10,8,0,1.5,...finish("#2b2f38"));
     block(ctx,-4.5,-.5,1,1,1.5,10,...finish("#2b2f38")); block(ctx,3.5,-.5,1,1,1.5,10,...finish("#2b2f38"));
-    block(ctx,-3.6,-1.4,7.2,2.8,7,6,...finish("#c27a3a"));
-    block(ctx,-2.4,-1.5,4.8,3,12.5,5,...finish("#c27a3a"));
-    block(ctx,-.8,-.8,1.6,1.6,17,15,...finish("#3b2a1e"));
-    block(ctx,-1.4,-1,2.8,2,32,4,...finish("#2b2f38"));
-    mark(ctx,"#1a1208",-1,1.45,2,.1);
+    block(ctx,-5.5,-2.2,11,4.4,5,9,...finish("#d08a3e"));
+    block(ctx,-4,-2.2,8,4.4,14,6,...finish("#d08a3e"));
+    block(ctx,-1.1,-1,2.2,2,20,22,...finish("#3b2a1e"));
+    block(ctx,-2,-1.3,4,2.6,42,6,...finish("#2b2f38"));
+    block(ctx,-2,2.3,4,.6,11,.1,...finish("#1a1208"));
     return;
   }
   if(f.kind==="mic") {

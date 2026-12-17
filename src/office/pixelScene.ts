@@ -452,6 +452,19 @@ export class OfficeScene {
     // Exterior sprites are depth-sorted with the furniture and avatars.
     for (const r of rugs) {
       const x = r.x * TILE, y = r.y * TILE, w = r.w * TILE, h = r.h * TILE;
+      if (r.color === "disco") {
+        // pista de dança: ladrilhos coloridos (piscam quando as luzes estão em "várias cores")
+        const pal = ["#e0463b", "#f4b82e", "#2f9c5a", "#3d6fe0", "#a855f7", "#ec4899"];
+        const party = this.lights.mode === "party", off = this.lights.mode === "off";
+        const step = Math.floor(time / 450);
+        rectangle(ctx, "#12121c", x - 2, y - 2, w + 4, h + 4);
+        for (let i = 0; i < r.w; i++) for (let j = 0; j < r.h; j++) {
+          const c = pal[(i + j + (party ? step : 0)) % pal.length];
+          rectangle(ctx, off ? "#2a2a3a" : c, x + i * TILE + 1, y + j * TILE + 1, TILE - 2, TILE - 2);
+          if (!off) rectangle(ctx, party ? "#ffffff55" : "#ffffff30", x + i * TILE + 3, y + j * TILE + 3, TILE - 10, 3);
+        }
+        continue;
+      }
       rectangle(ctx, "#222c405f", x + 2, y + 3, w, h);
       rectangle(ctx, r.color ?? "#776691", x, y, w, h);
       rectangle(ctx, "#24314355", x + 3, y + 3, w - 6, h - 6);

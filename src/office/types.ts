@@ -137,6 +137,8 @@ export interface OfficeUiState {
   /** Meet da Sala de Onboarding */
   onb: DailyConfig;
   lights: RoomLights;
+  /** sentado no banquinho do piano */
+  atPiano: boolean;
   myTeam: TeamId;
   myUid: string;
   music: MusicState | null;
