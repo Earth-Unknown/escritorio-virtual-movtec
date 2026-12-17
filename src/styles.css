@@ -1008,3 +1008,21 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .lp-video.small{opacity:0;height:1px;pointer-events:none}
 .lp-video[data-tv="1"],.lp-video.small[data-tv="1"]{left:0;top:0;bottom:auto;width:640px;max-width:none;border-radius:0;box-shadow:none;transform-origin:0 0;pointer-events:none;opacity:1}
 .lp-video[data-tv="1"] .yt-host,.lp-video[data-tv="1"] iframe{position:absolute;left:0;top:calc((var(--ch) - 360px)/2);width:640px;height:360px;aspect-ratio:auto}
+
+/* chat: imagens e grupos */
+.msg-img { display: block; max-width: 100%; max-height: 180px; border-radius: 8px; margin-top: 4px; cursor: zoom-in; object-fit: cover; }
+.msg.group { border: 1px solid #38bdf866; }
+.img-pending { position: relative; padding: 6px 10px 0; }
+.img-pending img { max-height: 90px; max-width: 60%; border-radius: 8px; display: block; }
+.img-pending button { position: absolute; top: 2px; left: 6px; padding: 0 6px; border-radius: 50%; font-size: 12px; }
+.img-zoom { position: fixed; inset: 0; z-index: 100000; background: rgba(0,0,0,.85); display: flex; align-items: center; justify-content: center; cursor: zoom-out; }
+.img-zoom img { max-width: 94vw; max-height: 92vh; border-radius: 8px; box-shadow: 0 10px 40px #000a; }
+.img-zoom button { position: absolute; top: 14px; right: 18px; font-size: 20px; padding: 4px 12px; }
+.grp-new { padding: 10px; border-top: 1px solid #ffffff22; display: flex; flex-direction: column; gap: 6px; background: #0003; }
+.grp-people { max-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.grp-row { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+.grp-row .small { margin-left: auto; }
+.grp-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.grp-bar { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; font-size: 13px; color: #7dd3fc; border-top: 1px solid #ffffff22; }
+.composer { flex-wrap: wrap; }
+.composer input[type=text], .composer input:not([type]) { min-width: 120px; }

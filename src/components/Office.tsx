@@ -31,7 +31,7 @@ import { PeoplePanel } from "./PeoplePanel";
 import { StatusMenu } from "./StatusMenu";
 
 const INITIAL_UI: OfficeUiState = {
-  online: 1, reconnecting: false, people: [], zone: "", inPrivate: false,
+  online: 1, reconnecting: false, people: [], groups: [], zone: "", inPrivate: false,
   status: "disponivel", muted: true, hasMic: false, needTap: false,
   zoneId: "", overview: false, daily: { ...DEFAULT_DAILY, updatedAt: 0 },
   myTeam: TEAMS[0].id, music: null, tvInfo: {}, mural: [], freeCam: false, myDesk: null, deskOwners: {},
@@ -435,7 +435,10 @@ export function Office({ session }: { session: MediaSession }) {
                 people={ui.people}
                 target={target}
                 onTarget={setTarget}
-                onSend={(text, t) => engine()?.sendChat(text, t.scope, t.dmId)}
+                groups={ui.groups}
+                onCreateGroup={(name, ids) => { const id = engine()?.createGroup(name, ids); if (id) setTarget({ scope: "group", gid: id }); }}
+                onLeaveGroup={(gid) => { engine()?.leaveGroup(gid); setTarget({ scope: "all" }); }}
+                onSend={(text, t, img) => engine()?.sendChat(text, t.scope, t.dmId, t.gid, img)}
               />
             )}
           </aside>

@@ -120,6 +120,7 @@ export interface OfficeUiState {
   online: number;
   reconnecting: boolean;
   people: PersonInfo[];
+  groups: ChatGroup[];
   zone: string;
   inPrivate: boolean;
   mood?: string;
@@ -211,7 +212,10 @@ export interface DailyConfig {
   updatedBy?: string;
 }
 
-export type ChatScope = "all" | "nearby" | "dm";
+export type ChatScope = "all" | "nearby" | "dm" | "group";
+
+/** Grupo de conversa: só os membros recebem as mensagens (vale enquanto estão online). */
+export interface ChatGroup { id: string; name: string; members: string[]; by: string }
 
 export interface ChatMessage {
   id: string;
@@ -222,6 +226,10 @@ export interface ChatMessage {
   toName?: string;
   ts: number;
   mine: boolean;
+  gid?: string;
+  gname?: string;
+  /** imagem (data URL JPEG) */
+  img?: string;
 }
 
 export interface Toast {
@@ -299,6 +307,10 @@ export interface ChatPayload {
   to: string[];
   toName?: string;
   ts: number;
+  gid?: string;
+  gname?: string;
+  members?: string[];
+  img?: string;
 }
 
 export interface PokePayload {

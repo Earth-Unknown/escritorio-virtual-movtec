@@ -12,7 +12,7 @@ import { OfficeScene, type AvatarState } from "./pixelScene";
 import { normalizeLook } from "./look";
 import { gardenBedAt, nextGardenBed, gardenAction, gardenState, mergeGarden, type GardenAction, type Seed } from "./garden";
 import type {
-  Avatar, OfficeInteraction, AvatarClick, BoardState, ChatMessage, ChatPayload, ChatScope, DailyConfig, Dir, KnockPayload,
+  Avatar, OfficeInteraction, AvatarClick, BoardState, ChatGroup, ChatMessage, ChatPayload, ChatScope, DailyConfig, Dir, KnockPayload,
   KnockPrompt, KnockReplyPayload, MediaSession, MuralItem, MuralState, MusicState, OfficeUiState, QueueItem, PersonInfo, Point, PosPayload,
   PresenceMeta, Profile, RemoteAvatar, SignalData, Status, Stroke, Toast, TvState, PokePayload, WavePayload, PongGameUi, PongRank, BoardKind, BoardGameUi,
 } from "./types";
@@ -620,11 +620,32 @@ export class OfficeEngine {
     this.cb.onAvatarClick(null);
   }
 
-  sendChat(text: string, scope: ChatScope, dmId?: string) {
+  // ---------------- grupos de conversa
+  private groups = new Map<string, ChatGroup>();
+  createGroup(name: string, ids: string[]): string | null {
+    const members = [...new Set([this.myId, ...ids.filter((i) => this.others.has(i))])];
+    if (members.length < 2) return null;
+    const g: ChatGroup = { id: officeId(), name: name.trim().slice(0, 30) || "Grupo", members, by: this.me.name };
+    this.groups.set(g.id, g);
+    this.broadcast("chat-group", g);
+    this.emitUi();
+    return g.id;
+  }
+  leaveGroup(gid: string) { this.groups.delete(gid); this.emitUi(); }
+  private learnGroup(g: ChatGroup, announce: boolean) {
+    if (!Array.isArray(g?.members) || !g.members.includes(this.myId) || this.groups.has(g.id)) return;
+    this.groups.set(g.id, { id: String(g.id), name: String(g.name).slice(0, 30), members: g.members.map(String), by: String(g.by ?? "") });
+    if (announce) this.notify({ id: officeId(), kind: "info", fromId: "", title: `${g.by} criou o grupo “${g.name}”` });
+    this.emitUi();
+  }
+
+  sendChat(text: string, scope: ChatScope, dmId?: string, gid?: string, img?: string) {
     const clean = text.trim().slice(0, 500);
-    if (!clean) return;
+    if (!clean && !img) return;
     let to: string[] = [];
     let toName: string | undefined;
+    const grp = scope === "group" && gid ? this.groups.get(gid) : undefined;
+    if (scope === "group") { if (!grp) return; to = grp.members.filter((i) => i !== this.myId); }
     if (scope === "nearby") to = [...this.others].filter(([, o]) => o.hasPos && isNear(this.me, { x: o.tx, y: o.ty })).map(([id]) => id);
     if (scope === "dm" && dmId) {
       to = [dmId];
@@ -632,10 +653,12 @@ export class OfficeEngine {
     }
     const payload: ChatPayload = {
       id: officeId(), fromId: this.myId, fromName: this.me.name, text: clean, scope, to, toName, ts: Date.now(),
+      ...(grp ? { gid: grp.id, gname: grp.name, members: grp.members } : {}),
+      ...(img ? { img } : {}),
     };
     this.broadcast("chat", payload);
     this.addChat({ ...payload, mine: true });
-    if (scope !== "dm") this.me.bubble = { text: clean, until: performance.now() + BUBBLE_MS };
+    if (scope === "all" || scope === "nearby") if (clean) this.me.bubble = { text: clean, until: performance.now() + BUBBLE_MS };
   }
 
   // ---------------- zoom
@@ -1351,13 +1374,16 @@ export class OfficeEngine {
     on("chat", (payload) => {
       const m = payload as ChatPayload;
       if (m.scope !== "all" && !m.to.includes(this.myId)) return;
+      if (m.scope === "group" && m.gid && m.members) this.learnGroup({ id: m.gid, name: m.gname ?? "Grupo", members: m.members, by: m.fromName }, false);
       this.addChat({ ...m, mine: false });
       const from = this.others.get(m.fromId);
-      if (from && m.scope !== "dm") from.bubble = { text: m.text, until: performance.now() + BUBBLE_MS };
-      if (m.scope === "dm") {
-        this.notify({ id: m.id, kind: "dm", fromId: m.fromId, title: `Mensagem de ${m.fromName}`, body: m.text });
+      if (from && (m.scope === "all" || m.scope === "nearby") && m.text) from.bubble = { text: m.text, until: performance.now() + BUBBLE_MS };
+      if (m.scope === "dm" || m.scope === "group") {
+        const title = m.scope === "group" ? `${m.fromName} em “${m.gname}”` : `Mensagem de ${m.fromName}`;
+        this.notify({ id: m.id, kind: "dm", fromId: m.fromId, title, body: m.text || "📷 imagem" });
       }
     });
+    on("chat-group", (payload) => this.learnGroup(payload as ChatGroup, true));
 
     channel.subscribe(async (status) => {
       if (status === "SUBSCRIBED") {
@@ -1497,7 +1523,8 @@ export class OfficeEngine {
 
   private addChat(m: ChatMessage) {
     this.chat = [...this.chat, m].slice(-100);
-    save(CHAT_KEY, this.chat);
+    // imagens ficam só na memória (não cabem no armazenamento do navegador)
+    save(CHAT_KEY, this.chat.map((x) => (x.img ? { ...x, img: undefined, text: x.text || "📷 imagem" } : x)));
     this.cb.onChat(this.chat);
   }
 
@@ -2306,7 +2333,7 @@ export class OfficeEngine {
     const tvInfo: OfficeUiState["tvInfo"] = {};
     for (const [k, v] of Object.entries(this.tvs)) tvInfo[k] = { by: v.by, updatedAt: v.updatedAt };
     const ui: OfficeUiState = {
-      online: this.online, reconnecting: this.reconnecting, people,
+      online: this.online, reconnecting: this.reconnecting, people, groups: [...this.groups.values()],
       interaction: this.consuming() ? undefined : this.interaction(), playing: this.playing,
       pongGame: this.pongGame, pongRank: this.pongRank,
       boardOpen: this.boardOpen, boardGame: this.boardGame, boardRank: this.boardRank,
