@@ -8,6 +8,7 @@ export const authAtivo = typeof location !== "undefined" && /\.(web\.app|firebas
 export interface Usuario { uid: string; email: string; nome: string }
 
 type Fb = {
+  app: import("firebase/app").FirebaseApp;
   auth: import("firebase/auth").Auth;
   db: import("firebase/firestore").Firestore;
   A: typeof import("firebase/auth");
@@ -19,8 +20,9 @@ function fb(): Promise<Fb> {
   fbP ??= (async () => {
     const [{ initializeApp }, A, F] = await Promise.all([import("firebase/app"), import("firebase/auth"), import("firebase/firestore")]);
     const cfg = await (await fetch("/__/firebase/init.json")).json();
+    cfg.databaseURL ??= `https://${cfg.projectId}-default-rtdb.firebaseio.com`;
     const app = initializeApp(cfg);
-    return { auth: A.getAuth(app), db: F.getFirestore(app), A, F };
+    return { app, auth: A.getAuth(app), db: F.getFirestore(app), A, F };
   })();
   return fbP;
 }
@@ -67,4 +69,12 @@ export async function salvarPerfilNuvem(p: Profile) {
     if (!u) return;
     await F.setDoc(F.doc(db, "perfis", u.uid), { name: p.name, look: p.look, team: p.team, email: u.email, atualizado: Date.now() });
   } catch { /* sem nuvem: segue com o salvo no navegador */ }
+}
+
+/** App do Firebase para o tempo real (exige estar logado). */
+export async function firebaseApp() {
+  const f = await fb();
+  await f.auth.authStateReady();
+  if (!f.auth.currentUser) throw new Error("sem-login");
+  return f.app;
 }

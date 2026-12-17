@@ -1,0 +1,11 @@
+{
+  "rules": {
+    "salas": {
+      ".read": "auth != null && auth.token.email_verified == true && auth.token.email.matches(/.*@movtec\\.com\\.br$/)",
+      ".write": "auth != null && auth.token.email_verified == true && auth.token.email.matches(/.*@movtec\\.com\\.br$/)",
+      "$sala": {
+        "ev": { ".indexOn": ["t"] }
+      }
+    }
+  }
+}

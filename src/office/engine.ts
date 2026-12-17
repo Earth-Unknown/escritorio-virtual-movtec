@@ -2,9 +2,9 @@ import { YT_SEARCH_URL } from "../config";
 import { validMood } from "./mood";
 import { validWork, type WorkInfo } from "./work";
 import { rideSpeed } from "./mobility";
-import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
+import { openTransport, type Transport } from "./transport";
 import {
-  ACCESS_TTL_MS, DEFAULT_DAILY, ICE_SERVERS, ROOM, SUPABASE_KEY, SUPABASE_URL, TEAMS, isMasterTeam, teamName,
+  ACCESS_TTL_MS, DEFAULT_DAILY, ICE_SERVERS, TEAMS, isMasterTeam, teamName,
   type TeamId,
 } from "../config";
 import { CAFE_DURATION, cafeItem, playCafeSound, type CafeItem } from "./cafe";
@@ -104,8 +104,7 @@ export class OfficeEngine {
   private me: Avatar;
   private others = new Map<string, RemoteAvatar>();
   private voice: VoiceMesh;
-  private sb: SupabaseClient;
-  private channel: RealtimeChannel | null = null;
+  private tr: Transport | null = null;
   private subscribed = false;
   private reconnecting = false;
   private online = 1;
@@ -212,7 +211,6 @@ export class OfficeEngine {
 
     this.scene = new OfficeScene(canvas, overlay, zone=>this.canEnter(zone));
     if (import.meta.env.MODE === "test") (window as unknown as { __engine: OfficeEngine }).__engine = this; // só nos testes
-    this.sb = createClient(SUPABASE_URL, SUPABASE_KEY, { realtime: { params: { eventsPerSecond: 40 } } });
     this.resizeObserver = new ResizeObserver(() => this.scene.resize());
 
     // estado salvo neste aparelho
@@ -288,7 +286,7 @@ export class OfficeEngine {
     this.scene.dispose();
     this.stopCafeSound?.();
     if (this.cafeAudio) void this.cafeAudio.close();
-    if (this.channel) void this.sb.removeChannel(this.channel);
+    this.tr?.close();
     this.session.stream?.getTracks().forEach((t) => t.stop());
   }
 
@@ -990,23 +988,21 @@ export class OfficeEngine {
   }
 
   // ================================================================ tempo real
-  private connect() {
-    const channel = this.sb.channel(ROOM, {
-      config: { presence: { key: this.myId }, broadcast: { self: false } },
-    });
-    this.channel = channel;
+  private connect() { void this.connectAsync(); }
+  private async connectAsync() {
+    const channel = await openTransport(this.myId);
+    this.tr = channel;
     const on = (event: string, fn: (payload: unknown) => void) =>
-      channel.on("broadcast", { event }, ({ payload }) => {
+      channel.on(event, (payload) => {
         try { fn(payload); } catch (e) { console.warn(e); }
       });
 
-    channel.on("presence", { event: "sync" }, () => {
-      const state = channel.presenceState<PresenceMeta>();
+    channel.onPresence((state) => {
       const ids = new Set(Object.keys(state));
       this.presenceIds = [...ids].sort();
       for (const id of ids) {
         if (id === this.myId) continue;
-        const meta = cleanMeta(state[id][0]);
+        const meta = cleanMeta(state[id]);
         if (!meta) continue; // versão antiga ou dado inválido
         const o = this.others.get(id) ?? this.newRemote(id, meta);
         Object.assign(o, { name: meta.name, look: meta.look, team: meta.team, status: meta.status, mood: meta.mood, work: meta.work, muted: meta.muted });
@@ -1414,7 +1410,7 @@ export class OfficeEngine {
     const meta: PresenceMeta = {
       name: this.me.name, look: this.me.look, team: this.me.team, status: this.me.status, mood: this.me.mood, work: this.me.work, muted: this.me.muted,
     };
-    return this.channel?.track(meta);
+    return this.tr?.track(meta);
   }
 
   // ---------------- editor de layout (mesas, murais, data center)
@@ -1478,8 +1474,8 @@ export class OfficeEngine {
   }
 
   private broadcast(event: string, payload: object) {
-    if (!this.channel || !this.subscribed) return;
-    void this.channel.send({ type: "broadcast", event, payload });
+    if (!this.tr || !this.subscribed) return;
+    this.tr.send(event, payload);
   }
 
   private sendPos(force: boolean) {
