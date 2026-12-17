@@ -146,7 +146,7 @@ wallV(24, 15, 26);
 wallV(33, 15, 26);
 wallH(15, 1, 42, [5, 6, 17, 18, 28, 29, 37, 38, 39]);
 
-// Lado direito: Sala de Música (em cima, só ouvir) | Sala de Lazer (embaixo, pode falar)
+// Lado direito: Sala de Música (em cima, pode conversar e tocar) | Sala de Lazer (embaixo, pode falar)
 fill(44, 1, 52, 26, "purple");
 wallV(43, 1, 26);
 for (const y of [12, 13, 14]) FLOOR[y][43] = "wood";
@@ -191,7 +191,7 @@ export const ZONES: Zone[] = [
   { id: "infra", name: "Infra", team: "infra", x0: 12, y0: 16, x1: 23, y1: 26, private: true, door: door(17, 14, 16) },
   { id: "marketing", name: "Marketing", team: "marketing", x0: 25, y0: 16, x1: 32, y1: 26, private: true, door: door(28, 14, 16) },
   { id: "copa", name: "Copa", x0: 34, y0: 16, x1: 42, y1: 26, door: door(37.5, 14, 16) },
-  { id: "musica", name: "Sala de Música", x0: 44, y0: 1, x1: 52, y1: 10, silent: true },
+  { id: "musica", name: "Sala de Música", x0: 44, y0: 1, x1: 52, y1: 10 },
   { id: "lazer", name: "Sala de Lazer", x0: 44, y0: 15, x1: 52, y1: 26 },
   { id: "sdr", name: "Sala SDR", team: "sdr", x0: 54, y0: 1, x1: 64, y1: 10, private: true, door: door(58,12,10) },
   { id: "onboarding", name: "Sala de Onboarding", x0: 54, y0: 16, x1: 64, y1: 26, door: door(58,14,16) },
@@ -628,7 +628,6 @@ interface Hearer extends Point {
  * Mesmo ambiente (salas, Copa, Lazer): todos se ouvem; no corredor vale a distância. Focado/ausente: sem voz (menos na Daily).
  */
 export function audibility(a: Hearer, b: Hearer): number {
-  // Sala de Música: só ouvir, ninguém fala (nem ouve quem está fora)
   if (zoneAt(a).silent || zoneAt(b).silent) return 0;
   const za = zoneAt(a), zb = zoneAt(b);
   // focado/ausente não escuta nem fala com ninguém, nem no mesmo ambiente (nem na Daily)
@@ -647,7 +646,7 @@ export function audibility(a: Hearer, b: Hearer): number {
 /** "Perto" para o chat (ignora status). */
 export function isNear(a: Point, b: Point): boolean {
   const za = zoneAt(a), zb = zoneAt(b);
-  if (za.private || zb.private || za.silent || zb.silent) return za.id === zb.id;
+  if (za.private || zb.private || za.silent || zb.silent || za.id === "musica" || zb.id === "musica") return za.id === zb.id;
   return Math.hypot(a.x - b.x, a.y - b.y) <= HEAR_MAX * 1.2;
 }
 

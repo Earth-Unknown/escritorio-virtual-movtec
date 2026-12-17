@@ -146,6 +146,7 @@ export function MusicModal({ music, onAdd, onSkip, onRemove, onStop, onClose }: 
 interface YTPlayer {
   loadVideoById: (o: { videoId: string; startSeconds: number }) => void;
   playVideo: () => void;
+  pauseVideo?: () => void;
   unMute: () => void;
   getPlayerState?: () => number;
   getDuration?: () => number;
@@ -181,10 +182,12 @@ function loadYT(): Promise<YTNamespace> {
 }
 
 /** Player que aparece só pra quem está na Sala de Música, no ponto certo; quando acaba, chama a próxima. */
-export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, onError, onSkip, getTv }: {
+export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, onError, onSkip, onTogglePause, getTv }: {
   music: MusicState;
   /** pula pra próxima (da fila ou parecida) */
   onSkip?: () => void;
+  /** pausa/continua pra todo mundo (só pra música da fila; o rádio pausa só pra você) */
+  onTogglePause?: () => void;
   /** rádio ao vivo (sem posição): sempre começa do "agora" */
   live?: boolean;
   onOpen: () => void;
@@ -196,6 +199,11 @@ export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, 
 }) {
   const [small, setSmall] = useState(false);
   const [fallback, setFallback] = useState(false);
+  const [localPaused, setLocalPaused] = useState(false);
+  const paused = live ? localPaused : !!music.paused;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const ctl = useRef<HTMLDivElement>(null);
   /** o celular bloqueou o som automático: mostra o botão "Toque pra ouvir" */
   const [blocked, setBlocked] = useState(false);
   const playingRef = useRef(false);
@@ -218,7 +226,7 @@ export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, 
     let cancelled = false;
     playingRef.current = false;
     // se em 2,5s não começou a tocar, o navegador bloqueou o autoplay
-    const check = setTimeout(() => !cancelled && !playingRef.current && setBlocked(true), 2500);
+    const check = setTimeout(() => !cancelled && !playingRef.current && !pausedRef.current && setBlocked(true), 2500);
     const timer = setTimeout(() => !player.current && setFallback(true), 6000);
     loadYT()
       .then((YT) => {
@@ -233,6 +241,7 @@ export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, 
           videoId,
           playerVars: { autoplay: 1, playsinline: 1, rel: 0, start: start() },
           events: {
+            onReady: () => { if (pausedRef.current) player.current?.pauseVideo?.(); },
             onStateChange: (e: { data: number }) => {
               if (e.data === 1) {
                 playingRef.current = true;
@@ -256,6 +265,14 @@ export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, 
   }, [videoId, music.startedAt]);
 
   useEffect(() => () => player.current?.destroy(), []);
+
+  // pausar/continuar (o pause é compartilhado: quem está na sala para junto)
+  useEffect(() => {
+    const p = player.current;
+    if (!p) return;
+    if (paused) p.pauseVideo?.();
+    else if (live) p.playVideo?.();
+  }, [paused, live]);
 
   // vídeo na TV: acompanha a câmera e o ângulo da parede
   useEffect(() => {
@@ -284,6 +301,15 @@ export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, 
         }
       }
       el.dataset.tv = ok ? "1" : "";
+      const c = ctl.current;
+      if (c) {
+        if (ok && t) {
+          const Wx2 = t.w * t.ax, Wy2 = t.w * t.ay, H2 = t.h * t.sc;
+          c.style.display = "flex";
+          c.style.left = `${t.x}px`; c.style.top = `${Math.min(t.y, t.y + Wy2)}px`;
+          c.style.width = `${Wx2}px`; c.style.height = `${H2 + Math.abs(Wy2)}px`;
+        } else c.style.display = "none";
+      }
       if (!ok) { el.style.transform = ""; el.style.height = ""; }
     };
     raf = requestAnimationFrame(loop);
@@ -299,9 +325,18 @@ export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, 
   }
 
   const next = music.queue[0];
+  const togglePause = () => (live ? setLocalPaused((v) => !v) : onTogglePause?.());
+  const tvControls = (
+    <div className="tv-ctl" ref={ctl} style={{ display: "none" }} onClick={onOpen}>
+      <div className="tv-ctl-bar" onClick={(e) => e.stopPropagation()}>
+        <button onClick={togglePause} title={paused ? "Continuar música" : "Pausar música (pra ouvir o piano)"} aria-label={paused ? "Continuar" : "Pausar"}>{paused ? "▶" : "⏸"}</button>
+        {onSkip && !live && <button onClick={onSkip} title="Próxima música" aria-label="Próxima música">⏭</button>}
+      </div>
+    </div>
+  );
   const videoEl = (
     <div className={`lp-video${small ? " small" : ""}`} ref={vid}>
-      {fallback ? (
+      {fallback ? (paused ? <div className="lp-next">⏸ Música pausada</div> :
         <iframe
           key={videoId + music.startedAt}
           src={`https://www.youtube.com/embed/${videoId}?autoplay=1&playsinline=1&start=${start()}&rel=0`}
@@ -317,11 +352,13 @@ export function LazerPlayer({ music, live = false, onOpen, onEnded, onDuration, 
     <div className={`lazer-player ${small ? "small" : ""}`}>
       <div className="lp-head">
         <span>🎵 {music.title || "Tocando"}{live ? "" : ` · ${music.by}`}</span>
+        <button className="lp-skip" onClick={togglePause} title={paused ? "Continuar música" : "Pausar música"} aria-label={paused ? "Continuar" : "Pausar"}>{paused ? "▶" : "⏸"}</button>
         {onSkip && !live && <button className="lp-skip" onClick={onSkip} title="Pular música" aria-label="Pular música">⏭</button>}
         <button onClick={onOpen} title="Fila e próxima música">＋ Fila{music.queue.length ? ` (${music.queue.length})` : ""}</button>
         <button onClick={() => setSmall((s) => !s)} title={small ? "Mostrar vídeo" : "Esconder vídeo"}>{small ? "▢" : "–"}</button>
       </div>
       {portal ? createPortal(videoEl, portal) : videoEl}
+      {portal && createPortal(tvControls, portal)}
       {blocked && !fallback && (
         <button className="primary lp-listen" onClick={listen}>🔊 Toque aqui pra ouvir</button>
       )}

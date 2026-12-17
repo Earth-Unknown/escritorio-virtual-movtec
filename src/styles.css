@@ -1046,3 +1046,9 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .pk-black:active { background: #3a3a48; }
 .pk-name { position: absolute; left: 0; right: 0; bottom: 5px; font-size: 11px; font-weight: 700; color: #4a4558; pointer-events: none; }
 @media (max-width: 480px) { .pk-name { font-size: 9px; } }
+
+.tv-ctl { pointer-events: auto; position: absolute; z-index: 3; align-items: center; justify-content: center; opacity: 0; transition: opacity .15s; background: #0000; cursor: pointer; }
+.tv-ctl:hover, .tv-ctl:focus-within { opacity: 1; }
+.tv-ctl-bar { display: flex; gap: 12px; align-items: center; }
+.tv-ctl-bar button { width: 46px; height: 46px; border-radius: 50%; font-size: 20px; padding: 0; background: #000000b0; color: #fff; border: 2px solid #ffffffaa; }
+.tv-ctl-bar button:hover { background: #7c3aedcc; }

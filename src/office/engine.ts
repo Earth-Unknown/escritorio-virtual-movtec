@@ -1080,6 +1080,18 @@ export class OfficeEngine {
     if (!this.music) return;
     this.publishMusic({ ...this.music, updatedAt: Date.now(), queue: this.queue.filter((q) => q.id !== itemId) });
   }
+  /** Pausa/continua a música pra todo mundo; ao continuar, ela segue de onde parou. */
+  toggleMusicPause() {
+    const m = this.music;
+    if (!m?.videoId) return;
+    const now = Date.now();
+    if (m.paused) {
+      const shift = now - (m.pausedAt ?? now);
+      this.publishMusic({ ...m, paused: false, pausedAt: undefined, startedAt: m.startedAt + shift, updatedAt: now });
+    } else {
+      this.publishMusic({ ...m, paused: true, pausedAt: now, updatedAt: now });
+    }
+  }
   stopMusic() {
     this.publishMusic({ videoId: null, title: "", startedAt: 0, by: this.me.name, updatedAt: Date.now(), queue: [] });
   }
@@ -1340,6 +1352,7 @@ export class OfficeEngine {
         videoId: m.videoId ?? null, title: String(m.title ?? "").slice(0, 80), startedAt: Number(m.startedAt) || 0,
         by: String(m.by ?? "").slice(0, 20), updatedAt: m.updatedAt, queue,
         duration: Number(m.duration) > 0 ? Number(m.duration) : undefined,
+        paused: m.paused === true ? true : undefined, pausedAt: m.paused === true && Number(m.pausedAt) > 0 ? Number(m.pausedAt) : undefined,
       });
     });
 

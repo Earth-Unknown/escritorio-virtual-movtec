@@ -210,6 +210,9 @@ export interface MusicState {
   queue: QueueItem[];
   /** duração em segundos (quem toca primeiro informa); serve pra saber quando acabou mesmo sem ninguém na sala */
   duration?: number;
+  /** pausada pra todos (ex.: pra ouvir o piano); pausedAt = quando pausou */
+  paused?: boolean;
+  pausedAt?: number;
 }
 
 /** Luzes da Sala de Música (valem pra todo mundo). */
