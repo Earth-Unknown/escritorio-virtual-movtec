@@ -1075,6 +1075,9 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 /* ---- sinuca em tela cheia ---- */
 .bg-match { display: contents; }
 .pool-full { position: fixed; inset: 0; z-index: 80; background: #0d1a22; color: #eef; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); overflow: auto; }
+@media (min-width: 800px) {
+  .pool-full { inset: 50% auto auto 50%; transform: translate(-50%, -50%); width: min(1180px, 96vw); height: min(780px, 94vh); border-radius: 16px; border: 2px solid #7fd7ff55; box-shadow: 0 0 0 100vmax #000b, 0 20px 60px #000; padding: 10px 14px; }
+}
 .pool-full > strong { text-align: center; font-size: 13px; }
 .pool-full .pong-over { display: flex; gap: 8px; justify-content: center; }
 .pool-full .board-rank { font-size: 12px; }

@@ -182,7 +182,7 @@ export function PoolMatch({ api, game, first, id, opponent, onEnd }: PoolProps) 
     if (pocketedNow.includes(8)) winner = before === 0 && !scratch ? shooter : shooter === "A" ? "B" : "A";
     let next: Side = shooter;
     if (!winner) {
-      const potted = pocketedNow.some(n => own(n));
+      const potted = pocketedNow.length > 0; // quem encaçapa qualquer bola joga de novo
       if (scratch || !potted) next = shooter === "A" ? "B" : "A";
     }
     turn.current = next;
