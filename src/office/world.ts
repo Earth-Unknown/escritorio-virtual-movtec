@@ -425,10 +425,8 @@ add("toilet",64,7,1,1,true,{facing:"down"});
 add("sink",62,7,1,1,true); add("sink",63,7,1,1,true);
 add("rug",62.3,9,2.4,1.4,false,{color:"#3d8f9c"});
 add("plant",64,10);
-// Cantinho Pet: caminhas, potinhos, pufes pra relaxar com os bichinhos
+// Cantinho de descanso: pufes e tapete
 add("rug",62,2,3,3,false,{color:"#8a6fa8"});
-add("petBed",63,2,1,1,false,{id:"cat"}); add("petBed",64,3,1,1,false,{id:"dog"});
-add("petBowl",63,5,1,1,false,{color:"#4d7cf6"}); add("petBowl",64,5,1,1,false,{color:"#f59e0b"});
 add("beanbag",62,1,1,1,true,{color:"#f472b6"}); add("beanbag",64,1,1,1,true,{color:"#22c55e"});
 add("plant",62,5);
 // Sala de Onboarding: 4 mesas fixas (sem dono) com 4 notebooks e 4 cadeiras cada.
