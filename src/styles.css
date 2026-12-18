@@ -1060,3 +1060,14 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .bath-screen.bad { color: #ff7b7b; letter-spacing: 0; }
 .bath-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .bath-keys button { padding: 12px 0; font-size: 20px; border-radius: 10px; }
+
+.cloud-quiz { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 45; width: min(360px, 92vw); padding: 14px; border-radius: 14px;
+  background: #0f1e3d; border: 2px solid #4d9bff88; box-shadow: 0 10px 34px #000b; color: #fff; pointer-events: auto; }
+.cq-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.cq-progress { font-size: 12px; opacity: .7; margin-bottom: 8px; }
+.cq-q { font-weight: 600; line-height: 1.35; margin-bottom: 10px; }
+.cq-opts { display: grid; gap: 6px; }
+.cq-opts button { text-align: left; padding: 10px 12px; border-radius: 10px; }
+.cq-opts button.ok { background: #1f8a4c; color: #fff; }
+.cq-opts button.bad { background: #b8323a; color: #fff; }
+.cq-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; }

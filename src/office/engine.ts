@@ -20,6 +20,7 @@ import type {
 import { VoiceMesh, audioLevel } from "./voice";
 import { cleanDecor, defaultDecor, ownerKey, type DeskDecor } from "./decor";
 import { Npcs } from "./npc";
+import { PowerGrid, power } from "./power";
 import {
   applyLayout, emptyLayout, layoutFits, layoutItem, loadLayout, saveLayout, LAYOUT_ITEMS, type LayoutState,
   BOARDS, COLS, DESKS, EXTRA_SLOTS, SEATS, activateExtraDesk, extraDeskIds, FURNITURE, HUG_DURATION, MURALS, ROWS, SCREENS, SPAWN, SPEED, TILE, ZONES, audibility, clearSegment, findPath, isBlocked, isNear, seatAt, seatApproaches, zoneAt, zoneById,
@@ -85,6 +86,8 @@ export interface EngineCallbacks {
   onMural: (id: string) => void;
   /** tocou numa mesa de trabalho */
   onDesk: (id: string) => void;
+  /** tocou na Central Cloud (conserto da energia) */
+  onCloud?: () => void;
 }
 
 function officeId() {
@@ -806,13 +809,14 @@ export class OfficeEngine {
 
   // ---------------- Piano da Sala de Música
   playPiano(note: number) {
-    if (!Number.isInteger(note) || note < 36 || note > 96) return;
+    if (power.out || !Number.isInteger(note) || note < 36 || note > 96) return;
     playPianoNote(note, this.session.audioCtx);
     this.broadcast("piano", { n: note });
   }
 
   // ---------------- Luzes da Sala de Música
   setLights(mode: RoomLights["mode"], color?: string) {
+    if (power.out) return;
     const c = color && /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : this.lights.color;
     this.lights = { mode, color: c, updatedAt: Date.now(), by: this.me.name };
     save(LIGHTS_KEY, this.lights);
@@ -1148,6 +1152,31 @@ export class OfficeEngine {
   // ================================================================ salas de equipe
   // Todos entram em todas as salas, menos na Sala dos Chefes (fechada para todo mundo, em obra).
   readonly npcs = new Npcs();
+  private grid = new PowerGrid();
+  private powerId: string | null = null;
+  private powerCheckAt = 0;
+  /** Liga/desliga o apagão conforme o relógio e os consertos. */
+  private tickPower() {
+    const now = Date.now();
+    if (now - this.powerCheckAt < 1000) return;
+    this.powerCheckAt = now;
+    const cur = this.grid.current(now);
+    const out = !!cur;
+    this.powerId = cur?.id ?? null;
+    if (out === power.out) return;
+    power.out = out;
+    this.notify({ id: officeId(), kind: "info", fromId: "", title: out ? "⚡ Queda de energia!" : "💡 Energia restaurada!",
+      body: out ? "Sem luz, TVs, sala de música, geladeira e banheiro. Vá à Central Cloud (Infra) e responda as perguntas pra consertar." : "Tudo funcionando de novo." });
+    this.emitUi();
+  }
+  /** Concertou a energia (acertou as perguntas): vale pra todo mundo online. */
+  fixPower() {
+    if (!this.powerId) return;
+    this.grid.fix(this.powerId);
+    this.broadcast("power-fix", { id: this.powerId });
+    this.powerCheckAt = 0; this.tickPower();
+  }
+  nearCloud() { return FURNITURE.some(f => f.kind === "cloudConsole" && Math.hypot((f.x + f.w / 2) * TILE - this.me.x, (f.y + f.h) * TILE - this.me.y) < 4.5 * TILE); }
   /** Chama a equipe de limpeza agora, para todos que estão online. */
   callNpcs(ids: string[] = ["tia", "tio1", "tio2", "tio3"]) {
     const at = Date.now() + 1500;
@@ -1167,7 +1196,7 @@ export class OfficeEngine {
   }
   /** Senha do banheiro (digitada no teclado do popup). Devolve true se abriu. */
   tryBathCode(code: string): boolean {
-    if (code !== "2479#") return false;
+    if (power.out || code !== "2479#") return false;
     this.bathUntil = performance.now() + 30000;
     this.markDirty("banheiro");
     this.closeKnock();
@@ -1306,6 +1335,10 @@ export class OfficeEngine {
       playPianoNote(n, this.session.audioCtx);
     });
 
+    on("power-fix", (payload) => {
+      const d = payload as { id?: unknown };
+      if (typeof d.id === "string" && /^\d+-\d$/.test(d.id)) { this.grid.fix(d.id); this.powerCheckAt = 0; this.tickPower(); }
+    });
     on("npc-call", (payload) => {
       const d = payload as { ids?: unknown; at?: unknown };
       if (!Array.isArray(d.ids) || typeof d.at !== "number" || Math.abs(d.at - Date.now()) > 60000) return;
@@ -1928,6 +1961,10 @@ export class OfficeEngine {
       const seat = seatAt(this.me, 30);
       if (seat) this.walkTo(seat, false, seat);
     }
+    if ((action === "coffee" || action === "fridge") && power.out) {
+      this.notify({ id: officeId(), kind: "info", fromId: "", title: action === "fridge" ? "🧊 A geladeira não abre" : "☕ A cafeteira está desligada", body: "Sem energia. Conserte na Central Cloud (Infra)." });
+      return;
+    }
     if (action === "coffee" || action === "fridge") {
       this.cafeFridge = action === "fridge";
       this.cafeOpen = true;
@@ -2121,6 +2158,12 @@ export class OfficeEngine {
       return;
     }
     if (pick.kind !== "seat" && pick.kind !== "mural") {
+      if (this.scene.pickItems(sx, sy, FURNITURE.filter(f => f.kind === "cloudConsole").map(f => ({ key: "cloud", parts: [f], h: 60 })))) {
+        if (!power.out) this.notify({ id: officeId(), kind: "info", fromId: "", title: "☁️ Central Cloud", body: "Tudo certo na nuvem, sem incidentes." });
+        else if (!this.nearCloud()) this.notify({ id: officeId(), kind: "info", fromId: "", title: "☁️ Chegue perto da Central Cloud", body: "Ela fica na Sala da Infra." });
+        else this.cb.onCloud?.();
+        return;
+      }
       const deskKey = this.scene.pickItems(sx, sy, FURNITURE.filter(f => f.kind === "desk" && f.id).map(f => ({ key: f.id!, parts: [f], h: 46 })));
       if (deskKey) { this.cb.onDesk(deskKey); return; }
     }
@@ -2274,6 +2317,7 @@ export class OfficeEngine {
     const dt = Math.min(0.1, (t - this.lastFrame) / 1000);
     this.lastFrame = t;
     try {
+      this.tickPower();
       this.step(dt);
       this.sendPos(false);
       this.scene.setCamera(this.camFree ?? this.me, this.userZoom, this.overview, !!this.drag?.moved);
@@ -2624,7 +2668,7 @@ export class OfficeEngine {
       cafeOpen: this.cafeOpen, cafeFridge: this.cafeFridge, cafeSound: this.cafeSound, runMode: this.runMode, ride:this.me.ride,
       zone: meZone.name, inPrivate: !!meZone.private, status: this.me.status, mood: this.me.mood, work: this.me.work,
       muted: this.me.muted, hasMic: !!this.session.stream, needTap: this.needTap,
-      zoneId: meZone.id, overview: this.overview, daily: this.daily, onb: this.onb, lights: this.lights, atPiano: this.me.sitting && SEATS.some((s) => s.furniture.id === "piano-stool" && Math.hypot(this.me.x - s.x, this.me.y - s.y) < 14), myTeam: this.me.team, myUid: this.myUid,
+      zoneId: meZone.id, powerOut: power.out, overview: this.overview, daily: this.daily, onb: this.onb, lights: this.lights, atPiano: this.me.sitting && SEATS.some((s) => s.furniture.id === "piano-stool" && Math.hypot(this.me.x - s.x, this.me.y - s.y) < 14), myTeam: this.me.team, myUid: this.myUid,
       music: this.music, tvInfo, mural: this.mural.items,
       freeCam: !!this.camFree,
       myDesk: (() => { const id = this.myDeskId(); return id ? this.decorOf(id) : null; })(),

@@ -8,6 +8,7 @@ import { makeRoomFloor, makeRoomLight, makeWallFaces, rectangle } from "./pixelR
 import { paintCharacter, prop, sprite } from "./pixelSprites";
 import { paintCleanProp } from "./npc";
 import { dirt } from "./dirt";
+import { power } from "./power";
 
 // pontos de sujeira no chão (em tiles) e de onde saem as moscas
 const DIRT_SPOTS = {
@@ -427,6 +428,7 @@ export class OfficeScene {
     const ink = s.kind === "mural" ? "#6a4736" : s.kind === "board" ? "#52606e" : "#141f2d";
     rectangle(ctx, ink, s.x, s.y, s.w, s.h);
     ctx.drawImage(s.texture, s.x + 3, s.y + 3, s.w - 6, s.h - 6);
+    if (power.out && s.kind === "screen") rectangle(ctx, "#05060b", s.x, s.y, s.w, s.h); // TV apagada
   }
 
   render(avatars: AvatarState[], time: number, selectedBed?:Point) {
@@ -688,6 +690,19 @@ export class OfficeScene {
       d.paint();
     }
 
+    if (power.out) {
+      // apagão: escuro em tudo, só uma luz de emergência em volta de mim
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      const me = this.avatars.find(a => a.isMe);
+      const W = this.canvas.width, H = this.canvas.height;
+      if (me) {
+        const p = this.project({ x: me.x, y: me.y }), r = 190 * zoom;
+        const g = ctx.createRadialGradient(p.x * this.density, p.y * this.density - 30 * zoom, 14 * zoom, p.x * this.density, p.y * this.density - 30 * zoom, r);
+        g.addColorStop(0, "rgba(5,8,20,.12)"); g.addColorStop(1, "rgba(5,8,20,.86)");
+        ctx.fillStyle = g;
+      } else ctx.fillStyle = "rgba(5,8,20,.86)";
+      ctx.fillRect(0, 0, W, H);
+    }
     for (const { element, point, space } of this.labels) {
       const p = this.project(point);
       element.hidden = space && (this.overview || this.scale < 0.85);

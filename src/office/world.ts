@@ -244,7 +244,7 @@ export const zoneById = (id: string) => ZONES.find((z) => z.id === id);
 export type FurnKind =
   | "desk" | "chair" | "plant" | "bigPlant" | "shelf" | "sofa" | "coffeeTable" | "meetingTable"
   | "counter" | "fridge" | "cafeTable" | "cooler" | "tv" | "whiteboard" | "rug" | "lamp" | "cabinet"
-  | "server" | "beanbag" | "poster" | "pingpong" | "arcade" | "gameTable" | "speaker" | "tape" | "cone" | "onbTable" | "trophy" | "mic" | "piano" | "guitar" | "toilet" | "sink" | "petBed" | "petBowl" | "bin";
+  | "server" | "beanbag" | "poster" | "pingpong" | "arcade" | "gameTable" | "speaker" | "tape" | "cone" | "onbTable" | "trophy" | "mic" | "piano" | "guitar" | "toilet" | "sink" | "petBed" | "petBowl" | "bin" | "cloudConsole";
 
 export interface Furn {
   kind: FurnKind;
@@ -354,6 +354,7 @@ desk(17, 22, "#a855f7", "dual");
 desk(19, 23, "#10b981", "laptop");
 add("poster", 20.2, 20, 3, 1, true, { mural: "infra" }); // pés do mural da Infra (onde ficavam 2 servidores)
 add("server", 21, 17, 2, 1);
+add("cloudConsole", 19, 16, 2, 1, true, { id: "cloud" }); // Central Cloud: painel pra consertar a energia
 add("plant", 12, 16);
 add("bigPlant", 23, 26);
 

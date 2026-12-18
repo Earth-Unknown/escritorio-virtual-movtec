@@ -110,6 +110,8 @@ export interface OfficeUiState {
   playing?: boolean;
   pongGame?: PongGameUi | null;
   pongRank?: PongRank;
+  /** queda de energia em andamento */
+  powerOut?: boolean;
   /** jogo de tabuleiro aberto (xadrez / jogo da velha) */
   boardOpen?: BoardKind | null;
   boardGame?: BoardGameUi | null;

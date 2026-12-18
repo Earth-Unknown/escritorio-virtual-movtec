@@ -1,4 +1,5 @@
 import { dirt } from "./dirt";
+import { power } from "./power";
 import { block, COS, FLOOR_PITCH, projected, SIN } from "./officeProjection";
 import { sprite } from "./pixelSprites";
 import { shade } from "./look";
@@ -283,6 +284,26 @@ export function solidFurniture(ctx:Ctx,f:Furn,w:number,d:number,executive:boolea
     block(ctx,-6,-4,12,8,0,3,...finish(f.color||"#4d7cf6"));
     block(ctx,-4.5,-2.8,9,5.6,3,.6,...finish("#d9dde3"));
     block(ctx,-3.5,-1.8,7,3.6,3.4,.5,...finish("#b98a55"));
+    return;
+  }
+  if(f.kind==="cloudConsole") {
+    // Central Cloud: painel com nuvem azul (vira alerta vermelho na queda de energia)
+    const hw=Math.min(w*.44,28), hd=11, h=50, out=power.out;
+    block(ctx,-hw+1,-hd+1,hw*2-2,hd*2-2,0,2,...finish("#54565a"));
+    block(ctx,-hw,-hd,hw*2,hd*2,2,h,...finish("#1b2a4a"));
+    ctx.save();
+    ctx.translate(...projected(-hw,hd,h+2));
+    ctx.transform(COS,SIN*FLOOR_PITCH,0,1,0,0);
+    const W=2*hw;
+    mark(ctx,out?"#2b0e12":"#0c2a55",3,3,W-6,30);
+    ctx.fillStyle=out?"#ef4444":"#8fd0ff";
+    for(const [cx,cy,r] of [[W/2-7,20,5],[W/2,16,7],[W/2+8,20,5]] as const){ ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fill(); }
+    ctx.fillRect(W/2-12,20,24,5);
+    if(out){ ctx.fillStyle="#2b0e12"; ctx.fillRect(W/2-1,12,2,8); ctx.fillRect(W/2-1,22,2,2); }
+    const blink=Math.floor(performance.now()/(out?350:900))%2===0;
+    for(let i=0;i<4;i++) mark(ctx,i===0&&out&&!blink?"#3b0d10":(out&&i<2?"#ef4444":"#3ddc84"),4+i*5,38,3,2);
+    mark(ctx,"#273a63",W-14,37,10,4);
+    ctx.restore();
     return;
   }
   if(f.kind==="bin") {

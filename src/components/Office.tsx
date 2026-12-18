@@ -24,6 +24,7 @@ import { saveProfile } from "./Login";
 import { ChatPanel, type ChatTarget } from "./ChatPanel";
 import { DailyEditor } from "./DailyEditor";
 import { PianoPanel } from "./PianoPanel";
+import { CloudQuiz } from "./CloudQuiz";
 import { AvatarCanvas } from "./AvatarCanvas";
 import { WorkEditor } from "./WorkEditor";
 import { formatShift, onShiftNow } from "../office/work";
@@ -83,6 +84,7 @@ export function Office({ session }: { session: MediaSession }) {
   const [editDaily, setEditDaily] = useState(false);
   const [editOnb, setEditOnb] = useState(false);
   const [knock, setKnock] = useState<KnockPrompt | null>(null);
+  const [cloudOpen, setCloudOpen] = useState(false);
   const [editLook, setEditLook] = useState<Profile | null>(null);
   const profileRef = useRef<Profile>(session.profile);
   const dailyUrlRef = useRef("");
@@ -132,6 +134,7 @@ export function Office({ session }: { session: MediaSession }) {
         setTimeout(() => dismiss(t.id), t.kind === "knock" || t.kind === "poke" || t.kind === "pong" || t.kind === "board" ? 30000 : 9000);
       },
       onKnockPrompt: setKnock,
+      onCloud: () => setCloudOpen(true),
       onScreen: (id) => (id === "lazer" ? setMusicOpen(true) : id === "pong" ? setRankOpen(true) : setTvOpen(id)),
       onBoard: setBoardOpen,
       onBoardChange: () => setBoardVersion((v) => v + 1),
@@ -310,7 +313,8 @@ export function Office({ session }: { session: MediaSession }) {
             ))}
           </div>
 
-          {knock?.zoneId === "banheiro" && <BathKeypad onClose={() => engine()?.closeKnock()} onTry={c => engine()?.tryBathCode(c) ?? false} />}
+          {cloudOpen && ui.powerOut && <CloudQuiz onClose={() => setCloudOpen(false)} onFixed={() => engine()?.fixPower()} />}
+          {knock?.zoneId === "banheiro" && <BathKeypad off={!!ui.powerOut} onClose={() => engine()?.closeKnock()} onTry={c => engine()?.tryBathCode(c) ?? false} />}
           {knock && knock.zoneId !== "banheiro" && (
             <div className="daily-card knock-card">
               <div className="daily-info">
@@ -342,7 +346,7 @@ export function Office({ session }: { session: MediaSession }) {
             </div>
           )}
 
-          {ui.atPiano && <PianoPanel onNote={(n) => engine()?.playPiano(n)} onClose={() => engine()?.interact()} />}
+          {ui.atPiano && !ui.powerOut && <PianoPanel onNote={(n) => engine()?.playPiano(n)} onClose={() => engine()?.interact()} />}
 
           {ui.zoneId === "musica" && !knock && !ui.atPiano && (
             <div className="daily-card lights-card">
@@ -486,7 +490,7 @@ export function Office({ session }: { session: MediaSession }) {
         )}
       </div>
 
-      {ui.zoneId === "musica" && (ui.music?.videoId ? (
+      {ui.zoneId === "musica" && !ui.powerOut && (ui.music?.videoId ? (
         <LazerPlayer music={ui.music} onOpen={() => setMusicOpen(true)}
           onSkip={() => engine()?.nextMusic()}
           onTogglePause={() => engine()?.toggleMusicPause()}
@@ -643,11 +647,11 @@ export function Office({ session }: { session: MediaSession }) {
 }
 
 /** Teclado de senha da porta do banheiro. Digite a senha e termine com #. */
-function BathKeypad({ onClose, onTry }: { onClose: () => void; onTry: (code: string) => boolean }) {
+function BathKeypad({ onClose, onTry, off }: { onClose: () => void; onTry: (code: string) => boolean; off: boolean }) {
   const [code, setCode] = useState("");
   const [bad, setBad] = useState(false);
   const press = (k: string) => {
-    if (bad) return;
+    if (bad || off) return;
     const next = (code + k).slice(0, 8);
     if (k === "#") {
       if (!onTry(next)) { setBad(true); setTimeout(() => { setBad(false); setCode(""); }, 700); }
@@ -658,7 +662,7 @@ function BathKeypad({ onClose, onTry }: { onClose: () => void; onTry: (code: str
   return (
     <div className="bath-pad">
       <div className="bath-title"><b>🚻 Banheiro</b><button className="ghost" onClick={onClose} title="Fechar">×</button></div>
-      <div className={"bath-screen" + (bad ? " bad" : "")}>{bad ? "Senha errada" : code ? "•".repeat(code.length) : "Digite a senha e #"}</div>
+      <div className={"bath-screen" + (bad ? " bad" : "")}>{off ? "⚡ Sem energia" : bad ? "Senha errada" : code ? "•".repeat(code.length) : "Digite a senha e #"}</div>
       <div className="bath-keys">
         {["1","2","3","4","5","6","7","8","9","*","0","#"].map(k => <button key={k} onClick={() => press(k)}>{k}</button>)}
       </div>
