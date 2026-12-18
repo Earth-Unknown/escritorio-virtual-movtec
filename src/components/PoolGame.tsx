@@ -38,7 +38,7 @@ function rack(seed: string): Ball[] {
 
 /** Avança a física um passo. Devolve bolas encaçapadas e a primeira bola tocada pela branca. */
 interface Spin { fx: number; sx: number; dx: number; dy: number }
-function step(balls: Ball[], out: { pocketed: number[]; first: number; spin: Spin }) {
+function step(balls: Ball[], out: { pocketed: number[]; first: number; spin: Spin; hit: number; wall: number }) {
   for (let i = 0; i < 16; i++) {
     const b = balls[i];
     if (b.in) continue;
@@ -54,6 +54,8 @@ function step(balls: Ball[], out: { pocketed: number[]; first: number; spin: Spi
     }
     if (b.in) continue;
     const sp0 = out.spin;
+    const wallHit = Math.max(Math.abs(b.vx) * (b.x < R || b.x > W - R ? 1 : 0), Math.abs(b.vy) * (b.y < R || b.y > H - R ? 1 : 0));
+    if (wallHit > out.wall) out.wall = wallHit;
     const english = (axis: "x" | "y", sign: number) => { // efeito lateral muda o ângulo de saída na tabela
       if (i !== 0 || !sp0.sx) return;
       const v = Math.abs(axis === "x" ? b.vx : b.vy);
@@ -78,6 +80,7 @@ function step(balls: Ball[], out: { pocketed: number[]; first: number; spin: Spi
       const rel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
       if (rel > 0) {
         const imp = rel * .97;
+        if (rel > out.hit) out.hit = rel;
         a.vx -= imp * nx; a.vy -= imp * ny; b.vx += imp * nx; b.vy += imp * ny;
         if (out.first < 0 && i === 0) {
           out.first = j;
@@ -98,6 +101,32 @@ function respawnCue(balls: Ball[]) {
     if (!balls.some((b, i) => i && !b.in && Math.hypot(b.x - c.x, b.y - c.y) < R * 2.1)) break;
   }
 }
+
+/** Sons sintetizados (sem arquivos): taco, bola x bola, tabela e caçapa. */
+let actx: AudioContext | null = null;
+const lastAt: Record<string, number> = {};
+function tone(kind: string, gapMs: number, f: (a: AudioContext, t: number) => void) {
+  try {
+    const now = performance.now();
+    if (now - (lastAt[kind] || 0) < gapMs) return;
+    lastAt[kind] = now;
+    actx ??= new AudioContext();
+    if (actx.state === "suspended") void actx.resume();
+    f(actx, actx.currentTime);
+  } catch { /* sem áudio */ }
+}
+function blip(a: AudioContext, t: number, f0: number, f1: number, dur: number, vol: number, type: OscillatorType = "sine") {
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + .02);
+}
+const sfx = {
+  click: (v: number) => tone("click", 25, (a, t) => { const vol = Math.min(.5, .1 + v / 900); blip(a, t, 2600, 1500, .05, vol, "triangle"); blip(a, t, 900, 500, .07, vol * .6); }),
+  thud: (v: number) => tone("thud", 60, (a, t) => blip(a, t, 180, 70, .09, Math.min(.4, .08 + v / 1500))),
+  pocket: () => tone("pocket", 80, (a, t) => { blip(a, t, 320, 90, .22, .35); blip(a, t + .09, 700, 350, .06, .18, "triangle"); }),
+  cue: (p: number) => tone("cue", 50, (a, t) => { blip(a, t, 1800, 900, .04, .25 + p * .25, "square"); blip(a, t, 260, 120, .08, .3 + p * .2); }),
+};
 
 export interface PoolProps {
   api: { send: (d: object) => void; listen: (fn: (d: unknown) => void) => () => void; report: (kind: "pool", id: string, w: string, l: string) => void; myName: string };
@@ -157,6 +186,7 @@ export function PoolMatch({ api, game, first, id, opponent, onEnd }: PoolProps) 
     const sp = 140 + pw * 1000;
     const dx = Math.cos(angle), dy = Math.sin(angle);
     c.vx = dx * sp; c.vy = dy * sp;
+    sfx.cue(pw);
     sim.current = { mine, pocketed: [], first: -1, spin: { fx: Math.max(-1, Math.min(1, fx)), sx: Math.max(-1, Math.min(1, sx)), dx, dy } };
     waitEnd.current = !mine && !practice;
     refresh();
@@ -291,9 +321,12 @@ export function PoolMatch({ api, game, first, id, opponent, onEnd }: PoolProps) 
       const s = sim.current;
       while (s && acc >= STEP) {
         acc -= STEP;
-        const out = { pocketed: [] as number[], first: -1, spin: s.spin };
+        const out = { pocketed: [] as number[], first: -1, spin: s.spin, hit: 0, wall: 0 };
         step(balls.current, out);
-        if (out.pocketed.length) { s.pocketed.push(...out.pocketed); setBanner({ n: out.pocketed, at: performance.now() }); }
+        if (out.hit > 25) sfx.click(out.hit);
+        if (out.wall > 40) sfx.thud(out.wall);
+        if (out.pocketed.length) {
+          sfx.pocket(); s.pocketed.push(...out.pocketed); setBanner({ n: out.pocketed, at: performance.now() }); }
         if (s.first < 0 && out.first >= 0) s.first = out.first;
         if (resting(balls.current)) { finishShot(); break; }
       }
