@@ -123,7 +123,7 @@ function blip(a: AudioContext, t: number, f0: number, f1: number, dur: number, v
 }
 const sfx = {
   click: (v: number) => tone("click", 25, (a, t) => { const vol = Math.min(.5, .1 + v / 900); blip(a, t, 2600, 1500, .05, vol, "triangle"); blip(a, t, 900, 500, .07, vol * .6); }),
-  thud: (v: number) => tone("thud", 60, (a, t) => blip(a, t, 180, 70, .09, Math.min(.4, .08 + v / PULL0))),
+  thud: (v: number) => tone("thud", 60, (a, t) => blip(a, t, 180, 70, .09, Math.min(.4, .08 + v / 1500))),
   pocket: () => tone("pocket", 80, (a, t) => { blip(a, t, 320, 90, .22, .35); blip(a, t + .09, 700, 350, .06, .18, "triangle"); }),
   cue: (p: number) => tone("cue", 50, (a, t) => { blip(a, t, 1800, 900, .04, .25 + p * .25, "square"); blip(a, t, 260, 120, .08, .3 + p * .2); }),
 };
