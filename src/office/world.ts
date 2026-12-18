@@ -155,6 +155,8 @@ wallH(11, 44, 52, [47, 48]); // parede entre as duas, com porta
 wallV(53,1,26);
 for (const y of [12,13,14]) FLOOR[y][53]="wood";
 fill(54,1,64,10,"carpetBlue");
+// Banheiro no canto da Sala SDR (porta aberta na parede do lado esquerdo)
+wallH(6,60,64); wallV(60,6,10); FLOOR[9][60]="wood"; fill(61,7,64,10,"tile");
 wallH(11,54,64,[58,59]);
 fill(54,16,64,26,"carpet");
 wallH(15,54,64,[58,59]);
@@ -193,6 +195,7 @@ export const ZONES: Zone[] = [
   { id: "copa", name: "Copa", x0: 34, y0: 16, x1: 42, y1: 26, door: door(37.5, 14, 16) },
   { id: "musica", name: "Sala de Música", x0: 44, y0: 1, x1: 52, y1: 10 },
   { id: "lazer", name: "Sala de Lazer", x0: 44, y0: 15, x1: 52, y1: 26 },
+  { id: "banheiro", name: "Banheiro", x0: 61, y0: 7, x1: 64, y1: 10, private: true },
   { id: "sdr", name: "Sala SDR", team: "sdr", x0: 54, y0: 1, x1: 64, y1: 10, private: true, door: door(58,12,10) },
   { id: "onboarding", name: "Sala de Onboarding", x0: 54, y0: 16, x1: 64, y1: 26, door: door(58,14,16) },
   { id: "jardim", name: "Praça e jardim", x0: 69, y0: 1, x1: 90, y1: 30 },
@@ -241,7 +244,7 @@ export const zoneById = (id: string) => ZONES.find((z) => z.id === id);
 export type FurnKind =
   | "desk" | "chair" | "plant" | "bigPlant" | "shelf" | "sofa" | "coffeeTable" | "meetingTable"
   | "counter" | "fridge" | "cafeTable" | "cooler" | "tv" | "whiteboard" | "rug" | "lamp" | "cabinet"
-  | "server" | "beanbag" | "poster" | "pingpong" | "arcade" | "gameTable" | "speaker" | "tape" | "cone" | "onbTable" | "trophy" | "mic" | "piano" | "guitar";
+  | "server" | "beanbag" | "poster" | "pingpong" | "arcade" | "gameTable" | "speaker" | "tape" | "cone" | "onbTable" | "trophy" | "mic" | "piano" | "guitar" | "toilet" | "sink";
 
 export interface Furn {
   kind: FurnKind;
@@ -416,8 +419,13 @@ add("chair", 51, 24, 1, 1, false, { facing: "left", seatStyle: "conference" });
 // Nova sala SDR: três estações fixas.
 desk(55,3,"#3b82f6","headset"); desk(58,3,"#14b8a6","headset"); desk(61,3,"#f59e0b","laptop");
 add("shelf",54,6,1,2,true,{facing:"right"}); add("plant",64,1);
-add("sofa",60,8,3,1,true,{color:"#a69b86",facing:"up"});
-add("coffeeTable",61,6,2,1); add("plant",54,10);
+add("sofa",56,8,3,1,true,{color:"#a69b86",facing:"up"});
+add("coffeeTable",57,6,2,1); add("plant",54,10);
+// Banheiro: vaso (dá pra sentar), duas pias com espelho, tapete e plantinha
+add("toilet",63,7,1,1,true,{facing:"down"});
+add("sink",61,7,1,1,true); add("sink",62,7,1,1,true);
+add("rug",61.3,9,2.4,1.4,false,{color:"#3d8f9c"});
+add("plant",64,10);
 // Sala de Onboarding: 4 mesas fixas (sem dono) com 4 notebooks e 4 cadeiras cada.
 {
   const tables: [string, number, number, string][] = [
@@ -484,10 +492,10 @@ export function buildSeats() {
   }
   // sofás e pufes: um lugar por tile
   for (const f of FURNITURE) {
-    if (f.kind !== "sofa" && f.kind !== "beanbag") continue;
+    if (f.kind !== "sofa" && f.kind !== "beanbag" && f.kind !== "toilet") continue;
     for (let i = 0; i < f.w; i++) {
       const cx = (f.x + i + 0.5) * TILE, cy = (f.y + 0.5) * TILE;
-      SEATS.push({ x: cx, y: cy, cx, cy, facing: f.kind === "beanbag" ? "down" : f.facing ?? "down", furniture: f });
+      SEATS.push({ x: cx, y: cy, cx, cy, facing: f.kind === "beanbag" || f.kind === "toilet" ? "down" : f.facing ?? "down", furniture: f });
     }
   }
 }

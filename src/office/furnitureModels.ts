@@ -261,6 +261,28 @@ export function solidFurniture(ctx:Ctx,f:Furn,w:number,d:number,executive:boolea
     block(ctx,-2,2.3,4,.6,11,.1,...finish("#1a1208"));
     return;
   }
+  if(f.kind==="toilet") {
+    // vaso: caixa acoplada atrás (parede ao norte), bacia e tampa
+    const white=finish("#f3f4f6"), shade=finish("#d9dde3"), lid=finish("#e8ebf0");
+    block(ctx,-5,-w/2+1.5,10,4,0,14,...shade);
+    block(ctx,-6.5,-w/2+1,13,5,14,12,...white);
+    block(ctx,-1,-w/2+.5,2,1.5,26,2,...finish("#9aa3ad"));
+    block(ctx,-6,-3.5,12,10,0,10,...white);
+    block(ctx,-7,-3,14,11,10,5,...white);
+    block(ctx,-5,-1.5,10,8,15,1.5,...lid);
+    return;
+  }
+  if(f.kind==="sink") {
+    // pia com pedestal e espelho na parede
+    const white=finish("#f3f4f6"), shade=finish("#d9dde3");
+    block(ctx,-3,-w/2+3,6,6,0,18,...shade);
+    block(ctx,-7,-w/2+1.5,14,12,18,5,...white);
+    block(ctx,-5,-w/2+3,10,9,23,.8,...finish("#aebfce"));
+    block(ctx,-1,-w/2+1.5,2,2,23,6,...finish("#8d97a3"));
+    block(ctx,-7,-w/2+.2,14,.8,36,26,...finish("#b8c0c8"));
+    block(ctx,-6,-w/2+1,12,.5,38,22,...finish("#bfe3f2"));
+    return;
+  }
   if(f.kind==="mic") {
     // pedestal de karaokê: base redonda, haste e microfone
     block(ctx,-7,-7,14,14,0,2,...finish("#2b2f38"));

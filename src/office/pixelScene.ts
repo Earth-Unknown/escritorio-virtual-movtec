@@ -179,7 +179,7 @@ export class OfficeScene {
     }
     for (const f of [...furniture].reverse()) {
       const chair = f.kind === "chair";
-      const sofa = f.kind === "sofa" || f.kind === "beanbag";
+      const sofa = f.kind === "sofa" || f.kind === "beanbag" || f.kind === "toilet";
       const counter = f.kind === "counter";
       const pong = f.kind === "pingpong";
       if (!chair && !sofa && !counter && !pong) continue;
@@ -639,7 +639,7 @@ export class OfficeScene {
         ctx.save();
         const transition = this.seatTransitions.get(a.id);
         const progress = transition ? Math.min(1,Math.max(0,(time-transition.started)/180)) : 1;
-        const seatedOffset = (seat?.furniture.kind === "sofa" || seat?.furniture.kind === "beanbag" ? 5 : 2) + 6*(1-progress)**2;
+        const seatedOffset = (seat?.furniture.kind === "sofa" || seat?.furniture.kind === "beanbag" || seat?.furniture.kind === "toilet" ? 5 : 2) + 6*(1-progress)**2;
         const riding=a.ride && pose==="stand" ? a.ride : undefined;
         if(riding)paintRide(ctx,riding,a.dir,p.x,p.y,.91,a.travel??0);
         const glide=riding && a.moving ? Math.sin((a.travel??0)/13)*.8 : 0;
