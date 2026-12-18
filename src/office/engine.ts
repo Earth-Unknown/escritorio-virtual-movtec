@@ -1119,8 +1119,19 @@ export class OfficeEngine {
 
   // ================================================================ salas de equipe
   // Todos entram em todas as salas, menos na Sala dos Chefes (fechada para todo mundo, em obra).
+  private bathUntil = 0;
   canEnter(z: Zone): boolean {
+    if (z.id === "banheiro") return performance.now() < this.bathUntil || zoneAt(this.me).id === "banheiro";
     return z.id !== "chefes";
+  }
+  /** Senha do banheiro (digitada no teclado do popup). Devolve true se abriu. */
+  tryBathCode(code: string): boolean {
+    if (code !== "2479#") return false;
+    this.bathUntil = performance.now() + 30000;
+    this.closeKnock();
+    const z = zoneById("banheiro");
+    if (z?.door) this.path = findPath(this.me, z.door.inside, this.allowedTile);
+    return true;
   }
   private allowedTile = (tx: number, ty: number) => this.canEnter(zoneOfTile(tx, ty));
 

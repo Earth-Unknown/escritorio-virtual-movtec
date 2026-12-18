@@ -1052,3 +1052,11 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .tv-ctl-bar { display: flex; gap: 12px; align-items: center; }
 .tv-ctl-bar button { width: 46px; height: 46px; border-radius: 50%; font-size: 20px; padding: 0; background: #000000b0; color: #fff; border: 2px solid #ffffffaa; }
 .tv-ctl-bar button:hover { background: #7c3aedcc; }
+
+.bath-pad { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 40; width: 220px; padding: 12px; border-radius: 14px;
+  background: #2b2540; border: 2px solid #f59e0b88; box-shadow: 0 10px 30px #000a; color: #fff; pointer-events: auto; }
+.bath-title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.bath-screen { background: #14111f; border-radius: 8px; padding: 10px; text-align: center; font-size: 18px; letter-spacing: 4px; min-height: 22px; margin-bottom: 8px; color: #b9b3d6; }
+.bath-screen.bad { color: #ff7b7b; letter-spacing: 0; }
+.bath-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.bath-keys button { padding: 12px 0; font-size: 20px; border-radius: 10px; }

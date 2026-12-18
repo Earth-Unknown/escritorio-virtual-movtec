@@ -310,7 +310,8 @@ export function Office({ session }: { session: MediaSession }) {
             ))}
           </div>
 
-          {knock && (
+          {knock?.zoneId === "banheiro" && <BathKeypad onClose={() => engine()?.closeKnock()} onTry={c => engine()?.tryBathCode(c) ?? false} />}
+          {knock && knock.zoneId !== "banheiro" && (
             <div className="daily-card knock-card">
               <div className="daily-info">
                 <b>🔒 {knock.zoneName}</b>
@@ -637,6 +638,30 @@ export function Office({ session }: { session: MediaSession }) {
           💬{unread > 0 && <span className="badge">{unread}</span>}
         </button>
       </footer>
+    </div>
+  );
+}
+
+/** Teclado de senha da porta do banheiro. Digite a senha e termine com #. */
+function BathKeypad({ onClose, onTry }: { onClose: () => void; onTry: (code: string) => boolean }) {
+  const [code, setCode] = useState("");
+  const [bad, setBad] = useState(false);
+  const press = (k: string) => {
+    if (bad) return;
+    const next = (code + k).slice(0, 8);
+    if (k === "#") {
+      if (!onTry(next)) { setBad(true); setTimeout(() => { setBad(false); setCode(""); }, 700); }
+      return;
+    }
+    setCode(next);
+  };
+  return (
+    <div className="bath-pad">
+      <div className="bath-title"><b>🚻 Banheiro</b><button className="ghost" onClick={onClose} title="Fechar">×</button></div>
+      <div className={"bath-screen" + (bad ? " bad" : "")}>{bad ? "Senha errada" : code ? "•".repeat(code.length) : "Digite a senha e #"}</div>
+      <div className="bath-keys">
+        {["1","2","3","4","5","6","7","8","9","*","0","#"].map(k => <button key={k} onClick={() => press(k)}>{k}</button>)}
+      </div>
     </div>
   );
 }
