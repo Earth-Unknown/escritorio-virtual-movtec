@@ -201,6 +201,17 @@ export class OfficeEngine {
     if (typeof location !== "undefined" && location.search.includes("debug")) (window as unknown as { __eng: unknown }).__eng = this;
     const { profile, stream, audioCtx } = session;
     this.myUid = session.uid ?? this.myId;
+    // uma conta = um boneco: se abrir outra aba, esta fica de lado (a mais nova assume)
+    if (session.uid && typeof BroadcastChannel !== "undefined") {
+      const started = Date.now(), ch = new BroadcastChannel("movtec-aba-" + session.uid);
+      this.tabCh = ch;
+      ch.onmessage = (e) => {
+        const m = e.data as { t?: string; id?: string; at?: number } | null;
+        if (m?.t !== "hello" || !m.id || m.id === this.myId || typeof m.at !== "number") return;
+        if (m.at > started || (m.at === started && m.id > this.myId)) this.supersede();
+      };
+      ch.postMessage({ t: "hello", id: this.myId, at: started });
+    }
     for (const g of load<ChatGroup[]>(GROUPS_KEY, [])) if (Array.isArray(g?.members) && g.members.includes(this.myUid)) this.groups.set(g.id, g);
     const localTrack = stream?.getAudioTracks()[0] ?? null;
     this.me = {
@@ -286,8 +297,24 @@ export class OfficeEngine {
     }, VOICE_TICK_MS);
   }
 
+  private tabCh: BroadcastChannel | null = null;
+  /** Outra aba da mesma conta abriu: esta desconecta pra não duplicar o boneco. */
+  private supersede() {
+    if (this.stopped) return;
+    this.stop();
+    const box = document.createElement("div");
+    box.style.cssText = "position:fixed;inset:0;z-index:99999;background:#1b1830f2;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font:600 16px system-ui;text-align:center;padding:24px";
+    box.innerHTML = "<div style='font-size:34px'>🪑</div><div>O escritório foi aberto em outra aba.<br><span style='font-weight:400;opacity:.8'>Cada conta tem um boneco só.</span></div>";
+    const btn = document.createElement("button");
+    btn.textContent = "Usar nesta aba";
+    btn.style.cssText = "padding:12px 22px;border-radius:12px;border:0;font:700 16px system-ui;background:#f59e0b;color:#222;cursor:pointer";
+    btn.onclick = () => location.reload();
+    box.append(btn);
+    document.body.append(box);
+  }
   stop() {
     this.stopped = true;
+    this.tabCh?.close();
     cancelAnimationFrame(this.raf);
     clearInterval(this.voiceTimer);
     clearInterval(this.titleTimer);
@@ -2253,7 +2280,13 @@ export class OfficeEngine {
         status: a.status, mood: a.mood, muted: a.muted, speaking: a.speaking, link: a.link ?? 0, bubble: a.bubble, waveUntil: a.waveUntil, gardening:a.gardening, order: a.order, isMe,
       });
     push(this.me, true);
-    for (const o of this.others.values()) if (o.hasPos) push(o, false);
+    const seen = new Set<string>([this.myUid]);
+    for (const o of this.others.values()) if (o.hasPos) {
+      const u = o.uid ?? o.id;
+      if (seen.has(u)) continue; // mesma conta em outro aparelho: mostra um boneco só
+      seen.add(u);
+      push(o, false);
+    }
     for (const n of this.npcs.states(Date.now(), performance.now()))
       list.push({ id: n.id, x: n.x, y: n.y, dir: n.dir, sitting: false, moving: n.moving, look: n.look, name: n.name, status: "disponivel", muted: false,
         speaking: false, link: 0, bubble: n.bubble, waveUntil: 0, isMe: false, prop: n.prop, working: n.working });
