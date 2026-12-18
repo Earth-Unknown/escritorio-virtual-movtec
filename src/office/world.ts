@@ -47,7 +47,7 @@ export const SCREENS: WallScreen[] = [
   { id: "marketing", kind: "team", x: 30, w: 2.6, wallRow: 15 },
   { id: "lazer", kind: "lazer", x: 46.2, w: 4.6, wallRow: 0 },
   { id: "pong", kind: "pong", x: 49.3, w: 2.6, wallRow: 11 },
-  { id: "sdr", kind: "team", x: 58, w: 3.2, wallRow: 0 },
+  { id: "sdr", kind: "team", x: 57.2, w: 3, wallRow: 0 },
   { id: "onboarding", kind: "team", x: 60.35, w: 3, wallRow: 15 },
 ];
 
@@ -156,8 +156,8 @@ wallV(53,1,26);
 for (const y of [12,13,14]) FLOOR[y][53]="wood";
 fill(54,1,64,10,"carpetBlue");
 // Banheiro no canto da Sala SDR (porta aberta na parede do lado esquerdo)
-wallH(6,60,64); wallV(60,6,10); FLOOR[9][60]="wood"; fill(61,7,64,10,"tile");
-wallH(11,54,64,[58,59]);
+wallV(61,1,10); wallH(6,61,64); for(let y=1;y<=5;y++) for(let x=62;x<=64;x++) FLOOR[y][x]="wall"; wallH(11,62,64,[62,63]); fill(62,7,64,10,"tile");
+wallH(11,54,64,[58,59,62,63]);
 fill(54,16,64,26,"carpet");
 wallH(15,54,64,[58,59]);
 
@@ -195,8 +195,8 @@ export const ZONES: Zone[] = [
   { id: "copa", name: "Copa", x0: 34, y0: 16, x1: 42, y1: 26, door: door(37.5, 14, 16) },
   { id: "musica", name: "Sala de Música", x0: 44, y0: 1, x1: 52, y1: 10 },
   { id: "lazer", name: "Sala de Lazer", x0: 44, y0: 15, x1: 52, y1: 26 },
-  { id: "banheiro", name: "Banheiro", x0: 61, y0: 7, x1: 64, y1: 10, private: true },
-  { id: "sdr", name: "Sala SDR", team: "sdr", x0: 54, y0: 1, x1: 64, y1: 10, private: true, door: door(58,12,10) },
+  { id: "banheiro", name: "Banheiro", x0: 62, y0: 7, x1: 64, y1: 10, private: true, door: door(62,12,10) },
+  { id: "sdr", name: "Sala SDR", team: "sdr", x0: 54, y0: 1, x1: 60, y1: 10, private: true, door: door(58,12,10) },
   { id: "onboarding", name: "Sala de Onboarding", x0: 54, y0: 16, x1: 64, y1: 26, door: door(58,14,16) },
   { id: "jardim", name: "Praça e jardim", x0: 69, y0: 1, x1: 90, y1: 30 },
   { id: "jardim-sul", name: "Jardim dos Ipês", x0: 1, y0: 28, x1: 90, y1: 36 },
@@ -222,7 +222,7 @@ export const SPACES: DeskSpace[] = [
   { id: "m-helpdesk", name: "Mesa do HelpDesk", x0: 1, y0: 17, x1: 9, y1: 23 },
   { id: "m-infra", name: "Mesa de Infra", x0: 12, y0: 17, x1: 19, y1: 23 },
   { id: "m-marketing", name: "Mesa de Marketing", x0: 25, y0: 17, x1: 32, y1: 19 },
-  { id:"m-sdr",name:"Estações SDR",x0:54,y0:2,x1:64,y1:5 },
+  { id:"m-sdr",name:"Estações SDR",x0:54,y0:2,x1:60,y1:8 },
   { id:"m-onb-gem-1",name:"Onboarding Gemini Enterprise",x0:55,y0:17,x1:57,y1:19,labelY:18.5 },
   { id:"m-onb-gem-2",name:"Onboarding Gemini Enterprise",x0:61,y0:17,x1:63,y1:19,labelY:18.5 },
   { id:"m-onb-ws-1",name:"Onboarding Workspace",x0:55,y0:21,x1:57,y1:23,labelY:22.5 },
@@ -417,14 +417,13 @@ add("chair", 49, 24, 1, 1, false, { facing: "right", seatStyle: "conference" });
 add("chair", 51, 24, 1, 1, false, { facing: "left", seatStyle: "conference" });
 
 // Nova sala SDR: três estações fixas.
-desk(55,3,"#3b82f6","headset"); desk(58,3,"#14b8a6","headset"); desk(61,3,"#f59e0b","laptop");
-add("shelf",54,6,1,2,true,{facing:"right"}); add("plant",64,1);
-add("sofa",56,8,3,1,true,{color:"#a69b86",facing:"up"});
-add("coffeeTable",57,6,2,1); add("plant",54,10);
+desk(55,3,"#3b82f6","headset"); desk(58,3,"#14b8a6","headset"); desk(58,6,"#f59e0b","laptop");
+add("shelf",54,6,1,2,true,{facing:"right"});
+add("sofa",55,9,3,1,true,{color:"#a69b86",facing:"up"}); add("plant",54,10); add("plant",60,10);
 // Banheiro: vaso (dá pra sentar), duas pias com espelho, tapete e plantinha
-add("toilet",63,7,1,1,true,{facing:"down"});
-add("sink",61,7,1,1,true); add("sink",62,7,1,1,true);
-add("rug",61.3,9,2.4,1.4,false,{color:"#3d8f9c"});
+add("toilet",64,7,1,1,true,{facing:"down"});
+add("sink",62,7,1,1,true); add("sink",63,7,1,1,true);
+add("rug",62.3,9,2.4,1.4,false,{color:"#3d8f9c"});
 add("plant",64,10);
 // Sala de Onboarding: 4 mesas fixas (sem dono) com 4 notebooks e 4 cadeiras cada.
 {
