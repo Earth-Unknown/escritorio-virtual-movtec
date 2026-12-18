@@ -1148,6 +1148,12 @@ export class OfficeEngine {
   // ================================================================ salas de equipe
   // Todos entram em todas as salas, menos na Sala dos Chefes (fechada para todo mundo, em obra).
   readonly npcs = new Npcs();
+  /** Chama a equipe de limpeza agora, para todos que estão online. */
+  callNpcs(ids: string[] = ["tia", "tio1", "tio2", "tio3"]) {
+    const at = Date.now() + 1500;
+    for (const id of ids) this.npcs.call(id, at);
+    this.broadcast("npc-call", { ids, at });
+  }
   private markDirty(zone: "banheiro" | "copa") {
     const at = Date.now();
     this.npcs.dirty(zone, at);
@@ -1300,6 +1306,11 @@ export class OfficeEngine {
       playPianoNote(n, this.session.audioCtx);
     });
 
+    on("npc-call", (payload) => {
+      const d = payload as { ids?: unknown; at?: unknown };
+      if (!Array.isArray(d.ids) || typeof d.at !== "number" || Math.abs(d.at - Date.now()) > 60000) return;
+      for (const id of d.ids.slice(0, 4)) if (["tia", "tio1", "tio2", "tio3"].includes(id as string)) this.npcs.call(id as string, d.at);
+    });
     on("sujo", (payload) => {
       const d = payload as { z?: unknown; at?: unknown };
       if ((d.z === "banheiro" || d.z === "copa") && typeof d.at === "number" && Math.abs(d.at - Date.now()) < 60000) this.npcs.dirty(d.z, d.at);
