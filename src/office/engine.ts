@@ -1176,6 +1176,9 @@ export class OfficeEngine {
     this.broadcast("power-fix", { id: this.powerId });
     this.powerCheckAt = 0; this.tickPower();
   }
+  /** Errou o quiz: não pode tentar de novo nessa queda, outra pessoa precisa consertar. */
+  failPower() { if (this.powerId) this.grid.fail(this.powerId); }
+  canTryCloud() { return !(this.powerId && this.grid.hasFailed(this.powerId)); }
   nearCloud() { return FURNITURE.some(f => f.kind === "cloudConsole" && Math.hypot((f.x + f.w / 2) * TILE - this.me.x, (f.y + f.h) * TILE - this.me.y) < 4.5 * TILE); }
   /** Chama a equipe de limpeza agora, para todos que estão online. */
   callNpcs(ids: string[] = ["tia", "tio1", "tio2", "tio3"]) {
@@ -2161,6 +2164,7 @@ export class OfficeEngine {
       if (this.scene.pickItems(sx, sy, FURNITURE.filter(f => f.kind === "cloudConsole").map(f => ({ key: "cloud", parts: [f], h: 60 })))) {
         if (!power.out) this.notify({ id: officeId(), kind: "info", fromId: "", title: "☁️ Central Cloud", body: "Tudo certo na nuvem, sem incidentes." });
         else if (!this.nearCloud()) this.notify({ id: officeId(), kind: "info", fromId: "", title: "☁️ Chegue perto da Central Cloud", body: "Ela fica na Sala da Infra." });
+        else if (!this.canTryCloud()) this.notify({ id: officeId(), kind: "info", fromId: "", title: "☁️ Você já tentou nessa queda", body: "Outra pessoa precisa responder e consertar a energia." });
         else this.cb.onCloud?.();
         return;
       }

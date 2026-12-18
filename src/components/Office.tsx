@@ -313,7 +313,7 @@ export function Office({ session }: { session: MediaSession }) {
             ))}
           </div>
 
-          {cloudOpen && ui.powerOut && <CloudQuiz onClose={() => setCloudOpen(false)} onFixed={() => engine()?.fixPower()} />}
+          {cloudOpen && ui.powerOut && <CloudQuiz onClose={() => setCloudOpen(false)} onFixed={() => engine()?.fixPower()} onFailed={() => engine()?.failPower()} />}
           {knock?.zoneId === "banheiro" && <BathKeypad off={!!ui.powerOut} onClose={() => engine()?.closeKnock()} onTry={c => engine()?.tryBathCode(c) ?? false} />}
           {knock && knock.zoneId !== "banheiro" && (
             <div className="daily-card knock-card">

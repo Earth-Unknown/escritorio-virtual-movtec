@@ -1,25 +1,35 @@
-/** Queda de energia: 2 por dia (horários pelo relógio, iguais pra todos) até alguém consertar na Central Cloud. */
+/** Queda de energia: 1 por dia, de segunda a quinta, entre 11h e 17h (horário pelo relógio, igual pra todos), até alguém consertar na Central Cloud. */
 export const power = { out: false };
 
-const OUTAGE_MS = 20 * 60 * 1000; // sem conserto, a luz volta sozinha depois de 20 min
-const BASE_HOURS = [10.5, 15.5];
+const OUTAGE_MS = 30 * 60 * 1000; // sem conserto, a luz volta sozinha depois de 30 min
+const OUTAGE_DAYS = [1, 2, 3, 4]; // segunda a quinta
 const FIXED_KEY = "movtec-power-fixed";
+const FAILED_KEY = "movtec-power-failed";
 const hash = (n: number) => { const x = Math.sin(n * 91.345 + 12.9) * 43758.5453; return x - Math.floor(x); };
 
 export class PowerGrid {
   private fixed = new Set<string>();
+  private failed = new Set<string>();
   constructor() {
     try { for (const id of JSON.parse(localStorage.getItem(FIXED_KEY) ?? "[]") as string[]) this.fixed.add(String(id)); } catch { /* ignora */ }
+    try { for (const id of JSON.parse(localStorage.getItem(FAILED_KEY) ?? "[]") as string[]) this.failed.add(String(id)); } catch { /* ignora */ }
   }
   private slots(now: number) {
     const d = new Date(now); d.setHours(0, 0, 0, 0);
     const day = Math.floor(d.getTime() / 86400000);
-    return BASE_HOURS.map((h, n) => ({ id: `${day}-${n}`, start: d.getTime() + h * 3600000 + (hash(day * 3 + n) - .5) * 3600000 }));
+    if (!OUTAGE_DAYS.includes(d.getDay())) return [];
+    return [{ id: `${day}-0`, start: d.getTime() + (11 + hash(day * 3) * 6) * 3600000 }]; // entre 11h e 17h
   }
   /** A queda ativa agora (ou null). */
   current(now: number) {
     return this.slots(now).find(s => now >= s.start && now < s.start + OUTAGE_MS && !this.fixed.has(s.id)) ?? null;
   }
+  /** Esta pessoa errou o quiz nessa queda: outra pessoa precisa tentar. */
+  fail(id: string) {
+    this.failed.add(id);
+    try { localStorage.setItem(FAILED_KEY, JSON.stringify([...this.failed].slice(-40))); } catch { /* ignora */ }
+  }
+  hasFailed(id: string) { return this.failed.has(id); }
   fix(id: string) {
     this.fixed.add(id);
     try { localStorage.setItem(FIXED_KEY, JSON.stringify([...this.fixed].slice(-40))); } catch { /* ignora */ }

@@ -5,8 +5,8 @@ const shuffle = <T,>(a: T[]) => { const r = [...a]; for (let i = r.length - 1; i
 const NEEDED = 3;
 
 /** Central Cloud: acerte 3 perguntas de Google Cloud pra religar a energia. */
-export function CloudQuiz({ onClose, onFixed }: { onClose: () => void; onFixed: () => void }) {
-  const [round, setRound] = useState(0);
+export function CloudQuiz({ onClose, onFixed, onFailed }: { onClose: () => void; onFixed: () => void; onFailed: () => void }) {
+  const [round] = useState(0);
   const set = useMemo(() => shuffle(CLOUD_QUESTIONS).slice(0, NEEDED).map(q => ({ q: q.q, a: q.a, opts: shuffle([q.a, ...q.wrong]) })), [round]);
   const [i, setI] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
@@ -15,7 +15,7 @@ export function CloudQuiz({ onClose, onFixed }: { onClose: () => void; onFixed: 
 
   const choose = (o: string) => { if (picked === null) setPicked(o); };
   const next = () => {
-    if (!right) { setRound(r => r + 1); setI(0); setPicked(null); return; }
+    if (!right) { onFailed(); onClose(); return; }
     if (i + 1 >= NEEDED) { onFixed(); onClose(); return; }
     setI(i + 1); setPicked(null);
   };
@@ -33,8 +33,8 @@ export function CloudQuiz({ onClose, onFixed }: { onClose: () => void; onFixed: 
       </div>
       {picked !== null && (
         <div className="cq-foot">
-          <span>{right ? "✅ Certo!" : `❌ Era: ${cur.a}. Vamos tentar outras perguntas.`}</span>
-          <button className="primary" onClick={next}>{!right ? "Tentar de novo" : i + 1 >= NEEDED ? "⚡ Religar a energia" : "Próxima"}</button>
+          <span>{right ? "✅ Certo!" : `❌ Era: ${cur.a}. Outra pessoa precisa tentar consertar.`}</span>
+          <button className="primary" onClick={next}>{!right ? "Fechar" : i + 1 >= NEEDED ? "⚡ Religar a energia" : "Próxima"}</button>
         </div>
       )}
     </div>
