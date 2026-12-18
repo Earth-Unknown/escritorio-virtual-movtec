@@ -95,7 +95,7 @@ export class Npcs {
   dirty(zone: string, at: number) {
     if (zone !== "banheiro" && zone !== "copa") return;
     this.dirt[zone] = (this.dirt[zone] ?? 0) + 1;
-    if (this.dirt[zone] >= 3 && !dirt[zone]) { dirt[zone] = true; this.call("tia", at + 90000); }
+    if (this.dirt[zone] >= 3 && !dirt[zone]) { dirt[zone] = true; this.call("tia", at + 40000); }
   }
   private clean(zone: "banheiro" | "copa") { dirt[zone] = false; this.dirt[zone] = 0; }
   say(id: string, perfNow: number) {
