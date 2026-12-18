@@ -370,10 +370,21 @@ export function PoolMatch({ api, game, first, id, opponent, onEnd }: PoolProps) 
   };
 
   const winner = over.current;
+  const leftOf = (side: Side) => GROUP[side].filter(n => !balls.current[n].in).length;
+  const meLeft = leftOf(me), oppLeft = leftOf(opp);
+  const meBlack = !practice && meLeft === 0 && !winner, oppBlack = !practice && oppLeft === 0 && !winner;
+  const [msg, setMsg] = useState("");
+  const prevBlack = useRef({ me: false, opp: false });
+  useEffect(() => {
+    if (meBlack && !prevBlack.current.me) setMsg("🎯 Você limpou as suas! Agora acerte a bola 8 (PRETA) pra ganhar!");
+    else if (oppBlack && !prevBlack.current.opp) setMsg(`⚠️ ${opponent} limpou as bolas dele e agora vai na PRETA (8)!`);
+    prevBlack.current = { me: meBlack, opp: oppBlack };
+  }, [meBlack, oppBlack]);
+  useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(""), 5000); return () => clearTimeout(t); }, [msg]);
   const status = practice ? "Treino livre"
     : winner ? (winner === me ? "🏆 Você ganhou!" : `😬 ${opponent} ganhou`)
     : sim.current || waitEnd.current ? "Bolas rolando…"
-    : turn.current === me ? "🎯 Sua vez" : `Vez de ${opponent}`;
+    : turn.current === me ? (meBlack ? "🎯 Sua vez: acerte a PRETA (8)" : "🎯 Sua vez") : oppBlack ? `Vez de ${opponent} (na preta)` : `Vez de ${opponent}`;
   const turnMine = practice || (turn.current === me && !winner);
   const player = (side: Side, name: string, active: boolean) => (
     <div className={`pool-player${active ? " on" : ""}`}>
@@ -393,6 +404,7 @@ export function PoolMatch({ api, game, first, id, opponent, onEnd }: PoolProps) 
         <canvas ref={canvas} width={CW} height={CH} className="pool-canvas"
           style={{ width: cssW, height: cssH, transform: `translate(-50%,-50%)${rot ? " rotate(90deg)" : ""}` }}
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { aim.current = null; setPower(0); }} />
+        {msg && <div className="pool-big">{msg}</div>}
         {banner && <div className="pool-banner">🎱 Caiu: {banner.n.map(n => n === 0 ? <em key={n}>branca (falta!)</em> : <Chip key={n} n={n} />)}</div>}
         <div className="pool-power"><div style={{ height: `${power * 100}%` }} /></div>
         <div className="pool-spin" title="Onde bater na bola branca" onPointerDown={pickSpin} onPointerMove={pickSpin}>
