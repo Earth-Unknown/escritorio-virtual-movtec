@@ -1127,6 +1127,7 @@ export class OfficeEngine {
     this.broadcast("sujo", { z: zone, at });
   }
   private bathUntil = 0;
+  private wasBath = false;
   canEnter(z: Zone): boolean {
     if (z.id === "banheiro") return performance.now() < this.bathUntil || zoneAt(this.me).id === "banheiro";
     return z.id !== "chefes";
@@ -2249,6 +2250,10 @@ export class OfficeEngine {
 
   private step(dt: number) {
     const k = this.keys, me = this.me;
+    // saiu do banheiro: a porta tranca de novo (precisa da senha em toda entrada)
+    const inBath = zoneAt(me).id === "banheiro";
+    if (this.wasBath && !inBath) this.bathUntil = 0;
+    this.wasBath = inBath;
     let vx = (k.has("arrowright") || k.has("d") ? 1 : 0) - (k.has("arrowleft") || k.has("a") ? 1 : 0);
     let vy = (k.has("arrowdown") || k.has("s") ? 1 : 0) - (k.has("arrowup") || k.has("w") ? 1 : 0);
     let before = { x: me.x, y: me.y };
