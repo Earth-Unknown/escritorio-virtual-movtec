@@ -503,7 +503,11 @@ export class OfficeScene {
       }
     }
     for (const id of this.seatTransitions.keys()) if (!seated.has(id)) this.seatTransitions.delete(id);
+    const svw = this.canvas.width / this.density, svh = this.canvas.height / this.density;
     for (const f of furniture) {
+      const sp = this.project({ x: (f.x + f.w / 2) * TILE, y: (f.y + f.h / 2) * TILE });
+      const sr = (f.w + f.h) * TILE * this.scale + 120;
+      if (sp.x < -sr || sp.x > svw + sr || sp.y < -sr || sp.y > svh + sr) continue; // fora da tela: sem sombra
       const small = ["chair", "plant", "bigPlant", "lamp", "cone"].includes(f.kind);
       if (f.kind==="shelf") {
         const side=f.facing==="right";
@@ -644,8 +648,12 @@ export class OfficeScene {
         ctx.restore();
       } })),
     ].sort((a, b) => a.order - b.order);
+    // só desenha o que está (ou pode estar) na tela: o escritório é grande e antes tudo era desenhado a cada quadro
+    const vw = this.canvas.width / this.density, vh = this.canvas.height / this.density;
+    const reachX = 320 * this.scale + 40, reachUp = 340 * this.scale + 40;
     for (const d of drawables) {
       const base = this.project({x:d.x, y:d.anchor});
+      if (base.x < -reachX || base.x > vw + reachX || base.y < -60 || base.y - reachUp > vh) continue;
       const ax = d.plane === "east" ? COS : d.plane === "south" ? -SIN : 1;
       const ay = d.plane === "east" ? SIN*FLOOR_PITCH : d.plane === "south" ? COS*FLOOR_PITCH : 0;
       ctx.setTransform(zoom*ax,zoom*ay,0,zoom,
