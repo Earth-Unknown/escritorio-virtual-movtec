@@ -156,7 +156,7 @@ wallV(53,1,26);
 for (const y of [12,13,14]) FLOOR[y][53]="wood";
 fill(54,1,64,10,"carpetBlue");
 // Banheiro no canto da Sala SDR (porta aberta na parede do lado esquerdo)
-wallV(61,1,10); wallH(6,61,64); for(let y=1;y<=5;y++) for(let x=62;x<=64;x++) FLOOR[y][x]="wall"; wallH(11,62,64,[62,63]); fill(62,7,64,10,"tile");
+wallV(61,1,10); wallH(6,61,64); fill(62,1,64,5,"carpetGreen"); FLOOR[3][61]="wood"; FLOOR[4][61]="wood"; wallH(11,62,64,[62,63]); fill(62,7,64,10,"tile");
 wallH(11,54,64,[58,59,62,63]);
 fill(54,16,64,26,"carpet");
 wallH(15,54,64,[58,59]);
@@ -195,6 +195,7 @@ export const ZONES: Zone[] = [
   { id: "copa", name: "Copa", x0: 34, y0: 16, x1: 42, y1: 26, door: door(37.5, 14, 16) },
   { id: "musica", name: "Sala de Música", x0: 44, y0: 1, x1: 52, y1: 10 },
   { id: "lazer", name: "Sala de Lazer", x0: 44, y0: 15, x1: 52, y1: 26 },
+  { id: "pet", name: "Cantinho Pet", x0: 62, y0: 1, x1: 64, y1: 5, private: true },
   { id: "banheiro", name: "Banheiro", x0: 62, y0: 7, x1: 64, y1: 10, private: true, door: door(62,12,10) },
   { id: "sdr", name: "Sala SDR", team: "sdr", x0: 54, y0: 1, x1: 60, y1: 10, private: true, door: door(58,12,10) },
   { id: "onboarding", name: "Sala de Onboarding", x0: 54, y0: 16, x1: 64, y1: 26, door: door(58,14,16) },
@@ -244,7 +245,7 @@ export const zoneById = (id: string) => ZONES.find((z) => z.id === id);
 export type FurnKind =
   | "desk" | "chair" | "plant" | "bigPlant" | "shelf" | "sofa" | "coffeeTable" | "meetingTable"
   | "counter" | "fridge" | "cafeTable" | "cooler" | "tv" | "whiteboard" | "rug" | "lamp" | "cabinet"
-  | "server" | "beanbag" | "poster" | "pingpong" | "arcade" | "gameTable" | "speaker" | "tape" | "cone" | "onbTable" | "trophy" | "mic" | "piano" | "guitar" | "toilet" | "sink";
+  | "server" | "beanbag" | "poster" | "pingpong" | "arcade" | "gameTable" | "speaker" | "tape" | "cone" | "onbTable" | "trophy" | "mic" | "piano" | "guitar" | "toilet" | "sink" | "petBed" | "petBowl";
 
 export interface Furn {
   kind: FurnKind;
@@ -425,6 +426,12 @@ add("toilet",64,7,1,1,true,{facing:"down"});
 add("sink",62,7,1,1,true); add("sink",63,7,1,1,true);
 add("rug",62.3,9,2.4,1.4,false,{color:"#3d8f9c"});
 add("plant",64,10);
+// Cantinho Pet: caminhas, potinhos, pufes pra relaxar com os bichinhos
+add("rug",62,2,3,3,false,{color:"#8a6fa8"});
+add("petBed",63,2,1,1,false,{id:"cat"}); add("petBed",64,3,1,1,false,{id:"dog"});
+add("petBowl",63,5,1,1,false,{color:"#4d7cf6"}); add("petBowl",64,5,1,1,false,{color:"#f59e0b"});
+add("beanbag",62,1,1,1,true,{color:"#f472b6"}); add("beanbag",64,1,1,1,true,{color:"#22c55e"});
+add("plant",62,5);
 // Sala de Onboarding: 4 mesas fixas (sem dono) com 4 notebooks e 4 cadeiras cada.
 {
   const tables: [string, number, number, string][] = [

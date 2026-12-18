@@ -261,6 +261,29 @@ export function solidFurniture(ctx:Ctx,f:Furn,w:number,d:number,executive:boolea
     block(ctx,-2,2.3,4,.6,11,.1,...finish("#1a1208"));
     return;
   }
+  if(f.kind==="petBed") {
+    const dog=f.id==="dog", fur=dog?"#8b5a3c":"#e08a3c", dark=dog?"#5e3a24":"#b86a22";
+    block(ctx,-12,-12,24,24,0,5,...finish(dog?"#5b7fb8":"#c46a8c"));
+    block(ctx,-9.5,-9.5,19,19,5,1.2,...finish("#f1e6d4"));
+    if(dog) {
+      block(ctx,-6,-3,12,8,6,6,...finish(fur));
+      block(ctx,-3,-8,7,6,7,6,...finish(fur));
+      block(ctx,-5,-7,2.5,4,8,5,...finish(dark)); block(ctx,3,-7,2.5,4,8,5,...finish(dark));
+      block(ctx,-1,-10,3,2,8,2,...finish("#1d1d26"));
+    } else {
+      block(ctx,-5,-2,10,7,6,5,...finish(fur));
+      block(ctx,-3,-6,6,5,7,5,...finish(fur));
+      block(ctx,-3,-6.5,2,1.5,12,2.5,...finish(dark)); block(ctx,1,-6.5,2,1.5,12,2.5,...finish(dark));
+      block(ctx,4,2,6,2,6,2,...finish(dark));
+    }
+    return;
+  }
+  if(f.kind==="petBowl") {
+    block(ctx,-6,-4,12,8,0,3,...finish(f.color||"#4d7cf6"));
+    block(ctx,-4.5,-2.8,9,5.6,3,.6,...finish("#d9dde3"));
+    block(ctx,-3.5,-1.8,7,3.6,3.4,.5,...finish("#b98a55"));
+    return;
+  }
   if(f.kind==="toilet") {
     // vaso: caixa acoplada atrás (parede ao norte), bacia e tampa
     const white=finish("#f3f4f6"), shade=finish("#d9dde3"), lid=finish("#e8ebf0");
