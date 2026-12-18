@@ -17,6 +17,8 @@ export class PowerGrid {
   private slots(now: number) {
     const d = new Date(now); d.setHours(0, 0, 0, 0);
     const day = Math.floor(d.getTime() / 86400000);
+    // TESTE: hoje (sexta 18/12/2026) cai às 15h40. Remover depois do teste.
+    if (d.getFullYear() === 2026 && d.getMonth() === 11 && d.getDate() === 18) return [{ id: `${day}-0`, start: d.getTime() + (15 * 60 + 40) * 60000 }];
     if (!OUTAGE_DAYS.includes(d.getDay())) return [];
     return [{ id: `${day}-0`, start: d.getTime() + (11 + hash(day * 3) * 6) * 3600000 }]; // entre 11h e 17h
   }
