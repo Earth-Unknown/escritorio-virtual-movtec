@@ -191,7 +191,7 @@ export class OfficeScene {
       const chair = f.kind === "chair";
       const sofa = f.kind === "sofa" || f.kind === "beanbag" || f.kind === "toilet";
       const counter = f.kind === "counter";
-      const pong = f.kind === "pingpong";
+      const pong = f.kind === "pingpong" || f.kind === "pool" || f.kind === "gameTable";
       if (!chair && !sofa && !counter && !pong) continue;
       const w = chair ? 30 : f.w * TILE;
       const x = (f.x + f.w / 2) * TILE;
@@ -532,7 +532,7 @@ export class OfficeScene {
           side ? 6 : f.w*TILE*.43, side ? f.h*TILE*.45 : 6);
         continue;
       }
-      if (["desk","sofa","meetingTable","cafeTable","onbTable","coffeeTable","gameTable","pingpong","fridge","server","cabinet","arcade","speaker"].includes(f.kind)) {
+      if (["desk","sofa","meetingTable","cafeTable","onbTable","coffeeTable","gameTable","pool","pingpong","fridge","server","cabinet","arcade","speaker"].includes(f.kind)) {
         const x=f.x*TILE+3, y=f.y*TILE+3, width=f.w*TILE-6, span=f.h*TILE-6;
         ctx.fillStyle="#27304225";
         ctx.beginPath();

@@ -102,8 +102,8 @@ export interface PersonInfo {
 }
 
 /** Estado que a interface React mostra (emitido só quando muda). */
-export type OfficeInteraction = "sit" | "stand" | "coffee" | "fridge" | "pong" | "chess" | "ttt";
-export type BoardKind = "chess" | "ttt";
+export type OfficeInteraction = "sit" | "stand" | "coffee" | "fridge" | "pong" | "chess" | "ttt" | "pool";
+export type BoardKind = "chess" | "ttt" | "pool";
 
 export interface OfficeUiState {
   interaction?: OfficeInteraction;

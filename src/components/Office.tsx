@@ -39,7 +39,7 @@ const INITIAL_UI: OfficeUiState = {
   myTeam: TEAMS[0].id, music: null, tvInfo: {}, mural: [], freeCam: false, myDesk: null, deskOwners: {},
 };
 
-const INTERACTIONS = { sit: "Sentar", stand: "Levantar", coffee: "Abrir cardápio", fridge: "Abrir geladeira", pong: "Jogar pingue-pongue", chess: "Jogar xadrez", ttt: "Jogar jogo da velha" };
+const INTERACTIONS = { sit: "Sentar", stand: "Levantar", coffee: "Abrir cardápio", fridge: "Abrir geladeira", pong: "Jogar pingue-pongue", chess: "Jogar xadrez", ttt: "Jogar jogo da velha", pool: "Jogar sinuca" };
 
 type Panel = "people" | "chat" | null;
 

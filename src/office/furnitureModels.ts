@@ -148,6 +148,21 @@ function trophy(ctx: Ctx, f:Furn) {
   ctx.restore();
 }
 
+function pool(ctx: Ctx, w:number, d:number) {
+  const hw=w/2-1, hd=d/2-1, h=26;
+  for(const [x,y] of [[-hw+4,-hd+4],[hw-8,-hd+4],[-hw+4,hd-8],[hw-8,hd-8]] as const) block(ctx,x,y,4,4,0,h,...finish("#3a2a1e"));
+  block(ctx,-hw,-hd,2*hw,2*hd,h,5,...finish("#5a3a24"));
+  topDetail(ctx,0,0,h+5,()=>{
+    mark(ctx,"#1d7a4a",-hw+4,-hd+4,2*hw-8,2*hd-8);
+    mark(ctx,"#25915a",-hw+5,-hd+5,2*hw-10,1);
+    for(const [x,y] of [[-hw+2,-hd+2],[-2,-hd+1.5],[hw-6,-hd+2],[-hw+2,hd-6],[-2,hd-5.5],[hw-6,hd-6]] as const) mark(ctx,"#0b0b10",x,y,4,4);
+    const cols=["#f5c518","#2b59d1","#d63a2f","#6b3fa0","#f07b1a","#1e9b4a","#8c2b2b","#111111"];
+    let k=0; const bx=hw*.35;
+    for(let c=0;c<4;c++) for(let r=0;r<=c;r++) mark(ctx,cols[k++%cols.length],bx+c*2.6,-c*1.3+r*2.6,2,2);
+    mark(ctx,"#ffffff",-hw*.45,0,2,2);
+  });
+}
+
 function table(ctx: Ctx, f:Furn,w:number,d:number,executive:boolean) {
   const pong=f.kind==="pingpong", meeting=f.kind==="meetingTable", coffee=f.kind==="coffeeTable"||f.kind==="gameTable", onb=f.kind==="onbTable";
   const h=coffee ? 16 : 27;
@@ -366,6 +381,7 @@ export function solidFurniture(ctx:Ctx,f:Furn,w:number,d:number,executive:boolea
     if(f.facing==="up") back();
     return;
   }
+  if(f.kind==="pool") { pool(ctx,w,d); return; }
   if(["meetingTable","coffeeTable","cafeTable","pingpong","gameTable","onbTable"].includes(f.kind)) {
     table(ctx,f,w,d,executive); return;
   }

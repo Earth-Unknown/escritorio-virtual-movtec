@@ -3,6 +3,7 @@ import { ArcadeGames } from "./ArcadeGames";
 import { Chess, type Square } from "../vendor/chess";
 import type { BoardGameUi, BoardKind, PongRank } from "../office/types";
 import { RankList } from "./Pong";
+import { PoolMatch } from "./PoolGame";
 
 export interface BoardApi {
   people: { id: string; name: string; zone: string }[];
@@ -15,7 +16,7 @@ export interface BoardApi {
   report: (kind: BoardKind, id: string, winner: string, loser: string) => void;
 }
 
-const TITLE: Record<BoardKind, string> = { chess: "♟️ Xadrez", ttt: "⭕ Jogo da velha" };
+const TITLE: Record<BoardKind, string> = { chess: "♟️ Xadrez", ttt: "⭕ Jogo da velha", pool: "🎱 Sinuca" };
 const MACHINE = "Máquina";
 const newId = () => (globalThis.crypto?.randomUUID?.() ?? String(Math.random()).slice(2) + Date.now()).slice(0, 24);
 
@@ -67,7 +68,7 @@ export function BoardGames({ kind, close, api }: { kind: BoardKind; close: () =>
           <strong>{TITLE[kind]}</strong>
           <div className="pong-menu">
             <button className="primary" onClick={() => setView("invite")}>👥 Convidar alguém</button>
-            <button onClick={() => setView("cpu")}>🤖 Jogar contra a máquina</button>
+            <button onClick={() => setView("cpu")}>{kind === "pool" ? "🎯 Treinar sozinho" : "🤖 Jogar contra a máquina"}</button>
             <button onClick={() => setView("rank")}>🏆 Ver ranking</button>
             <button onClick={() => setView("arcade")}>Mais jogos · Arcade</button>
           </div>
@@ -118,9 +119,9 @@ function Match({ kind, api, game, close }: { kind: BoardKind; api: BoardApi; gam
     <>
       <strong>{TITLE[kind]} · você vs {opponent}</strong>
       {game?.status === "left" && <p className="muted-text">{opponent} saiu da partida.</p>}
-      {kind === "chess" ? <ChessMatch key={round} {...matchProps} /> : <TttMatch key={round} {...matchProps} />}
+      {kind === "chess" ? <ChessMatch key={round} {...matchProps} /> : kind === "pool" ? <PoolMatch key={round} {...matchProps} /> : <TttMatch key={round} {...matchProps} />}
       <details className="board-rank">
-        <summary>🏆 Ranking do {kind === "chess" ? "xadrez" : "jogo da velha"}</summary>
+        <summary>🏆 Ranking {kind === "chess" ? "do xadrez" : kind === "pool" ? "da sinuca" : "do jogo da velha"}</summary>
         <RankList rank={api.rank} me={api.myName} />
       </details>
       <div className="pong-over">

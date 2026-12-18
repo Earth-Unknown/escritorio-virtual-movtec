@@ -244,7 +244,7 @@ export const zoneById = (id: string) => ZONES.find((z) => z.id === id);
 export type FurnKind =
   | "desk" | "chair" | "plant" | "bigPlant" | "shelf" | "sofa" | "coffeeTable" | "meetingTable"
   | "counter" | "fridge" | "cafeTable" | "cooler" | "tv" | "whiteboard" | "rug" | "lamp" | "cabinet"
-  | "server" | "beanbag" | "poster" | "pingpong" | "arcade" | "gameTable" | "speaker" | "tape" | "cone" | "onbTable" | "trophy" | "mic" | "piano" | "guitar" | "toilet" | "sink" | "petBed" | "petBowl" | "bin" | "cloudConsole";
+  | "server" | "beanbag" | "poster" | "pingpong" | "arcade" | "gameTable" | "speaker" | "tape" | "cone" | "onbTable" | "trophy" | "mic" | "piano" | "guitar" | "toilet" | "sink" | "petBed" | "petBowl" | "bin" | "cloudConsole" | "pool";
 
 export interface Furn {
   kind: FurnKind;
@@ -262,7 +262,7 @@ export interface Furn {
   /** cadeira que pertence a uma mesa (desenhada junto com a mesa, pode ser trocada na Lojinha) */
   deskId?: string;
   /** mesa de jogo de tabuleiro */
-  game?: "chess" | "ttt";
+  game?: "chess" | "ttt" | "pool";
   /** pés de um mural (id do mural) */
   mural?: string;
 }
@@ -408,7 +408,7 @@ add("plant", 52, 10);
 add("bigPlant", 44, 26);
 add("bigPlant", 52, 26);
 add("plant", 44, 21);
-add("coffeeTable", 47, 20, 2, 1);
+add("pool", 47, 19, 4, 2, true, { game: "pool" }); // mesa de sinuca (1 contra 1)
 add("sofa", 46.5, 22, 3, 1, true, { facing: "up" });
 // mesas de jogos de tabuleiro (xadrez e jogo da velha), cada uma com 2 cadeiras
 add("gameTable", 46, 24, 1, 1, true, { game: "chess" });

@@ -141,7 +141,7 @@ export class OfficeEngine {
   private boardGame: BoardGameUi | null = null;
   private boardInvites = new Map<string, { from: string; kind: BoardKind }>();
   private boardListeners = new Set<(data: unknown) => void>();
-  private boardRank: Record<BoardKind, PongRank> = { chess: {}, ttt: {} };
+  private boardRank: Record<BoardKind, PongRank> = { chess: {}, ttt: {}, pool: {} };
   private boardApplied: string[] = [];
   private pongApplied: string[] = [];
   private pongGame: PongGameUi | null = null;
@@ -258,7 +258,7 @@ export class OfficeEngine {
     this.pongRank = savedPong.rank && typeof savedPong.rank === "object" ? savedPong.rank : {};
     this.pongApplied = Array.isArray(savedPong.applied) ? savedPong.applied.slice(-300) : [];
     const savedBoards = load<{ rank?: Record<string, PongRank>; applied?: string[] }>(BOARD_KEY, {});
-    for (const k of ["chess", "ttt"] as BoardKind[]) {
+    for (const k of ["chess", "ttt", "pool"] as BoardKind[]) {
       const r = savedBoards.rank?.[k];
       if (r && typeof r === "object") this.boardRank[k] = r;
     }
@@ -590,7 +590,7 @@ export class OfficeEngine {
     this.shareBoardRank();
   }
   private applyBoardResult(kind: BoardKind, id: string, winner: string, loser: string) {
-    if (kind !== "chess" && kind !== "ttt") return;
+    if (kind !== "chess" && kind !== "ttt" && kind !== "pool") return;
     const key = kind + ":" + id;
     if (this.boardApplied.includes(key)) return;
     this.boardApplied = [...this.boardApplied, key].slice(-300);
@@ -1553,10 +1553,10 @@ export class OfficeEngine {
 
     on("bg-invite", (payload) => {
       const k = payload as { id?: string; kind?: BoardKind; from?: string; fromName?: string; to?: string };
-      if (k.to !== this.myId || !k.id || !k.from || !this.others.has(k.from) || (k.kind !== "chess" && k.kind !== "ttt")) return;
+      if (k.to !== this.myId || !k.id || !k.from || !this.others.has(k.from) || (k.kind !== "chess" && k.kind !== "ttt" && k.kind !== "pool")) return;
       this.boardInvites.set(k.id, { from: k.from, kind: k.kind });
       this.notify({ id: k.id, kind: "board", fromId: k.from, requestId: k.id,
-        title: `${String(k.fromName ?? "Alguém").slice(0, 20)} te chamou pra jogar ${k.kind === "chess" ? "xadrez ♟️" : "jogo da velha ⭕"}` });
+        title: `${String(k.fromName ?? "Alguém").slice(0, 20)} te chamou pra jogar ${k.kind === "chess" ? "xadrez ♟️" : k.kind === "pool" ? "sinuca 🎱" : "jogo da velha ⭕"}` });
     });
     on("bg-reply", (payload) => {
       const k = payload as { id?: string; from?: string; to?: string; ok?: boolean };
@@ -1587,7 +1587,7 @@ export class OfficeEngine {
       const k = payload as { rank?: Record<string, PongRank>; applied?: string[] };
       if (!k.rank || typeof k.rank !== "object") return;
       let changed = false;
-      for (const kind of ["chess", "ttt"] as BoardKind[]) {
+      for (const kind of ["chess", "ttt", "pool"] as BoardKind[]) {
         const theirs = k.rank[kind];
         if (!theirs || typeof theirs !== "object") continue;
         for (const [key, r] of Object.entries(theirs)) {
@@ -1923,7 +1923,7 @@ export class OfficeEngine {
 
   private nearGameTable() {
     return FURNITURE.find(f => {
-      if (f.kind !== "gameTable" || !this.canEnter(zoneOfTile(Math.floor(f.x), Math.floor(f.y)))) return false;
+      if ((f.kind !== "gameTable" && f.kind !== "pool") || !this.canEnter(zoneOfTile(Math.floor(f.x), Math.floor(f.y)))) return false;
       const dx = Math.max(0, f.x * TILE - this.me.x, this.me.x - (f.x + f.w) * TILE);
       const dy = Math.max(0, f.y * TILE - this.me.y, this.me.y - (f.y + f.h) * TILE);
       return Math.hypot(dx, dy) <= 26;
@@ -1973,12 +1973,12 @@ export class OfficeEngine {
       this.cafeOpen = true;
       this.keys.clear();
     }
-    if ((action === "pong" || action === "chess" || action === "ttt") && this.playing) return;
+    if ((action === "pong" || action === "chess" || action === "ttt" || action === "pool") && this.playing) return;
     if (action === "pong") {
       this.playing = true;
       this.keys.clear();
     }
-    if (action === "chess" || action === "ttt") {
+    if (action === "chess" || action === "ttt" || action === "pool") {
       this.boardOpen = action;
       this.playing = true;
       this.keys.clear();
@@ -2175,6 +2175,11 @@ export class OfficeEngine {
       this.cb.onMural(pick.id);
       return;
     }
+    if (pick.kind === "floor") {
+      const t = FURNITURE.find(f => (f.kind === "gameTable" || f.kind === "pool" || f.kind === "pingpong") && pick.x >= f.x * TILE - 4 && pick.x < (f.x + f.w) * TILE + 4
+        && pick.y >= f.y * TILE - 14 && pick.y < (f.y + f.h) * TILE + 4);
+      if (t && this.canEnter(zoneOfTile(Math.floor(t.x), Math.floor(t.y)))) { this.goPlay(t); return; }
+    }
     if (pick.kind === "floor" && this.nearFurniture("counter") && this.pointOnFurniture(pick, "counter")) { this.interact(); return; }
     if (pick.kind === "floor" && this.nearFurniture("fridge") && this.pointOnFurniture(pick, "fridge")) { this.interact(); return; }
     if (pick.kind === "floor" && this.nearGameTable() && this.pointOnFurniture(pick, "gameTable")) { this.interact(); return; }
@@ -2203,7 +2208,32 @@ export class OfficeEngine {
   };
 
   /** Anda até um ponto. Se for numa sala sem permissão, vai até a porta e oferece "pedir pra entrar". */
+  private pendingPlay: { until: number } | null = null;
+  /** Clicou numa mesa de jogo: anda até ela e abre o jogo sozinho. */
+  private goPlay(f: Furn) {
+    this.cancelGardenWalk();
+    this.pendingSeat = null;
+    this.camFree = null;
+    if (this.me.sitting) this.standUp();
+    if (this.me.sitting) return;
+    const x0 = f.x * TILE, x1 = (f.x + f.w) * TILE, y0 = f.y * TILE, y1 = (f.y + f.h) * TILE;
+    const dx = Math.max(0, x0 - this.me.x, this.me.x - x1), dy = Math.max(0, y0 - this.me.y, this.me.y - y1);
+    if (Math.hypot(dx, dy) <= 22) { this.interact(); return; }
+    const o = 20, cands: Point[] = [];
+    for (let t = .15; t <= .86; t += .175) cands.push({ x: x0 + (x1 - x0) * t, y: y1 + o }, { x: x0 + (x1 - x0) * t, y: y0 - o }, { x: x0 - o, y: y0 + (y1 - y0) * t }, { x: x1 + o, y: y0 + (y1 - y0) * t });
+    const ok = cands.filter(p => !isBlocked(p.x, p.y, this.allowedTile)).sort((a, b) => Math.hypot(a.x - this.me.x, a.y - this.me.y) - Math.hypot(b.x - this.me.x, b.y - this.me.y));
+    for (const p of ok) {
+      const route = clearSegment(this.me, p, this.allowedTile) ? [p] : findPath(this.me, p, this.allowedTile);
+      const end = route[route.length - 1];
+      if (!end || Math.hypot(end.x - p.x, end.y - p.y) > 1) continue;
+      this.path = route;
+      this.pendingPlay = { until: performance.now() + 25000 };
+      this.emitUi();
+      return;
+    }
+  }
   private walkTo(target: Point, stopBeside: boolean, seat: Seat | null = null) {
+    this.pendingPlay = null;
     this.cancelGardenWalk();
     if (this.consuming() || (this.me.hugUntil ?? 0) > performance.now()) return;
     this.me.order = undefined;
@@ -2323,6 +2353,10 @@ export class OfficeEngine {
     try {
       this.tickPower();
       this.step(dt);
+      if (this.pendingPlay) {
+        if (performance.now() > this.pendingPlay.until) this.pendingPlay = null;
+        else if (!this.path.length) { this.pendingPlay = null; this.interact(); }
+      }
       this.sendPos(false);
       this.scene.setCamera(this.camFree ?? this.me, this.userZoom, this.overview, !!this.drag?.moved);
       this.scene.render(this.avatarStates(), t, this.selectedBed??this.pendingGarden?.target);
@@ -2369,6 +2403,7 @@ export class OfficeEngine {
     if (vx || vy) {
       this.cancelGardenWalk();
       this.selectedBed=undefined;
+      this.pendingPlay = null;
       this.path = [];
       if (this.camFree) { this.camFree = null; this.emitUi(); }
       this.pendingSeat = null;
