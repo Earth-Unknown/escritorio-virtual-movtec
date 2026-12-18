@@ -6,7 +6,7 @@ const W = 560, H = 280, R = 9, PAD = 22, CW = W + PAD * 2, CH = H + PAD * 2;
 const PR = 16; // raio da caçapa
 const POCKETS: [number, number][] = [[0, 0], [W / 2, -3], [W, 0], [0, H], [W / 2, H + 3], [W, H]];
 const COLORS = ["#ffffff", "#f5c518", "#2b59d1", "#d63a2f", "#6b3fa0", "#f07b1a", "#1e9b4a", "#8c2b2b", "#111111"];
-const STEP = 1 / 120;
+const STEP = 1 / 120, PULL = 85; // PULL = distância de puxada (px da mesa) para força máxima
 
 interface Ball { x: number; y: number; vx: number; vy: number; in: boolean }
 type Side = "A" | "B"; // A = lisas (1–7), quem começa · B = listradas (9–15)
@@ -123,7 +123,7 @@ function blip(a: AudioContext, t: number, f0: number, f1: number, dur: number, v
 }
 const sfx = {
   click: (v: number) => tone("click", 25, (a, t) => { const vol = Math.min(.5, .1 + v / 900); blip(a, t, 2600, 1500, .05, vol, "triangle"); blip(a, t, 900, 500, .07, vol * .6); }),
-  thud: (v: number) => tone("thud", 60, (a, t) => blip(a, t, 180, 70, .09, Math.min(.4, .08 + v / 1500))),
+  thud: (v: number) => tone("thud", 60, (a, t) => blip(a, t, 180, 70, .09, Math.min(.4, .08 + v / PULL0))),
   pocket: () => tone("pocket", 80, (a, t) => { blip(a, t, 320, 90, .22, .35); blip(a, t + .09, 700, 350, .06, .18, "triangle"); }),
   cue: (p: number) => tone("cue", 50, (a, t) => { blip(a, t, 1800, 900, .04, .25 + p * .25, "square"); blip(a, t, 260, 120, .08, .3 + p * .2); }),
 };
@@ -183,7 +183,7 @@ export function PoolMatch({ api, game, first, id, opponent, onEnd }: PoolProps) 
   const startShot = (angle: number, pw: number, fx: number, sx: number, mine: boolean) => {
     const c = balls.current[0];
     if (c.in) return;
-    const sp = 140 + pw * 1000;
+    const sp = 150 + pw * 1650;
     const dx = Math.cos(angle), dy = Math.sin(angle);
     c.vx = dx * sp; c.vy = dy * sp;
     sfx.cue(pw);
@@ -282,7 +282,7 @@ export function PoolMatch({ api, game, first, id, opponent, onEnd }: PoolProps) 
       if (a && !c.in) {
         const dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy);
         if (d > 4) {
-          const ux = dx / d, uy = dy / d, pw = Math.min(1, d / 150);
+          const ux = dx / d, uy = dy / d, pw = Math.min(1, d / PULL);
           // primeira bola atingida (ghost ball)
           let tHit = 1e9, hit = -1;
           for (let i = 1; i < 16; i++) {
@@ -349,14 +349,14 @@ export function PoolMatch({ api, game, first, id, opponent, onEnd }: PoolProps) 
     if (!aim.current) return;
     aim.current = toLogical(e);
     const c = balls.current[0];
-    setPower(Math.min(1, Math.hypot(c.x - aim.current.x, c.y - aim.current.y) / 150));
+    setPower(Math.min(1, Math.hypot(c.x - aim.current.x, c.y - aim.current.y) / PULL));
   };
   const up = () => {
     const a = aim.current; aim.current = null; setPower(0);
     if (!a || !canShoot()) return;
     const c = balls.current[0], dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy);
     if (d < 10) return;
-    const angle = Math.atan2(dy, dx), pw = Math.min(1, d / 150);
+    const angle = Math.atan2(dy, dx), pw = Math.min(1, d / PULL);
     const fx = -spin.y, sx = spin.x;
     if (!practice) api.send({ t: "shot", a: angle, p: pw, fx, sx });
     startShot(angle, pw, fx, sx, true);
