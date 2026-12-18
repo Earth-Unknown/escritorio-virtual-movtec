@@ -1102,3 +1102,17 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .pool-spin span { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #e11d2e; border: 2px solid #fff; }
 .pool-hint { position: absolute; left: 24px; bottom: 4px; font-size: 11px; opacity: .7; max-width: 60%; pointer-events: none; }
 .pool-big { position: absolute; top: 40px; left: 50%; transform: translateX(-50%); background: #b45309; color: #fff; font-weight: 800; padding: 10px 18px; border-radius: 14px; font-size: 16px; text-align: center; max-width: 90%; z-index: 4; box-shadow: 0 6px 20px #000a; }
+.pool-shop { display: grid; gap: 6px; }
+.pool-shop-note { color: #ffe08a; }
+.pool-shop-list { display: grid; gap: 6px; max-height: 60vh; overflow: auto; }
+.pool-cue { background: #16303a; border: 2px solid transparent; border-radius: 10px; padding: 6px 8px; display: grid; gap: 3px; }
+.pool-cue.eq { border-color: #7fd7ff; }
+.pool-cue-top { display: flex; align-items: center; gap: 8px; }
+.pool-cue-top > div { flex: 1; min-width: 0; display: grid; }
+.pool-cue-top small { opacity: .7; font-size: 11px; }
+.pool-cue-stick { width: 56px; height: 8px; border-radius: 99px; flex: none; transform: rotate(-12deg); }
+.pool-stat { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+.pool-stat > span { width: 70px; }
+.pool-stat-bar { flex: 1; height: 6px; background: #ffffff18; border-radius: 99px; overflow: hidden; }
+.pool-stat-bar div { height: 100%; background: linear-gradient(90deg, #22c55e, #f59e0b); }
+.pool-stat button { font-size: 10px; padding: 2px 6px; }

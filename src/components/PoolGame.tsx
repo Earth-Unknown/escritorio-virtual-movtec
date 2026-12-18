@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { BoardGameUi } from "../office/types";
+import { addCoins, effects, loadSave } from "./poolShop";
 
 /** Sinuca (bola 8 simplificada) 1 contra 1. Quem convida joga com as lisas (1–7) e começa; o outro, com as listradas (9–15). */
 const W = 560, H = 280, R = 9, PAD = 22, CW = W + PAD * 2, CH = H + PAD * 2;
@@ -159,6 +160,7 @@ export function PoolMatch({ api, game, first, id, opponent, onEnd }: PoolProps) 
   const aim = useRef<{ x: number; y: number } | null>(null);
   const ended = useRef(false);
   const dim = useRef({ rot: false });
+  const fxRef = useRef({ pull: 1, color: "#f0d9a8" });
   const [, bump] = useState(0);
   const refresh = () => bump(n => n + 1);
   const [size, setSize] = useState({ w: 320, h: 400 });
@@ -166,6 +168,8 @@ export function PoolMatch({ api, game, first, id, opponent, onEnd }: PoolProps) 
   const [banner, setBanner] = useState<{ n: number[]; at: number } | null>(null);
   const [power, setPower] = useState(0);
   const practice = !game;
+  const [fxs, setFxs] = useState(() => effects(loadSave(api.myName)));
+  const [coins, setCoins] = useState(() => loadSave(api.myName).coins);
 
   useEffect(() => {
     const el = stage.current!;
@@ -175,15 +179,16 @@ export function PoolMatch({ api, game, first, id, opponent, onEnd }: PoolProps) 
   }, []);
   useEffect(() => { if (!banner) return; const t = setTimeout(() => setBanner(null), 2600); return () => clearTimeout(t); }, [banner]);
 
+  fxRef.current = { pull: fxs.pull, color: fxs.color };
   const rot = size.h > size.w * 1.05;
   dim.current.rot = rot;
   const cssW = rot ? Math.min(size.h, size.w * CW / CH) : Math.min(size.w, size.h * CW / CH);
   const cssH = cssW * CH / CW;
 
-  const startShot = (angle: number, pw: number, fx: number, sx: number, mine: boolean) => {
+  const startShot = (angle: number, pw: number, fx: number, sx: number, mine: boolean, mult = 1) => {
     const c = balls.current[0];
     if (c.in) return;
-    const sp = 150 + pw * 1650;
+    const sp = (150 + pw * 1650) * Math.max(.5, Math.min(2, mult));
     const dx = Math.cos(angle), dy = Math.sin(angle);
     c.vx = dx * sp; c.vy = dy * sp;
     sfx.cue(pw);
@@ -226,15 +231,22 @@ export function PoolMatch({ api, game, first, id, opponent, onEnd }: PoolProps) 
     if (ended.current) return;
     ended.current = true;
     if (w === me) api.report("pool", id, api.myName, opponent);
+    if (!practice) {
+      const mine = GROUP[me].filter(n => balls.current[n].in).length;
+      const gain = (w === me ? 100 : 25) + 5 * mine;
+      const sv = addCoins(api.myName, gain);
+      setCoins(sv.coins); setFxs(effects(sv));
+      setTimeout(() => setMsg(`🪙 +${gain} moedas! Visite a loja de tacos.`), 800);
+    }
     onEnd();
   };
 
   useEffect(() => {
     if (!game) return;
     return api.listen((d) => {
-      const m = d as { t?: string; a?: number; p?: number; fx?: number; sx?: number; balls?: number[][]; turn?: string; over?: string | null };
+      const m = d as { t?: string; a?: number; p?: number; fx?: number; sx?: number; m?: number; balls?: number[][]; turn?: string; over?: string | null };
       if (m.t === "shot" && typeof m.a === "number" && typeof m.p === "number" && !sim.current && turn.current !== me) {
-        startShot(m.a, Math.max(0, Math.min(1, m.p)), Number(m.fx) || 0, Number(m.sx) || 0, false);
+        startShot(m.a, Math.max(0, Math.min(1, m.p)), Number(m.fx) || 0, Number(m.sx) || 0, false, Number(m.m) || 1);
       } else if (m.t === "end" && Array.isArray(m.balls) && m.balls.length === 16) {
         sim.current = null; waitEnd.current = false;
         m.balls.forEach((b, i) => { const t = balls.current[i]; t.x = Number(b[0]); t.y = Number(b[1]); t.in = !!b[2]; t.vx = t.vy = 0; });
@@ -282,7 +294,7 @@ export function PoolMatch({ api, game, first, id, opponent, onEnd }: PoolProps) 
       if (a && !c.in) {
         const dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy);
         if (d > 4) {
-          const ux = dx / d, uy = dy / d, pw = Math.min(1, d / PULL);
+          const ux = dx / d, uy = dy / d, pw = Math.min(1, d / (PULL * fxRef.current.pull));
           // primeira bola atingida (ghost ball)
           let tHit = 1e9, hit = -1;
           for (let i = 1; i < 16; i++) {
@@ -308,7 +320,7 @@ export function PoolMatch({ api, game, first, id, opponent, onEnd }: PoolProps) 
           const tx = -ux, ty = -uy, off = R + 5 + pw * 46;
           ctx.lineCap = "round";
           ctx.strokeStyle = "#7fd7ff"; ctx.lineWidth = 3.4; ctx.beginPath(); ctx.moveTo(c.x + tx * off, c.y + ty * off); ctx.lineTo(c.x + tx * (off + 5), c.y + ty * (off + 5)); ctx.stroke();
-          ctx.strokeStyle = "#f0d9a8"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(c.x + tx * (off + 5), c.y + ty * (off + 5)); ctx.lineTo(c.x + tx * (off + 130), c.y + ty * (off + 130)); ctx.stroke();
+          ctx.strokeStyle = fxRef.current.color; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(c.x + tx * (off + 5), c.y + ty * (off + 5)); ctx.lineTo(c.x + tx * (off + 130), c.y + ty * (off + 130)); ctx.stroke();
           ctx.strokeStyle = "#2a1a0e"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(c.x + tx * (off + 130), c.y + ty * (off + 130)); ctx.lineTo(c.x + tx * (off + 230), c.y + ty * (off + 230)); ctx.stroke();
           ctx.lineCap = "butt"; ctx.lineWidth = 1;
         }
@@ -349,17 +361,17 @@ export function PoolMatch({ api, game, first, id, opponent, onEnd }: PoolProps) 
     if (!aim.current) return;
     aim.current = toLogical(e);
     const c = balls.current[0];
-    setPower(Math.min(1, Math.hypot(c.x - aim.current.x, c.y - aim.current.y) / PULL));
+    setPower(Math.min(1, Math.hypot(c.x - aim.current.x, c.y - aim.current.y) / (PULL * fxRef.current.pull)));
   };
   const up = () => {
     const a = aim.current; aim.current = null; setPower(0);
     if (!a || !canShoot()) return;
     const c = balls.current[0], dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy);
     if (d < 10) return;
-    const angle = Math.atan2(dy, dx), pw = Math.min(1, d / PULL);
-    const fx = -spin.y, sx = spin.x;
-    if (!practice) api.send({ t: "shot", a: angle, p: pw, fx, sx });
-    startShot(angle, pw, fx, sx, true);
+    const angle = Math.atan2(dy, dx), pw = Math.min(1, d / (PULL * fxRef.current.pull));
+    const fx = -spin.y * fxs.spin, sx = spin.x * fxs.spin;
+    if (!practice) api.send({ t: "shot", a: angle, p: pw, fx, sx, m: fxs.power });
+    startShot(angle, pw, fx, sx, true, fxs.power);
   };
   const pickSpin = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.type === "pointermove" && e.buttons === 0) return;
@@ -397,7 +409,7 @@ export function PoolMatch({ api, game, first, id, opponent, onEnd }: PoolProps) 
     <div className="pool-wrap">
       <div className="pool-hud">
         {player(me, practice ? "Você" : api.myName, turnMine)}
-        <div className="pool-mid"><span>{status}</span>{!practice && <small>{me === "A" ? "você: lisas" : "você: listradas"} · depois a 8</small>}</div>
+        <div className="pool-mid"><span>{status}</span><small>🪙 {coins}</small>{!practice && <small>{me === "A" ? "você: lisas" : "você: listradas"} · depois a 8</small>}</div>
         {!practice && player(opp, opponent, !turnMine && !winner)}
       </div>
       <div className="pool-stage" ref={stage}>

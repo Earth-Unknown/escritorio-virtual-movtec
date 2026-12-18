@@ -5,6 +5,8 @@ import type { BoardGameUi, BoardKind, PongRank } from "../office/types";
 import { RankList } from "./Pong";
 import { createPortal } from "react-dom";
 import { PoolMatch } from "./PoolGame";
+import { PoolShop } from "./PoolShop";
+import { loadSave } from "./poolShop";
 
 export interface BoardApi {
   people: { id: string; name: string; zone: string }[];
@@ -21,7 +23,7 @@ const TITLE: Record<BoardKind, string> = { chess: "♟️ Xadrez", ttt: "⭕ Jog
 const MACHINE = "Máquina";
 const newId = () => (globalThis.crypto?.randomUUID?.() ?? String(Math.random()).slice(2) + Date.now()).slice(0, 24);
 
-type View = "menu" | "invite" | "rank" | "cpu" | "arcade";
+type View = "menu" | "invite" | "rank" | "cpu" | "arcade" | "shop";
 
 export function BoardGames({ kind, close, api }: { kind: BoardKind; close: () => void; api: BoardApi }) {
   const [view, setView] = useState<View>("menu");
@@ -45,6 +47,8 @@ export function BoardGames({ kind, close, api }: { kind: BoardKind; close: () =>
         )
       ) : view === "arcade" ? (
         <ArcadeGames close={() => setView("menu")} />
+      ) : view === "shop" ? (
+        <PoolShop name={api.myName} back={() => setView("menu")} />
       ) : view === "cpu" ? (
         <Match kind={kind} api={api} game={null} close={() => setView("menu")} />
       ) : view === "rank" ? (
@@ -70,6 +74,7 @@ export function BoardGames({ kind, close, api }: { kind: BoardKind; close: () =>
           <div className="pong-menu">
             <button className="primary" onClick={() => setView("invite")}>👥 Convidar alguém</button>
             <button onClick={() => setView("cpu")}>{kind === "pool" ? "🎯 Treinar sozinho" : "🤖 Jogar contra a máquina"}</button>
+            {kind === "pool" && <button onClick={() => setView("shop")}>🛒 Loja de tacos · 🪙 {loadSave(api.myName).coins}</button>}
             <button onClick={() => setView("rank")}>🏆 Ver ranking</button>
             <button onClick={() => setView("arcade")}>Mais jogos · Arcade</button>
           </div>
