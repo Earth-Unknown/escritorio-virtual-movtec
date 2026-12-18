@@ -6,6 +6,7 @@ import { defaultDecor, type DeskDecor } from "./decor";
 import { STATUS_COLORS } from "./look";
 import { makeRoomFloor, makeRoomLight, makeWallFaces, rectangle } from "./pixelRoom";
 import { paintCharacter, prop, sprite } from "./pixelSprites";
+import { paintCleanProp } from "./npc";
 import { paintDesk } from "./deskSprite";
 import { gardenSprites, paintWateredSoil, paintGarden } from "./garden";
 import { xmasActive, xmasSnow, xmasDrawables } from "./christmas";
@@ -15,7 +16,7 @@ import { layoutVersion, BOARDS, FRAMES, DESKS, FURNITURE, HUG_DURATION, MURALS, 
   type DeskInfo, type Furn, type Seat } from "./world";
 
 export type AvatarState = Pick<Avatar, "id" | "x" | "y" | "dir" | "sitting" | "moving" | "look" | "name" |
-  "mood" | "status" | "muted" | "speaking" | "link" | "bubble" | "waveUntil" | "gardening" | "order" | "running" | "ride" | "travel" | "hugUntil" | "hugWith"> & { isMe: boolean };
+  "mood" | "status" | "muted" | "speaking" | "link" | "bubble" | "waveUntil" | "gardening" | "order" | "running" | "ride" | "travel" | "hugUntil" | "hugWith"> & { isMe: boolean; prop?: "mop" | "broom" | "vacuum"; working?: boolean };
 type ScenePick =
   | { kind: "avatar"; id: string }
   | { kind: "screen"; id: string }
@@ -645,6 +646,7 @@ export class OfficeScene {
         const glide=riding && a.moving ? Math.sin((a.travel??0)/13)*.8 : 0;
         paintCharacter(ctx, a.look, a.name, seat?.facing ?? a.dir, a.moving && !riding, pose, time, p.x, p.y - (seat ? seatedOffset : riding ? 3+glide : 0), .91,
           a.order, a.running, a.travel,true,a.gardening);
+        if(a.prop)paintCleanProp(ctx,a.prop,p.x,p.y,a.dir,time,!!a.working);
         ctx.restore();
       } })),
     ].sort((a, b) => a.order - b.order);

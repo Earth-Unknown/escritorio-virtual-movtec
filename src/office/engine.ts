@@ -19,6 +19,7 @@ import type {
 } from "./types";
 import { VoiceMesh, audioLevel } from "./voice";
 import { cleanDecor, defaultDecor, ownerKey, type DeskDecor } from "./decor";
+import { Npcs } from "./npc";
 import {
   applyLayout, emptyLayout, layoutFits, layoutItem, loadLayout, saveLayout, LAYOUT_ITEMS, type LayoutState,
   BOARDS, COLS, DESKS, EXTRA_SLOTS, SEATS, activateExtraDesk, extraDeskIds, FURNITURE, HUG_DURATION, MURALS, ROWS, SCREENS, SPAWN, SPEED, TILE, audibility, clearSegment, findPath, isBlocked, isNear, seatAt, seatApproaches, zoneAt, zoneById,
@@ -1119,6 +1120,12 @@ export class OfficeEngine {
 
   // ================================================================ salas de equipe
   // Todos entram em todas as salas, menos na Sala dos Chefes (fechada para todo mundo, em obra).
+  readonly npcs = new Npcs();
+  private markDirty(zone: "banheiro" | "copa") {
+    const at = Date.now();
+    this.npcs.dirty(zone, at);
+    this.broadcast("sujo", { z: zone, at });
+  }
   private bathUntil = 0;
   canEnter(z: Zone): boolean {
     if (z.id === "banheiro") return performance.now() < this.bathUntil || zoneAt(this.me).id === "banheiro";
@@ -1128,6 +1135,7 @@ export class OfficeEngine {
   tryBathCode(code: string): boolean {
     if (code !== "2479#") return false;
     this.bathUntil = performance.now() + 30000;
+    this.markDirty("banheiro");
     this.closeKnock();
     const z = zoneById("banheiro");
     if (z?.door) this.path = findPath(this.me, z.door.inside, this.allowedTile);
@@ -1264,6 +1272,10 @@ export class OfficeEngine {
       playPianoNote(n, this.session.audioCtx);
     });
 
+    on("sujo", (payload) => {
+      const d = payload as { z?: unknown; at?: unknown };
+      if ((d.z === "banheiro" || d.z === "copa") && typeof d.at === "number" && Math.abs(d.at - Date.now()) < 60000) this.npcs.dirty(d.z, d.at);
+    });
     on("luzes", (payload) => {
       const l = payload as RoomLights;
       if (!validLights(l) || l.updatedAt <= this.lights.updatedAt) return;
@@ -1921,6 +1933,7 @@ export class OfficeEngine {
     this.me.order = { item, started: performance.now() };
     this.cafeEffect(item, 1, true);
     this.broadcast("cafe", { id: this.myId, item: item.id });
+    this.markDirty("copa");
     this.closeCafe();
   }
 
@@ -2040,6 +2053,7 @@ export class OfficeEngine {
   private handleTap(sx: number, sy: number) {
     const pick = this.scene.pick(sx, sy);
     if (!pick) return;
+    if (pick.kind === "avatar" && pick.id.startsWith("npc:")) { this.npcs.say(pick.id, performance.now()); return; }
     if (pick.kind === "avatar") {
       this.cb.onAvatarClick({ id: pick.id, sx, sy });
       return;
@@ -2226,6 +2240,9 @@ export class OfficeEngine {
       });
     push(this.me, true);
     for (const o of this.others.values()) if (o.hasPos) push(o, false);
+    for (const n of this.npcs.states(Date.now(), performance.now()))
+      list.push({ id: n.id, x: n.x, y: n.y, dir: n.dir, sitting: false, moving: n.moving, look: n.look, name: n.name, status: "disponivel", muted: false,
+        speaking: false, link: 0, bubble: n.bubble, waveUntil: 0, isMe: false, prop: n.prop, working: n.working });
     return list;
   }
 
