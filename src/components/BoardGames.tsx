@@ -74,7 +74,7 @@ export function BoardGames({ kind, close, api }: { kind: BoardKind; close: () =>
           <div className="pong-menu">
             <button className="primary" onClick={() => setView("invite")}>👥 Convidar alguém</button>
             <button onClick={() => setView("cpu")}>{kind === "pool" ? "🎯 Treinar sozinho" : "🤖 Jogar contra a máquina"}</button>
-            {kind === "pool" && <button onClick={() => setView("shop")}>🛒 Loja de tacos · 🪙 {loadSave(api.myName).coins}</button>}
+            {kind === "pool" && <button onClick={() => setView("shop")}>Loja de tacos · {loadSave(api.myName).coins} moedas</button>}
             <button onClick={() => setView("rank")}>🏆 Ver ranking</button>
             <button onClick={() => setView("arcade")}>Mais jogos · Arcade</button>
           </div>

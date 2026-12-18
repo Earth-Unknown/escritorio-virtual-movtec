@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { BoardGameUi } from "../office/types";
 import { effects, loadSave, settle } from "./poolShop";
+import { Coin } from "./PoolShop";
 
 /** Sinuca (bola 8 simplificada) 1 contra 1. Quem convida joga com as lisas (1–7) e começa; o outro, com as listradas (9–15). */
 const W = 560, H = 280, R = 9, PAD = 22, CW = W + PAD * 2, CH = H + PAD * 2;
@@ -235,7 +236,7 @@ export function PoolMatch({ api, game, first, id, opponent, onEnd }: PoolProps) 
       const mine = GROUP[me].filter(n => balls.current[n].in).length;
       const r = settle(api.myName, w === me, mine);
       setCoins(r.save.coins); setFxs(effects(r.save));
-      setTimeout(() => setMsg(`🪙 +${r.gain} moedas (${r.parts.join(" · ")})`), 800);
+      setTimeout(() => setMsg(`+${r.gain} moedas (${r.parts.join(" · ")})`), 800);
     }
     onEnd();
   };
@@ -408,7 +409,7 @@ export function PoolMatch({ api, game, first, id, opponent, onEnd }: PoolProps) 
     <div className="pool-wrap">
       <div className="pool-hud">
         {player(me, practice ? "Você" : api.myName, turnMine)}
-        <div className="pool-mid"><span>{status}</span><small>🪙 {coins}</small>{!practice && <small>{me === "A" ? "você: lisas" : "você: listradas"} · depois a 8</small>}</div>
+        <div className="pool-mid"><span>{status}</span><small><Coin /> {coins}</small>{!practice && <small>{me === "A" ? "você: lisas" : "você: listradas"} · depois a 8</small>}</div>
         {!practice && player(opp, opponent, !turnMine && !winner)}
       </div>
       <div className="pool-stage" ref={stage}>

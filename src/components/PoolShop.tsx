@@ -1,5 +1,8 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { CUES, MAX_UP, STAT_HELP, STAT_LABEL, loadSave, levels, upOf, upgradeCost, writeSave, type CueDef, type PoolSave, type Stat } from "./poolShop";
+
+export const Coin = () => <i className="coin" aria-hidden />;
 
 /** Desenho horizontal do taco (ponta à direita). */
 export function CueArt({ cue }: { cue: CueDef }) {
@@ -44,9 +47,9 @@ export function PoolShop({ name, back }: { name: string; back: () => void }) {
     if (save.coins < cost) { setNote("Moedas insuficientes."); return; }
     commit({ ...save, coins: save.coins - cost, up: { ...save.up, [id]: { ...u, [st]: u[st] + 1 } } }); setNote(`${STAT_LABEL[st]} melhorada!`);
   };
-  return (
-    <div className="pool-shop">
-      <div className="pool-shop-head"><strong>🛒 Tacos</strong><span className="pool-coins">🪙 {save.coins}</span></div>
+  return createPortal(
+    <div className="pool-shopwin"><div className="pool-shop">
+      <div className="pool-shop-head"><button className="pool-back" onClick={back}>← Voltar</button><strong>Loja de tacos</strong><span className="pool-coins"><Coin /> {save.coins}</span></div>
       <small>Vitória 120 · participação 30 · +8 por bola · sequência de vitórias · 1ª vitória do dia +150</small>
       {note && <small className="pool-shop-note">{note}</small>}
       <div className="pool-shop-list">
@@ -56,7 +59,7 @@ export function PoolShop({ name, back }: { name: string; back: () => void }) {
             <div key={c.id} className={`pool-cue${eq ? " eq" : ""}`}>
               <div className="pool-cue-top">
                 <b>{c.name}</b>
-                {!owned && <span className="pool-price">🪙 {c.price}</span>}
+                {!owned && <span className="pool-price"><Coin /> {c.price}</span>}
                 {owned && !eq && <button className="pool-use" onClick={() => commit({ ...save, equipped: c.id })}>Usar</button>}
                 {eq && <em>✔ Equipado</em>}
               </div>
@@ -69,7 +72,7 @@ export function PoolShop({ name, back }: { name: string; back: () => void }) {
                   <div key={st} className="pool-stat" title={STAT_HELP[st]}>
                     <span>{STAT_LABEL[st]}</span>
                     <Segs n={l[st]} />
-                    {owned && <button disabled={u[st] >= MAX_UP || save.coins < upgradeCost(u[st])} onClick={() => up(c.id, st)}>{u[st] >= MAX_UP ? "MAX" : `+ 🪙${upgradeCost(u[st])}`}</button>}
+                    {owned && <button disabled={u[st] >= MAX_UP || save.coins < upgradeCost(u[st])} onClick={() => up(c.id, st)}>{u[st] >= MAX_UP ? "MAX" : <><Coin />{upgradeCost(u[st])}</>}</button>}
                   </div>
                 ))}
               </div>
@@ -77,7 +80,7 @@ export function PoolShop({ name, back }: { name: string; back: () => void }) {
           );
         })}
       </div>
-      <button onClick={back}>← Voltar</button>
-    </div>
+    </div></div>,
+    document.body,
   );
 }
