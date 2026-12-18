@@ -156,7 +156,7 @@ wallV(53,1,26);
 for (const y of [12,13,14]) FLOOR[y][53]="wood";
 fill(54,1,64,10,"carpetBlue");
 // Banheiro no canto da Sala SDR (porta aberta na parede do lado esquerdo)
-wallV(61,1,10); wallH(6,61,64); fill(62,1,64,5,"carpetGreen"); FLOOR[3][61]="wood"; FLOOR[4][61]="wood"; wallH(11,62,64,[62,63]); fill(62,7,64,10,"tile");
+wallV(61,1,10); wallH(6,61,64); fill(62,1,64,5,"carpetGreen"); for(let y=1;y<=5;y++) FLOOR[y][61]="carpetBlue"; wallH(11,62,64,[62,63]); fill(62,7,64,10,"tile");
 wallH(11,54,64,[58,59,62,63]);
 fill(54,16,64,26,"carpet");
 wallH(15,54,64,[58,59]);
@@ -195,9 +195,8 @@ export const ZONES: Zone[] = [
   { id: "copa", name: "Copa", x0: 34, y0: 16, x1: 42, y1: 26, door: door(37.5, 14, 16) },
   { id: "musica", name: "Sala de Música", x0: 44, y0: 1, x1: 52, y1: 10 },
   { id: "lazer", name: "Sala de Lazer", x0: 44, y0: 15, x1: 52, y1: 26 },
-  { id: "pet", name: "Cantinho Pet", x0: 62, y0: 1, x1: 64, y1: 5, private: true },
   { id: "banheiro", name: "Banheiro", x0: 62, y0: 7, x1: 64, y1: 10, private: true, door: door(62,12,10) },
-  { id: "sdr", name: "Sala SDR", team: "sdr", x0: 54, y0: 1, x1: 60, y1: 10, private: true, door: door(58,12,10) },
+  { id: "sdr", name: "Sala SDR", team: "sdr", x0: 54, y0: 1, x1: 64, y1: 10, private: true, door: door(58,12,10) },
   { id: "onboarding", name: "Sala de Onboarding", x0: 54, y0: 16, x1: 64, y1: 26, door: door(58,14,16) },
   { id: "jardim", name: "Praça e jardim", x0: 69, y0: 1, x1: 90, y1: 30 },
   { id: "jardim-sul", name: "Jardim dos Ipês", x0: 1, y0: 28, x1: 90, y1: 36 },
