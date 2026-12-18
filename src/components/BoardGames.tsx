@@ -3,6 +3,7 @@ import { ArcadeGames } from "./ArcadeGames";
 import { Chess, type Square } from "../vendor/chess";
 import type { BoardGameUi, BoardKind, PongRank } from "../office/types";
 import { RankList } from "./Pong";
+import { createPortal } from "react-dom";
 import { PoolMatch } from "./PoolGame";
 
 export interface BoardApi {
@@ -115,8 +116,8 @@ function Match({ kind, api, game, close }: { kind: BoardKind; api: BoardApi; gam
   }
 
   const matchProps = { api, game, first, id, opponent, onEnd: () => setFinished(true) };
-  return (
-    <>
+  const view = (
+    <div className={kind === "pool" ? "pool-full" : "bg-match"}>
       <strong>{TITLE[kind]} · você vs {opponent}</strong>
       {game?.status === "left" && <p className="muted-text">{opponent} saiu da partida.</p>}
       {kind === "chess" ? <ChessMatch key={round} {...matchProps} /> : kind === "pool" ? <PoolMatch key={round} {...matchProps} /> : <TttMatch key={round} {...matchProps} />}
@@ -133,8 +134,9 @@ function Match({ kind, api, game, close }: { kind: BoardKind; api: BoardApi; gam
         {!game && <button onClick={again}>🔄 Nova partida</button>}
         <button onClick={close}>{game ? "Sair da partida" : "← Voltar"}</button>
       </div>
-    </>
+    </div>
   );
+  return kind === "pool" ? createPortal(view, document.body) : view;
 }
 
 interface MatchProps {
