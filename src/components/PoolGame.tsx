@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { BoardGameUi } from "../office/types";
-import { addCoins, effects, loadSave } from "./poolShop";
+import { effects, loadSave, settle } from "./poolShop";
 
 /** Sinuca (bola 8 simplificada) 1 contra 1. Quem convida joga com as lisas (1–7) e começa; o outro, com as listradas (9–15). */
 const W = 560, H = 280, R = 9, PAD = 22, CW = W + PAD * 2, CH = H + PAD * 2;
@@ -233,10 +233,9 @@ export function PoolMatch({ api, game, first, id, opponent, onEnd }: PoolProps) 
     if (w === me) api.report("pool", id, api.myName, opponent);
     if (!practice) {
       const mine = GROUP[me].filter(n => balls.current[n].in).length;
-      const gain = (w === me ? 100 : 25) + 5 * mine;
-      const sv = addCoins(api.myName, gain);
-      setCoins(sv.coins); setFxs(effects(sv));
-      setTimeout(() => setMsg(`🪙 +${gain} moedas! Visite a loja de tacos.`), 800);
+      const r = settle(api.myName, w === me, mine);
+      setCoins(r.save.coins); setFxs(effects(r.save));
+      setTimeout(() => setMsg(`🪙 +${r.gain} moedas (${r.parts.join(" · ")})`), 800);
     }
     onEnd();
   };
