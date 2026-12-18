@@ -22,7 +22,7 @@ import { cleanDecor, defaultDecor, ownerKey, type DeskDecor } from "./decor";
 import { Npcs } from "./npc";
 import {
   applyLayout, emptyLayout, layoutFits, layoutItem, loadLayout, saveLayout, LAYOUT_ITEMS, type LayoutState,
-  BOARDS, COLS, DESKS, EXTRA_SLOTS, SEATS, activateExtraDesk, extraDeskIds, FURNITURE, HUG_DURATION, MURALS, ROWS, SCREENS, SPAWN, SPEED, TILE, audibility, clearSegment, findPath, isBlocked, isNear, seatAt, seatApproaches, zoneAt, zoneById,
+  BOARDS, COLS, DESKS, EXTRA_SLOTS, SEATS, activateExtraDesk, extraDeskIds, FURNITURE, HUG_DURATION, MURALS, ROWS, SCREENS, SPAWN, SPEED, TILE, ZONES, audibility, clearSegment, findPath, isBlocked, isNear, seatAt, seatApproaches, zoneAt, zoneById,
   zoneOfTile, type Furn, type Seat, type Zone,
 } from "./world";
 
@@ -1801,7 +1801,19 @@ export class OfficeEngine {
   }
 
   // ================================================================ posição salva
+  /** Ao entrar, cada pessoa aparece dentro da sala da própria equipe (se tiver uma aberta). */
+  private teamSpawn(): Point | null {
+    const z = ZONES.find(k => k.team === this.me.team && this.canEnter(k));
+    if (!z || !z.door) return null;
+    for (let i = 0; i < 80; i++) {
+      const q = { x: (z.x0 + 0.5 + Math.random() * (z.x1 - z.x0)) * TILE, y: (z.y0 + 0.5 + Math.random() * (z.y1 - z.y0)) * TILE };
+      if (zoneAt(q).id === z.id && !isBlocked(q.x, q.y) && clearSegment(z.door.inside, q)) return q;
+    }
+    return { ...z.door.inside };
+  }
   private savedPosition(): Point {
+    const t = this.teamSpawn();
+    if (t) return t;
     const p = load<Point | null>(POS_KEY, null);
     if (p && Number.isFinite(p.x) && !isBlocked(p.x, p.y) && this.canEnter(zoneAt(p))) return p;
     for (let i = 0; i < 30; i++) {
