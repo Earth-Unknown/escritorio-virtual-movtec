@@ -1,3 +1,4 @@
+import { dirt } from "./dirt";
 import { block, COS, FLOOR_PITCH, projected, SIN } from "./officeProjection";
 import { sprite } from "./pixelSprites";
 import { shade } from "./look";
@@ -284,6 +285,18 @@ export function solidFurniture(ctx:Ctx,f:Furn,w:number,d:number,executive:boolea
     block(ctx,-3.5,-1.8,7,3.6,3.4,.5,...finish("#b98a55"));
     return;
   }
+  if(f.kind==="bin") {
+    const full=dirt[f.id==="bin-copa"?"copa":"banheiro"];
+    block(ctx,-6,-6,12,12,0,15,...finish("#6b7280"));
+    block(ctx,-5,-5,10,10,15,1,...finish("#4b5563"));
+    if(full) {
+      block(ctx,-4.5,-4,5,5,15,6,...finish("#e5dccb"));
+      block(ctx,-.5,-1,5,5,15,9,...finish("#b8c48a"));
+      block(ctx,-3,0,4,4,15,12,...finish("#d9d2c0"));
+      block(ctx,1,-4,3,3,15,5,...finish("#c9a46a"));
+    }
+    return;
+  }
   if(f.kind==="toilet") {
     // vaso: caixa acoplada atrás (parede ao norte), bacia e tampa
     const white=finish("#f3f4f6"), shade=finish("#d9dde3"), lid=finish("#e8ebf0");
@@ -293,6 +306,10 @@ export function solidFurniture(ctx:Ctx,f:Furn,w:number,d:number,executive:boolea
     block(ctx,-6,-3.5,12,10,0,10,...white);
     block(ctx,-7,-3,14,11,10,5,...white);
     block(ctx,-5,-1.5,10,8,15,1.5,...lid);
+    if(dirt.banheiro) {
+      block(ctx,-3.5,.5,3,3,16.5,.3,...finish("#8a5a1f")); block(ctx,1,2.5,2.5,2,16.5,.3,...finish("#b88a1c"));
+      block(ctx,-6,3,2,2,10,.3,...finish("#7a5a28")); block(ctx,4,5,2,2,14.8,.3,...finish("#8a5a1f"));
+    }
     return;
   }
   if(f.kind==="sink") {

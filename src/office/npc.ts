@@ -1,5 +1,6 @@
 import { TILE, findPath, isBlocked } from "./world";
 import type { Dir, Look, Point } from "./types";
+import { dirt } from "./dirt";
 
 /**
  * Equipe de limpeza (NPCs). Tudo é calculado pelo relógio, então todo mundo vê os
@@ -7,18 +8,18 @@ import type { Dir, Look, Point } from "./types";
  * e chamadas quando o banheiro/copa ficam sujos.
  */
 type Prop = "mop" | "broom" | "vacuum";
-interface Seg { t0: number; t1: number; a: Point; b: Point; work: boolean }
+interface Seg { t0: number; t1: number; a: Point; b: Point; work: boolean; zone?: "banheiro" | "copa" }
 interface Def {
   id: string; name: string; look: Look; prop: Prop; seed: number; offset: number;
   /** pontos onde para pra limpar (em tiles) */
-  stops: [number, number][];
+  stops: [number, number, ("banheiro" | "copa")?][];
   speech: string[];
   tl?: { segs: Seg[]; total: number };
 }
 
-const WORK_MS = 8000, SPEED_NPC = 95; // px/s
+const WORK_MS = 13000, SPEED_NPC = 95; // px/s
 const FIXED_HOURS = [9, 13, 18];
-const BUCKET = 20 * 60 * 1000, RANDOM_CHANCE = .3;
+const BUCKET = 20 * 60 * 1000, RANDOM_CHANCE = .4;
 const ENTRY_OUT: Point = { x: 67.5 * TILE, y: 13.5 * TILE };
 const ENTRY_IN: Point = { x: 63.5 * TILE, y: 13.5 * TILE };
 
@@ -26,19 +27,20 @@ const base = { accColor: 0, glasses: 0, hat: 0, beard: 0, hairLength: 0, pants: 
 const DEFS: Def[] = [
   { id: "tia", name: "Dona Cida 🧹", prop: "mop", seed: 11, offset: 0,
     look: { ...base, body: "feminine", skin: 3, hair: 3, hairColor: 4, hat: 10, shirt: 5 },
-    stops: [[36.5, 19.5], [39.5, 21.5], [38, 18], [63.5, 9.5], [62.5, 8.5]],
+    stops: [[35.5, 19.5, "copa"], [37.5, 20.5, "copa"], [41, 19.5, "copa"], [37, 24.5, "copa"], [40.5, 24.5, "copa"], [38.5, 18.5, "copa"],
+      [63.5, 9.5, "banheiro"], [62.5, 8.5, "banheiro"], [63.5, 8.2, "banheiro"], [62.5, 10, "banheiro"]],
     speech: ["Cuidado, piso molhado!", "Bom dia, gente!", "Quem deixou café na pia?", "Já, já eu termino aqui!", "Com licença, minha filha!", "Esse banheiro hoje tá demais, hein…"] },
   { id: "tio1", name: "Seu Zé 🧹", prop: "mop", seed: 23, offset: 20000,
     look: { ...base, body: "masculine", skin: 1, hair: 4, hairColor: 0, beard: 2 },
-    stops: [[13.5, 6], [22.5, 6], [35, 7.5]],
+    stops: [[11.5, 4], [15.5, 5], [13.5, 8.5], [21, 4], [24.5, 7], [22.5, 9], [30, 4], [35, 8], [40, 5], [37, 9]],
     speech: ["Com licença, doutor!", "Já já eu saio da sala.", "Hoje o chão tá limpinho!", "Bom dia!"] },
   { id: "tio2", name: "Seu Raimundo 🧹", prop: "broom", seed: 37, offset: 40000,
     look: { ...base, body: "masculine", skin: 4, hair: 5, hairColor: 6 },
-    stops: [[5, 20], [17, 20], [28.5, 20]],
+    stops: [[3, 18], [7, 22], [4, 25], [14, 18], [20, 22], [16, 24], [27, 18], [30, 22], [28, 25]],
     speech: ["Passando a vassoura rapidinho!", "Cuidado com o pé!", "Quem fez essa bagunça?", "Tá quase acabando o expediente…"] },
   { id: "tio3", name: "Seu Antônio 🧹", prop: "vacuum", seed: 53, offset: 60000,
     look: { ...base, body: "masculine", skin: 2, hair: 0, hairColor: 4, glasses: 1, beard: 1 },
-    stops: [[48, 6], [48, 20], [57, 5], [59, 21]],
+    stops: [[46, 3], [50, 6], [47, 9], [46, 18], [50, 22], [47, 24], [56, 4], [58, 8], [56, 6], [56, 18], [61, 22], [58, 24]],
     speech: ["Aspirando aqui, com licença!", "Ô, levanta o pé aí!", "Barulhento, mas rápido!", "Boa tarde, pessoal!"] },
 ];
 
@@ -62,9 +64,9 @@ function build(def: Def) {
     }
   };
   go(ENTRY_IN);
-  for (const [sx, sy] of def.stops) {
+  for (const [sx, sy, zone] of def.stops) {
     go(freeNear({ x: sx * TILE, y: sy * TILE }));
-    segs.push({ t0: t, t1: t + WORK_MS, a: cur, b: cur, work: true });
+    segs.push({ t0: t, t1: t + WORK_MS, a: cur, b: cur, work: true, zone });
     t += WORK_MS;
   }
   go(ENTRY_IN); go(ENTRY_OUT);
@@ -91,9 +93,11 @@ export class Npcs {
   }
   /** Alguém usou o banheiro/a copa: depois de algumas vezes, a tia é chamada. */
   dirty(zone: string, at: number) {
+    if (zone !== "banheiro" && zone !== "copa") return;
     this.dirt[zone] = (this.dirt[zone] ?? 0) + 1;
-    if (this.dirt[zone] >= (zone === "copa" ? 5 : 4)) { this.dirt[zone] = 0; this.call("tia", at + 5000); }
+    if (this.dirt[zone] >= 3 && !dirt[zone]) { dirt[zone] = true; this.call("tia", at + 90000); }
   }
+  private clean(zone: "banheiro" | "copa") { dirt[zone] = false; this.dirt[zone] = 0; }
   say(id: string, perfNow: number) {
     const d = DEFS.find(x => "npc:" + x.id === id);
     if (!d) return;
@@ -117,6 +121,7 @@ export class Npcs {
       if (start === null) continue;
       const t = now - start, seg = def.tl!.segs.find(s => t >= s.t0 && t < s.t1);
       if (!seg) continue;
+      if (seg.work && seg.zone && t - seg.t0 > 5000) this.clean(seg.zone);
       const k = seg.work ? 0 : (t - seg.t0) / (seg.t1 - seg.t0);
       const x = seg.a.x + (seg.b.x - seg.a.x) * k, y = seg.a.y + (seg.b.y - seg.a.y) * k;
       const dx = seg.b.x - seg.a.x, dy = seg.b.y - seg.a.y;

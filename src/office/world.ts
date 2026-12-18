@@ -244,7 +244,7 @@ export const zoneById = (id: string) => ZONES.find((z) => z.id === id);
 export type FurnKind =
   | "desk" | "chair" | "plant" | "bigPlant" | "shelf" | "sofa" | "coffeeTable" | "meetingTable"
   | "counter" | "fridge" | "cafeTable" | "cooler" | "tv" | "whiteboard" | "rug" | "lamp" | "cabinet"
-  | "server" | "beanbag" | "poster" | "pingpong" | "arcade" | "gameTable" | "speaker" | "tape" | "cone" | "onbTable" | "trophy" | "mic" | "piano" | "guitar" | "toilet" | "sink" | "petBed" | "petBowl";
+  | "server" | "beanbag" | "poster" | "pingpong" | "arcade" | "gameTable" | "speaker" | "tape" | "cone" | "onbTable" | "trophy" | "mic" | "piano" | "guitar" | "toilet" | "sink" | "petBed" | "petBowl" | "bin";
 
 export interface Furn {
   kind: FurnKind;
@@ -381,6 +381,7 @@ for (const [tx, ty] of [[35, 22], [39, 22]]) {
 }
 add("plant", 34, 26);
 add("bigPlant", 42, 26);
+add("bin", 42, 20, 1, 1, false, { id: "bin-copa" });
 
 // Sala de Música — sofás de frente pro telão e pufes (só ouvir)
 add("rug", 46, 3.6, 5, 3, false, { color: "disco" }); // pista de dança: tapete de discoteca
@@ -425,6 +426,7 @@ add("toilet",64,7,1,1,true,{facing:"down"});
 add("sink",62,7,1,1,true); add("sink",63,7,1,1,true);
 add("rug",62.3,9,2.4,1.4,false,{color:"#3d8f9c"});
 add("plant",64,10);
+add("bin",62,10,1,1,false,{id:"bin-banheiro"});
 // Cantinho de descanso: pufes e tapete
 add("rug",62,2,3,3,false,{color:"#8a6fa8"});
 add("beanbag",62,1,1,1,true,{color:"#f472b6"}); add("beanbag",64,1,1,1,true,{color:"#22c55e"});

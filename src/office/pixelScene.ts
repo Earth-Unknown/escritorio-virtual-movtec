@@ -7,6 +7,14 @@ import { STATUS_COLORS } from "./look";
 import { makeRoomFloor, makeRoomLight, makeWallFaces, rectangle } from "./pixelRoom";
 import { paintCharacter, prop, sprite } from "./pixelSprites";
 import { paintCleanProp } from "./npc";
+import { dirt } from "./dirt";
+
+// pontos de sujeira no chão (em tiles) e de onde saem as moscas
+const DIRT_SPOTS = {
+  banheiro: [[62.6,9.2],[63.7,8.7],[62.3,8.3],[63.2,10.1],[64,9.4]] as const,
+  copa: [[37,19.6],[36,24.4],[40.6,19],[38.6,24.8],[41,22.3],[35.6,20.6],[39.5,20.2]] as const,
+};
+const FLY_SPOTS = { banheiro: [[62.5,10.4],[64.5,7.5]] as const, copa: [[42.5,20.5],[39.5,22.5],[36,19.8]] as const };
 import { paintDesk } from "./deskSprite";
 import { gardenSprites, paintWateredSoil, paintGarden } from "./garden";
 import { xmasActive, xmasSnow, xmasDrawables } from "./christmas";
@@ -440,6 +448,12 @@ export class OfficeScene {
       ctx.strokeStyle="#ffe4a1";ctx.lineWidth=1.8;
       ctx.strokeRect(selectedBed.x-TILE/2+2,selectedBed.y-TILE/2+2,TILE-4,TILE-4);
     }
+    for (const zone of ["banheiro","copa"] as const) if (dirt[zone]) DIRT_SPOTS[zone].forEach(([sx,sy],i)=>{
+      const x=sx*TILE, y=sy*TILE;
+      ctx.fillStyle=i%2?"#6b4a2499":"#4a3a2a88";
+      ctx.beginPath(); ctx.ellipse(x,y,7+(i%3)*2,3.5+(i%2),0,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle="#3a2c1e88"; ctx.fillRect(x-2+(i%3),y-1,2,1); ctx.fillRect(x+3,y+1+(i%2),1,1);
+    });
     // Exterior sprites are depth-sorted with the furniture and avatars.
     for (const r of rugs) {
       const x = r.x * TILE, y = r.y * TILE, w = r.w * TILE, h = r.h * TILE;
@@ -560,7 +574,18 @@ export class OfficeScene {
       if (vertical < 0 || vertical > height + 2) return 1;
       return .18 + .82 * Math.min(1, Math.max(0, (Math.abs(horizontal)-12)/16));
     };
+    const flies = (["banheiro","copa"] as const).flatMap(zone => !dirt[zone] ? [] : FLY_SPOTS[zone].map(([fx,fy],k)=>({
+      x:fx*TILE, anchor:fy*TILE, order:viewDepth(fx*TILE,fy*TILE)+6, plane:"front" as const,
+      paint:()=>{
+        ctx.fillStyle="#15151a";
+        for(let i=0;i<4;i++){
+          const a=time/(160+i*45)+i*1.9+k, r=7+i*3;
+          ctx.fillRect(fx*TILE+Math.cos(a)*r, fy*TILE-16+Math.sin(a*1.3)*r*.5, 1.6, 1.6);
+        }
+      },
+    })));
     const drawables = [
+      ...flies,
       ...this.doors.update(time,this.avatars,this.canEnter).map(d=>({
         x:d.x,anchor:d.y,plane:d.side?"south":"east",order:viewDepth(d.x,d.y)+.1,
         paint:()=>drawDoor(ctx,d.x,d.y,d.width,d.open),

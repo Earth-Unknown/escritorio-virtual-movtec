@@ -2169,6 +2169,7 @@ export class OfficeEngine {
     this.me.sitting = true;
     this.me.running = false;
     this.me.moving = false;
+    if (s.furniture.kind === "chair" && zoneAt(s).id === "copa") this.markDirty("copa");
     this.sendPos(true);
   }
 
