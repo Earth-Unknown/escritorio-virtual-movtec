@@ -1,6 +1,6 @@
-export const YAW = Math.PI * 24 / 180;
+export const YAW = Math.PI / 4;
 export const COS = Math.cos(YAW), SIN = Math.sin(YAW);
-export const FLOOR_PITCH = .63;
+export const FLOOR_PITCH = .51;
 export const viewDepth = (x: number, y: number) => SIN*x + COS*y;
 
 export function projected(x: number, y: number, z = 0): [number, number] {

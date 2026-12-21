@@ -25,7 +25,7 @@ import { layoutVersion, BOARDS, FRAMES, DESKS, FURNITURE, HUG_DURATION, MURALS, 
   type DeskInfo, type Furn, type Seat } from "./world";
 
 export type AvatarState = Pick<Avatar, "id" | "x" | "y" | "dir" | "sitting" | "moving" | "look" | "name" |
-  "mood" | "status" | "muted" | "speaking" | "link" | "bubble" | "waveUntil" | "gardening" | "order" | "running" | "ride" | "travel" | "hugUntil" | "hugWith"> & { isMe: boolean; prop?: "mop" | "broom" | "vacuum"; working?: boolean };
+  "mood" | "status" | "muted" | "speaking" | "link" | "bubble" | "danceUntil" | "waveUntil" | "gardening" | "order" | "running" | "ride" | "travel" | "hugUntil" | "hugWith"> & { isMe: boolean; prop?: "mop" | "broom" | "vacuum"; working?: boolean };
 type ScenePick =
   | { kind: "avatar"; id: string }
   | { kind: "screen"; id: string }
@@ -59,7 +59,7 @@ export class OfficeScene {
   private ctx: CanvasRenderingContext2D;
   private floor = makeRoomFloor();
   private walls = makeWallFaces(ZONES, [...SCREENS, ...BOARDS, ...FRAMES]);
-  private light = makeRoomLight();
+  private light = makeRoomLight(this.walls);
   private decors = new Map(DESKS.map(d => [d.id, defaultDecor(d)]));
   private screens = [
     ...SCREENS.map(s => makeScreen(s.id, "screen", s.x * TILE, s.w * TILE, (s.wallRow + 1) * TILE + 1, s.id === "lazer" ? 64 : s.w > 4 ? 43 : 32)),
@@ -114,7 +114,7 @@ export class OfficeScene {
     // A câmera acompanha os pés do avatar no plano do escritório.
     this.floorScale = this.topDown?1:FLOOR_PITCH;
     const fit = this.topDown ? Math.min(this.width/(WORLD_W+40),this.height/(WORLD_H+40)) : Math.min(this.width / (WORLD_W*COS + WORLD_H*SIN + 40), this.height / ((WORLD_W*SIN + WORLD_H*COS)*FLOOR_PITCH + 145));
-    const roomScale = Math.min(this.width / 345, this.height / 395, 2);
+    const roomScale = Math.min(this.width / 530, this.height / 475, 1.65);
     const zone = zoneOfTile(Math.floor(target.x / TILE), Math.floor(target.y / TILE)).id;
     const framing = ["jardim","jardim-sul","pomar","trilha"].includes(zone) ? .80 : 1;
     this.outdoorFraming += (framing-this.outdoorFraming) * (this.first || snap ? 1 : .10);
@@ -438,7 +438,7 @@ export class OfficeScene {
     const ctx = this.ctx;
     const origin = this.project({ x: 0, y: 0 });
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    rectangle(ctx, "#18232f", 0, 0, this.canvas.width, this.canvas.height);
+    rectangle(ctx, "#262d3d", 0, 0, this.canvas.width, this.canvas.height);
     const zoom = this.scale * this.density;
     const ox = Math.round(origin.x * this.density);
     const oy = Math.round(origin.y * this.density);
@@ -600,14 +600,14 @@ export class OfficeScene {
         }
         s.paint(ctx);ctx.restore();
       }})),
-      ...this.walls.map(({ x, bottom, art, side, elevation }) => ({
+      ...this.walls.map(({ x, bottom, art, side, elevation, glass }) => ({
         x, anchor:bottom, order:viewDepth(x,bottom), plane:"front",
         paint: () => {
           ctx.save();
           ctx.globalAlpha = wallOpacity(x,bottom,TILE,art.height+elevation,side);
           ctx.translate(x,bottom-elevation);
-          block(ctx,side ? -6 : 0,side ? 0 : -6,side ? 6 : TILE,side ? TILE : 6,
-            0,art.height,"#ded9d2","#b9b3ac","#99938e");
+          if (!glass) block(ctx,side ? -6 : 0,side ? 0 : -6,side ? 6 : TILE,side ? TILE : 6,
+            0,art.height,"#ab704e","#794537","#60382f");
           ctx.transform(side ? -SIN : COS,(side ? COS : SIN)*FLOOR_PITCH,0,1,0,0);
           ctx.drawImage(art,0,-art.height);
           ctx.restore();
@@ -662,7 +662,7 @@ export class OfficeScene {
           ctx.fill();
         }
         const seat = seated.get(a.id);
-        const pose = a.sitting ? "sit" : (a.hugUntil ?? 0) > time ? "hug" : a.waveUntil > time ? "wave" : "stand";
+        const pose = a.sitting ? "sit" : (a.hugUntil ?? 0) > time ? "hug" : a.waveUntil > time ? "wave" : (a.danceUntil ?? 0) > time ? "dance" : "stand";
         const p = positions.get(a.id)!;
         ctx.save();
         const transition = this.seatTransitions.get(a.id);
@@ -743,7 +743,7 @@ export class OfficeScene {
     paintGarden(ctx,time);
     for(const a of this.avatars){ctx.fillStyle=a.isMe?"#d8e7bd":"#eee5d1";ctx.beginPath();ctx.arc(a.x,a.y,11,0,Math.PI*2);ctx.fill();ctx.strokeStyle=STATUS_COLORS[a.status];ctx.lineWidth=2;ctx.stroke();
       if(a.ride && !a.sitting)paintRide(ctx,a.ride,a.dir,a.x,a.y+7,.56,a.travel??0);
-      paintCharacter(ctx,a.look,a.name,a.dir,a.moving && !a.ride,a.sitting?"sit":(a.hugUntil??0)>time?"hug":a.waveUntil>time?"wave":"stand",time,a.x,a.y+(a.ride?5:7),.56,a.order,a.running,a.travel,false,a.gardening);
+      paintCharacter(ctx,a.look,a.name,a.dir,a.moving && !a.ride,a.sitting?"sit":(a.hugUntil??0)>time?"hug":a.waveUntil>time?"wave":(a.danceUntil??0)>time?"dance":"stand",time,a.x,a.y+(a.ride?5:7),.56,a.order,a.running,a.travel,false,a.gardening);
     }
     for(const {element,point,space} of this.labels){const p=this.project(point);element.hidden=space&&(this.overview||this.scale<.85);element.style.transform=`translate(${p.x}px,${p.y}px) translate(-50%,-50%)`;}
     const ids=new Set(this.avatars.map(a=>a.id));for(const [id,el] of this.avatarLabels)if(!ids.has(id)){el.remove();this.avatarLabels.delete(id);}

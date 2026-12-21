@@ -11,7 +11,7 @@ import { CAFE_DURATION, cafeItem, playCafeSound, type CafeItem } from "./cafe";
 import { playPianoNote } from "./piano";
 import { OfficeScene, type AvatarState } from "./pixelScene";
 import { normalizeLook } from "./look";
-import { gardenBedAt, nextGardenBed, gardenAction, gardenState, mergeGarden, type GardenAction, type Seed } from "./garden";
+import { landscapeTool, landscapeAction, type FarmTool, gardenBedAt, nextGardenBed, gardenAction, gardenState, mergeGarden, type GardenAction, type Seed } from "./garden";
 import type {
   Avatar, OfficeInteraction, AvatarClick, BoardState, ChatGroup, ChatMessage, ChatPayload, ChatScope, DailyConfig, RoomLights, Dir, KnockPayload,
   KnockPrompt, KnockReplyPayload, MediaSession, MuralItem, MuralState, MusicState, OfficeUiState, QueueItem, PersonInfo, Point, PosPayload,
@@ -35,6 +35,7 @@ const SPEAKING_LEVEL = 0.04;
 const SEND_EVERY_MS = 120;
 const VOICE_TICK_MS = 150;
 const BUBBLE_MS = 6000;
+const DANCE_MS = 8000;
 const WAVE_MS = 3500;
 const ZOOM_MIN = 0.5, ZOOM_MAX = 2.5;
 const POS_KEY = "movtec-pos";
@@ -173,11 +174,11 @@ export class OfficeEngine {
   private path: Point[] = [];
   /** assento escolhido: senta quando chegar perto */
   private selectedBed?:Point;
-  private gardenTool?: {action:GardenAction; seed:Seed; report:(message:string)=>void};
-  equipGardenTool(action:GardenAction | undefined, seed:Seed, report:(message:string)=>void) {
+  private gardenTool?: {action:FarmTool; seed:Seed; report:(message:string)=>void};
+  equipGardenTool(action:FarmTool | undefined, seed:Seed, report:(message:string)=>void) {
     this.gardenTool = action ? {action,seed,report} : undefined;
   }
-  private pendingGarden?:{action:GardenAction;seed:Seed;target:Point;report:(message:string)=>void};
+  private pendingGarden?:{action:FarmTool;seed:Seed;target:Point;report:(message:string)=>void};
   private pendingSeat: { seat: Seat; approach: Point } | null = null;
   private hugOffers = new Map<string, HugInvite & { expires: number }>();
   /** onde estava antes de sentar (pra levantar pro lado, ex.: sofá) */
@@ -663,7 +664,20 @@ export class OfficeEngine {
     this.notify({ id: officeId(), kind: "info", fromId: id, title: `Você cutucou ${this.others.get(id)?.name ?? "a pessoa"} 👉` });
   }
 
+  dance() {
+    if (this.me.sitting || this.me.moving || this.me.ride) {
+      this.notify({ id: officeId(), kind: "info", fromId: this.myId, title: "Fique de pé e pare de andar para dançar." });
+      return;
+    }
+    const now = performance.now();
+    const active = (this.me.danceUntil ?? 0) <= now;
+    this.me.danceUntil = active ? now + DANCE_MS : 0;
+    this.me.waveUntil = 0;
+    this.broadcast("dance", { from: this.myId, active });
+  }
+
   wave(id = "") {
+    this.me.danceUntil = 0;
     const payload: WavePayload = { from: this.myId, to: id };
     this.broadcast("wave", payload);
     this.me.waveUntil = performance.now() + WAVE_MS;
@@ -1612,10 +1626,18 @@ export class OfficeEngine {
       try { navigator.vibrate?.([200, 100, 200]); } catch { /* sem vibração */ }
     });
 
+    on("dance", payload => {
+      const d = payload as { from: string; active: boolean };
+      const from = this.others.get(d?.from);
+      if (!from) return;
+      from.danceUntil = d.active === true ? performance.now() + DANCE_MS : 0;
+      from.waveUntil = 0;
+    });
+
     on("wave", (payload) => {
       const w = payload as WavePayload;
       const from = this.others.get(w.from);
-      if (from) from.waveUntil = performance.now() + WAVE_MS;
+      if (from) { from.danceUntil = 0; from.waveUntil = performance.now() + WAVE_MS; }
       if (w.to === this.myId && from) {
         this.notify({ id: officeId(), kind: "wave", fromId: w.from, title: `${from.name} acenou pra você 👋` });
       }
@@ -2186,6 +2208,9 @@ export class OfficeEngine {
     if (pick.kind === "floor" && this.nearFurniture("pingpong") && this.pointOnFurniture(pick, "pingpong")) { this.interact(); return; }
     this.camFree = null;
     this.selectedBed=pick.kind==="floor" ? gardenBedAt(pick) : undefined;
+    if(pick.kind==="floor" && this.gardenTool && landscapeTool(this.gardenTool.action)){
+      this.selectedBed={x:(Math.floor(pick.x/TILE)+.5)*TILE,y:(Math.floor(pick.y/TILE)+.5)*TILE};
+    }
     if (this.selectedBed && this.gardenTool) {
       const {action,seed,report} = this.gardenTool;
       this.garden(action,seed,report);
@@ -2301,21 +2326,23 @@ export class OfficeEngine {
     this.sendPos(true);
   }
 
-  private tendGarden(action:GardenAction,seed:Seed,target:Point){
-    const result=gardenAction(this.me,action,seed,target);
+  private tendGarden(action:FarmTool,seed:Seed,target:Point){
+    const result=landscapeTool(action)?landscapeAction(this.me,action,target):gardenAction(this.me,action,seed,target);
     if(result.changed){
       this.me.ride=undefined;
-      this.me.gardening={action,started:performance.now()};
-      this.broadcast("garden-gesture",{id:this.myId,action});
+      const gesture=landscapeTool(action)?"plantar":action;
+      this.me.gardening={action:gesture,started:performance.now()};
+      this.broadcast("garden-gesture",{id:this.myId,action:gesture});
       this.broadcast("garden-sync",gardenState());
     }
     return result.message;
   }
 
-  garden(action:GardenAction,seed:Seed,report:(message:string)=>void){
+  garden(action:FarmTool,seed:Seed,report:(message:string)=>void){
     this.pendingGarden=undefined;
-    const target=this.selectedBed??nextGardenBed(this.me,action);
+    const target=this.selectedBed??(landscapeTool(action)?undefined:nextGardenBed(this.me,action));
     if(!target){
+      if(landscapeTool(action)){report("Escolha um espaço no gramado.");return;}
       const local=gardenAction(this.me,action,seed);
       report(local.message.startsWith("Crescendo") ? local.message :
         action==="regar"?"Nenhuma muda precisa de água.":action==="colher"?"Ainda não há plantas maduras.":"Os canteiros estão ocupados.");
@@ -2370,7 +2397,7 @@ export class OfficeEngine {
     const push = (a: Avatar, isMe: boolean) =>
       list.push({
         id: a.id, x: a.x, y: a.y, dir: a.dir, sitting: a.sitting, moving: a.moving, running: a.running, ride:a.ride, travel: a.travel, hugUntil: a.hugUntil, hugWith: a.hugWith, look: a.look, name: a.name,
-        status: a.status, mood: a.mood, muted: a.muted, speaking: a.speaking, link: a.link ?? 0, bubble: a.bubble, waveUntil: a.waveUntil, gardening:a.gardening, order: a.order, isMe,
+        status: a.status, mood: a.mood, muted: a.muted, speaking: a.speaking, link: a.link ?? 0, bubble: a.bubble, waveUntil: a.waveUntil, danceUntil: a.danceUntil, gardening:a.gardening, order: a.order, isMe,
       });
     push(this.me, true);
     const seen = new Set<string>([this.myUid]);
@@ -2451,6 +2478,7 @@ export class OfficeEngine {
     }
     const mdx = me.x - before.x, mdy = me.y - before.y;
     const distance = Math.hypot(mdx, mdy);
+    if (me.sitting || me.ride || distance > .01) me.danceUntil = 0;
     me.moving = !me.sitting && distance > .01;
     me.running = me.moving && sprint;
     me.travel = me.moving ? (me.travel ?? 0) + distance : 0;
@@ -2461,6 +2489,7 @@ export class OfficeEngine {
       if (!o.hasPos) continue;
       const dx = o.tx - o.x, dy = o.ty - o.y;
       o.moving = !o.sitting && Math.abs(dx) + Math.abs(dy) > 1;
+      if (o.moving || o.sitting || o.ride) o.danceUntil = 0;
       o.travel = o.moving ? (o.travel ?? 0) + Math.hypot(dx, dy) * ease : 0;
       const next={x:o.x+dx*ease,y:o.y+dy*ease};
       if (o.sitting || !clearSegment(o,next)) { o.x=o.tx; o.y=o.ty; }

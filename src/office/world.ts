@@ -15,7 +15,8 @@ export const OUTDOOR_TREES = [
  [93,27],[70,4],[87,9],[70,26],[88,28],[85,15],[72,10],
 ].map(([x,y])=>({x,y}));
 export const OUTDOOR_BENCHES = [[8,32],[30,30],[51,36],[85,35],[77,10],[80,22],[92,5],[99,6]].map(([x,y])=>({x,y}));
-export const GARDEN_LANTERNS = [[9,32],[24,32],[42,32],[57,32],[81,32],[69,11],[88,15],[73,30],[64,30],[92,11],[99,15],[95,28]];
+export const GARDEN_LANTERNS = [[9,32],[24,32],[42,32],[57,32],[81,32],[69,11],[88,15],[73,30],[64,30],[92,15],[99,15],[95,28]];
+export const FARM_RAILS = [93,94,95,97,98,99]; // North edge, one tile open at the centre.
 export const GARDEN_TRELLISES = [[79,2],[85,6],[96,20],[56,30]];
 export const WORLD_W = COLS * TILE;
 export const WORLD_H = ROWS * TILE;
@@ -121,6 +122,9 @@ fill(91,12,100,14,"gardenPath");fill(90,3,91,31,"gardenPath");
 fill(93,8,99,10,"soil");fill(93,16,100,19,"soil");fill(94,23,99,26,"soil");
 fill(91,29,100,30,"gardenPath");fill(1,37,100,37,"gardenPath");
 fill(92,6,99,7,"deck");
+// Stone access through the demonstration field uses the unplanted verge.
+fill(92,8,92,11,"gardenPath");
+fill(93,11,99,11,"gardenPath");
 // Small paved clearing surrounding the original fountain and connecting to the main path.
 for(let y=8;y<=12;y++)for(let x=80;x<=86;x++)if(Math.hypot(x+.5-83.5,y+.5-10.5)<3.3)FLOOR[y][x]="gardenPath";
 
@@ -389,8 +393,8 @@ add("rug", 46, 3.6, 5, 3, false, { color: "disco" }); // pista de dança: tapete
 add("piano", 44, 2, 2, 1, true);
 add("chair", 44.5, 3.4, 1, 1, false, { facing: "up", seatStyle: "cafe", id: "piano-stool" }); // banquinho do piano: sentou, aparecem as teclas
 add("guitar", 51, 3, 1, 1, true);
-add("sofa", 45, 7, 3, 1, true, { color: "#7b4a2e", facing: "up" }); // sofás de couro
-add("sofa", 49, 7, 3, 1, true, { color: "#7b4a2e", facing: "up" });
+add("sofa", 45, 7, 3, 1, true, { color: "#b83e4d", facing: "up" }); // sofás de couro
+add("sofa", 49, 7, 3, 1, true, { color: "#b83e4d", facing: "up" });
 add("beanbag", 51, 4, 1, 1, true, { color: "#ec4899" });
 add("beanbag", 44, 6, 1, 1, true, { color: "#3b82f6" });
 add("beanbag", 52, 7, 1, 1, true, { color: "#facc15" });
@@ -421,7 +425,7 @@ add("chair", 51, 24, 1, 1, false, { facing: "left", seatStyle: "conference" });
 // Nova sala SDR: três estações fixas.
 desk(55,3,"#3b82f6","headset"); desk(58,3,"#14b8a6","headset"); desk(58,6,"#f59e0b","laptop");
 add("shelf",54,6,1,2,true,{facing:"right"});
-add("sofa",55,9,3,1,true,{color:"#a69b86",facing:"up"}); add("plant",54,10); add("plant",60,10);
+add("sofa",55,9,3,1,true,{color:"#835072",facing:"up"}); add("plant",54,10); add("plant",60,10);
 // Banheiro: vaso (dá pra sentar), duas pias com espelho, tapete e plantinha
 add("toilet",64,7,1,1,true,{facing:"down"});
 add("sink",62,7,1,1,true); add("sink",63,7,1,1,true);
@@ -553,6 +557,7 @@ export function isBlocked(x: number, y: number, allowed?: TileFilter, ignore?: F
   for (let ty=y0; ty<=y1; ty++) for (let tx=x0; tx<=x1; tx++) {
     if (tx<0 || tx>=COLS || ty<0 || ty>=ROWS || FLOOR[ty][tx]==="wall" || (allowed && !allowed(tx,ty))) return true;
   }
+  if (Math.abs(y-8*TILE)<ry+2 && FARM_RAILS.some(tx=>x>tx*TILE-r && x<(tx+1)*TILE+r)) return true;
   if (Math.hypot((x-LOTUS_POND.x*TILE)/(LOTUS_POND.rx*TILE+r),(y-LOTUS_POND.y*TILE)/(LOTUS_POND.ry*TILE+ry)) < 1) return true;
   if(Math.hypot(x-FOUNTAIN.x*TILE,y-FOUNTAIN.y*TILE)<FOUNTAIN.r*TILE+r)return true;
   for(const t of OUTDOOR_TREES)if(Math.abs(x-(t.x+.5)*TILE)<r+6&&Math.abs(y-(t.y+.5)*TILE)<ry+6)return true;

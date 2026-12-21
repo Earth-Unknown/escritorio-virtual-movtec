@@ -166,7 +166,7 @@ function pool(ctx: Ctx, w:number, d:number) {
 function table(ctx: Ctx, f:Furn,w:number,d:number,executive:boolean) {
   const pong=f.kind==="pingpong", meeting=f.kind==="meetingTable", coffee=f.kind==="coffeeTable"||f.kind==="gameTable", onb=f.kind==="onbTable";
   const h=coffee ? 16 : 27;
-  const wood=executive ? "#a07050" : "#be936d";
+  const wood=executive ? "#a07050" : "#bc7950";
   const top=finish(pong ? "#388880" : wood);
   const hw=w/2-2, hd=d/2-2;
   for(const y of [-hd+3,hd-5]) for(const x of [-hw+5,hw-8])
@@ -369,7 +369,7 @@ export function solidFurniture(ctx:Ctx,f:Furn,w:number,d:number,executive:boolea
     return;
   }
   if(f.kind==="sofa") {
-    const hw=w/2-2, hd=d/2-2, cloth=finish(f.color || "#aa7361");
+    const hw=w/2-2, hd=d/2-2, cloth=finish(f.color || "#b43f48");
     const back=()=>block(ctx,-hw,f.facing==="up"?hd-4:-hd,hw*2,5,9,17,...cloth);
     if (backOnly) { back(); return; }
     block(ctx,-hw+3,-hd+3,2*hw-6,2*hd-6,0,4,...finish("#56473d"));

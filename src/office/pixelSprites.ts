@@ -5,10 +5,11 @@ import { avatarFit, type AvatarFrame } from "./avatarFit";
 import { paintTop } from "./wardrobeLayers";
 import { paintAccessories } from "./pixelAccessories";
 import { paintLayeredHair } from "./layeredHair";
-import { paintSDR } from "./sdrSprites";
+import { drawVerticalStep, paintSDR } from "./sdrSprites";
 import { drawLayer, FACES, paintHeadGear, uncoverFace, type Face } from "./headLayers";
 import type { Dir, Look } from "./types";
 
+const actionSheets: Partial<Record<number, string>> = { 16: "perola-hd", 17: "liandra-hd" };
 const files = import.meta.glob("../assets/pixel/*.png", { eager: true, import: "default", query: "?url&no-inline" });
 const urls = new Map(Object.entries(files).map(([path, url]) => [path.split("/").pop()!.slice(0, -4), url as string]));
 const images = new Map<string, HTMLImageElement>();
@@ -187,7 +188,8 @@ function hairSheet(image: HTMLImageElement, color: string) {
 }
 
 export function avatarLayerIds(look: Look, detailed = false) {
-  if(look.model===16)return ["perola-hd"];
+  const actionSheet = actionSheets[look.model ?? 0];
+  if (actionSheet) return [actionSheet];
   if(look.model===15)return ["vitoria-256"];
   if(look.model===13)return ["brenno-256"];
   const body = avatarSprite(look);
@@ -302,10 +304,41 @@ function paintChibi(ctx: CanvasRenderingContext2D, body: string, dir: Dir, movin
 }
 
 export function paintCharacter(ctx: CanvasRenderingContext2D, look: Look, name: string, dir: Dir, moving: boolean,
-  pose: "stand" | "sit" | "wave" | "hug", time: number, x: number, y: number, scale = 1, order?: CafeOrder,
+  pose: "stand" | "sit" | "wave" | "hug" | "dance", time: number, x: number, y: number, scale = 1, order?: CafeOrder,
   running = false, travel?: number, detailed = false, gardening?: import("./types").Avatar["gardening"]) {
-  if (look.model === 16) {
-    const atlas = sprite("perola-hd");
+  if (pose === "dance") {
+    const dance = look.model && sprite(`dance-${look.model}-hd`);
+    const beat = Math.floor(time / 145) % 8;
+    if (dance) {
+      const step = [0,1,2,1,0,3,2,3][beat];
+      ctx.save();
+      ctx.translate(Math.round(x), Math.round(y));
+      ctx.scale(beat === 6 ? -scale : scale, scale);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(dance, step*256, 0, 256, 256, -30.4, -60.8, 60.8, 60.8);
+      ctx.restore();
+      return;
+    }
+    dir = "down";
+    pose = beat % 2 ? "wave" : "stand";
+    y -= beat % 2 * 2 * scale;
+  }
+  if (pose === "sit" && (look.model === 13 || look.model === 15)) {
+    const seats = sprite("duo-seats-hd");
+    if (seats) {
+      const col = dir === "down" ? 0 : dir === "up" ? 1 : 2;
+      ctx.save();
+      ctx.translate(Math.round(x), Math.round(y));
+      ctx.scale(dir === "left" ? -scale : scale, scale);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(seats, col*256, look.model === 13 ? 256 : 0, 256, 256, -30.4, -60.8, 60.8, 60.8);
+      ctx.restore();
+      return;
+    }
+  }
+  const actionSheet = actionSheets[look.model ?? 0];
+  if (actionSheet) {
+    const atlas = sprite(actionSheet);
     if (!atlas) return;
     const direction = {down:0, up:1, left:2, right:3}[dir];
     const phase = Math.floor((travel ?? time/8)/11) % 4;
@@ -326,7 +359,11 @@ export function paintCharacter(ctx: CanvasRenderingContext2D, look: Look, name: 
     ctx.translate(Math.round(x),Math.round(y));
     ctx.scale(mirror ? -scale : scale,scale);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(atlas,frame%4*256,Math.floor(frame/4)*256,256,256,-30.4,-60.8-lift,60.8,60.8);
+    if (moving && frame < 2 && pose === "stand") {
+      drawVerticalStep(ctx, atlas, frame, phase, running);
+    } else {
+      ctx.drawImage(atlas,frame%4*256,Math.floor(frame/4)*256,256,256,-30.4,-60.8-lift,60.8,60.8);
+    }
     if (order && time >= order.started && time-order.started < CAFE_DURATION)
       prop(ctx,cafeSprite(order.item),8,-30,10,10);
     ctx.restore();
