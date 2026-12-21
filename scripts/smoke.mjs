@@ -28,3 +28,22 @@ assert(isBlocked(56.5*TILE,18.5*TILE),"mesa do onboarding é sólida");assert(!i
 const onbSeats=SEATS.filter(s=>zoneAt({x:s.cx,y:s.cy}).id==="onboarding"&&s.furniture.kind==="chair");assert.equal(onbSeats.length,16,"16 cadeiras nas 4 mesas");
 const onbPath=findPath(SPAWN,world.zoneById("onboarding").door.inside);assert(onbPath.length>0,"caminho até a sala de onboarding");
 console.log("Smoke tests: chess, map, collisions, routes, seats and onboarding room passed.");
+
+const {spotifyLink}=await moduleFrom("src/office/spotify.ts");
+for (const link of ["https://open.spotify.com/intl-pt/playlist/abc?si=123","https://open.spotify.com/track/123"]) {
+  assert.equal(spotifyLink(link),link);
+  assert.equal(spotifyLink(link,true),undefined);
+}
+for (const link of ["https://spotify.link/abc","https://open.spotify.com/socialsession/abc?si=123"]) {
+  assert.equal(spotifyLink(link,true),link);
+  assert.equal(spotifyLink(link),undefined);
+}
+for (const link of ["javascript:alert(1)","https://spotify.link.example.com/a","https://evil@spotify.link/a","http://spotify.link/a"]) {
+  assert.equal(spotifyLink(link,true),undefined);
+}
+const {AVATAR_MODELS}=await moduleFrom("src/office/avatarModels.ts");
+for(let i=1;i<AVATAR_MODELS.length;i++){
+  const data=await readFile(new URL(`../src/assets/pixel/dance-${i}-hd.png`,import.meta.url));
+  assert.deepEqual([data.readUInt32BE(16),data.readUInt32BE(20)],[1024,256],AVATAR_MODELS[i]);
+}
+console.log("Spotify links and dance atlases passed.");

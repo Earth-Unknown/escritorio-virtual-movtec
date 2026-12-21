@@ -38,6 +38,30 @@ export function paintSDR(ctx:CanvasRenderingContext2D,dir:Dir,moving:boolean,pos
    ctx.drawImage(atlas,sx,160,256,56,-16,0,32,2);
    ctx.restore();
    ctx.drawImage(atlas,sx,216,256,40,-16+bend,-5,32,5);
- }else ctx.drawImage(atlas,frame*256,0,256,256,-16,-32-bob,32,32);
+ } else if (moving && frame < 2) {
+   ctx.scale(1/1.9,1/1.9);
+   drawVerticalStep(ctx, atlas, frame, phase, running);
+ } else {
+   if(frame===7){
+     // Exclude corner debris outside the outstretched arms.
+     ctx.beginPath();ctx.rect(-10,-32,20,32);ctx.rect(-16,-24,32,13);ctx.clip();
+   }
+   ctx.drawImage(atlas,frame*256,0,256,256,-16,-32-bob,32,32);
+ }
  ctx.restore();
+}
+
+// Front/back sheets have no stride cells. Keep one foot planted per step.
+export function drawVerticalStep(ctx:CanvasRenderingContext2D, atlas:HTMLImageElement,
+  frame:number, phase:number, running:boolean) {
+  const k = 60.8/256;
+  const rise = phase%2 ? (running ? 5 : 2) : 0;
+  ctx.save();
+  ctx.scale(k,k);
+  ctx.drawImage(atlas,frame*256,0,256,184,-128,-256-rise,256,184);
+  for (let leg=0;leg<2;leg++) {
+    const lift = phase===leg*2 ? (running ? 18 : 10) : 0;
+    ctx.drawImage(atlas,frame*256+leg*128,184,128,72,leg*128-128,-72-rise,128,72+rise-lift);
+  }
+  ctx.restore();
 }

@@ -27,10 +27,11 @@ export function Login({ onEnter, inicial }: { onEnter: (s: MediaSession) => void
   const [profile, setProfile] = useState<Profile>(() => ({ ...savedProfile(), ...inicial }));
   const [entering, setEntering] = useState(false);
   const name = profile.name.trim();
+  const ready = !!profile.look.model;
 
   // Microfone e áudio precisam ser liberados dentro do clique (regra dos navegadores).
   function enter() {
-    if (!name || !profile.look.body) return;
+    if (!name || !ready) return;
     setEntering(true);
     const final = { ...profile, name };
     saveProfile(final);
@@ -50,7 +51,7 @@ export function Login({ onEnter, inicial }: { onEnter: (s: MediaSession) => void
         <h2>Escritório <span className="accent">Movtec</span></h2>
 
         <AvatarEditor profile={profile} onChange={setProfile} />
-        <button className="primary enter" disabled={!name || !profile.look.body || entering} onClick={enter}>
+        <button className="primary enter" disabled={!name || !ready || entering} onClick={enter}>
           {entering ? "Entrando…" : "Entrar no escritório"}
         </button>
         <div className="small">Você entra com o microfone desligado. Para conversar, ative-o no escritório.</div>

@@ -4,10 +4,10 @@ const colors: Record<Floor, [string,string,string]> = {
   deck:["#b39878","#907459","#d1b391"],
   grass:["#78944f","#4e703d","#a4b96a"],gardenPath:["#c8a77b","#ae895e","#e5c797"],
   asphalt:["#505863","#454d58","#69717a"],sidewalk:["#c3c4ba","#a5a99f","#dedfd5"],soil:["#9b7758","#795a40","#bd9470"],
-  wood:["#c6af91","#b7a083","#d7c1a6"],darkWood:["#aa907a","#987e68","#bda48d"],
-  carpet:["#a0a7ac","#939ba1","#b0b7bb"],carpetBlue:["#879ca8","#7d919f","#98aab3"],
-  carpetGreen:["#9ba99a","#8d9d8c","#acb9a9"],purple:["#a29fae","#9492a1","#b1aebd"],
-  meeting:["#a4b0ad","#939e9d","#b8c2bd"],tile:["#d4d8d2","#b8c2bf","#e4e7e0"],wall:["#5a666e","#414b53","#7a848b"],
+  wood:["#be8058","#995e46","#d99b69"],darkWood:["#a46950","#854b40","#c38463"],
+  carpet:["#d49868","#ac7050","#edb77e"],carpetBlue:["#c78b63","#a6674c","#e6a976"],
+  carpetGreen:["#cc9062","#ab6e4c","#edb680"],purple:["#bf805d","#995942","#e6a46e"],
+  meeting:["#b77d5c","#965b46","#d6986a"],tile:["#dbab7a","#b58060","#f7cd96"],wall:["#5a666e","#414b53","#7a848b"],
 };
 
 export function rectangle(ctx: CanvasRenderingContext2D, fill: string, x: number, y: number, w: number, h: number) {
@@ -99,15 +99,19 @@ export function makeRoomFloor() {
       for(let i=0;i<13;i++){const a=roll(29),b=roll(28);fill(i%3?dark:light,a,b,1+roll(2),1+roll(3));if(i%5===0)fill(light,a+1,b-1,1,3);}
       if(roll(5)===0){const a=4+roll(20),b=6+roll(20);fill("#3e673e",a,b-2,1,5);fill("#d9c6a0",a-1,b-3,3,2);fill(roll(2)?"#f1b9bd":"#f2d88b",a,b-4,2,3);}
       if(tx>66&&roll(4)===0){for(let i=0;i<4;i++){const a=roll(27),b=roll(27);fill("#527a43",a,b,2,4);fill("#a5ba68",a+1,b-1,1,3);}}
-    } else if (kind === "wood" || kind === "darkWood") {
+    } else if (kind !== "tile") {
       for (let row = 0; row < TILE; row += 8) {
+        const grain = (Math.floor((x+((y+row)/8%3)*25)/76)*7+(y+row)/8*3)%5;
+        fill(["#ffca8214","#7b392019","#fff0bd13","#7929280b","#ffffff04"][grain],0,row,TILE,8);
         fill(dark, 0, row, TILE, 1);
+        fill(light+"99",0,row+1,TILE,1);
+        fill("#76332129",roll(12),row+4,5+roll(14),1);
         const plank = 76;
         const seam = (plank - (x + ((y+row)/8 % 3)*25) % plank) % plank;
         if (seam < TILE) fill(dark, seam, row, 1, 8);
         if (roll(4) === 0) fill(light, 3 + roll(10), row+2, 6+roll(13), 1);
       }
-    } else if (kind === "tile" || kind === "meeting") {
+    } else if (kind === "tile") {
       fill(dark, 0, 0, TILE, 1);
       fill(dark, 0, 0, 1, TILE);
       fill(light, 2, 2, TILE - 3, 1);
@@ -127,7 +131,7 @@ export function makeRoomFloor() {
 }
 
 /** Fachos em coordenadas do piso, sob móveis e pessoas. */
-export function makeRoomLight() {
+export function makeRoomLight(walls: ReturnType<typeof makeWallFaces>) {
   const layer = document.createElement("canvas");
   layer.width = WORLD_W;
   layer.height = WORLD_H;
@@ -169,35 +173,86 @@ export function makeRoomLight() {
     }
     ctx.restore();
   }
+  // Luz indireta no piso, calculada uma vez junto com as paredes.
+  for (const wall of walls) {
+    if (!wall.lamp) continue;
+    const x = wall.x + (wall.side ? 7 : TILE/2);
+    const y = wall.bottom + (wall.side ? TILE/2 : 7);
+    const pool=ctx.createRadialGradient(x,y,0,x,y,58);
+    pool.addColorStop(0,"#ffe18aa6");
+    pool.addColorStop(.48,"#ffb44b50");
+    pool.addColorStop(1,"#ff993300");
+    ctx.fillStyle=pool;
+    ctx.fillRect(x-58,y-58,116,116);
+  }
   return layer;
 }
 
 /** Faces verticais das divisórias, recortadas nas entradas e ordenadas com os móveis. */
 export function makeWallFaces(zones: Zone[], fixtures: {wallRow: number; x: number; w: number}[]) {
-  const faces: { x: number; bottom: number; art: HTMLCanvasElement; side: boolean; elevation: number }[] = [];
+  const faces: { x: number; bottom: number; art: HTMLCanvasElement; side: boolean; elevation: number; glass: boolean; lamp: boolean }[] = [];
   const panels = new Map<string,HTMLCanvasElement>();
-  function panel(height: number, side: boolean, window: boolean, picture = 0) {
-    const key = [height,side,window,picture].join("/");
+  function panel(height: number, side: boolean, window: boolean, picture = 0, glass = false) {
+    const key = [height,side,window,picture,glass].join("/");
     let art = panels.get(key);
     if (art) return art;
     art=document.createElement("canvas");
     art.width=TILE; art.height=height;
     const ctx=art.getContext("2d")!;
+    if (glass) {
+      rectangle(ctx,"#7bc8df48",0,0,TILE,height);
+      for(let y=4;y<height-5;y++) {
+        const start=(y>>1)%TILE;
+        rectangle(ctx,"#e1fbff47",start,y,Math.min(4,TILE-start),1);
+        rectangle(ctx,"#ffffff59",(start+6)%TILE,y,1,1);
+      }
+      for(const y of [0,height-5]){
+        rectangle(ctx,"#445467",0,y,TILE,5);
+        rectangle(ctx,"#a4bdc6",0,y+1,TILE,2);
+      }
+      rectangle(ctx,"#485869",0,0,2,height);
+      rectangle(ctx,"#c3dee0",2,0,1,height);
+      panels.set(key,art);
+      return art;
+    }
     const finish=ctx.createLinearGradient(0,0,0,height);
-    finish.addColorStop(0,side ? "#c2bdb6" : "#efe9e1");
-    finish.addColorStop(1,side ? "#aea8a1" : "#d2cbc3");
+    finish.addColorStop(0,side ? "#ab6c4d" : "#efc695");
+    finish.addColorStop(1,side ? "#834938" : "#cf916f");
     ctx.fillStyle=finish;
     ctx.fillRect(0,0,TILE,height);
-    rectangle(ctx,side ? "#6c6865" : "#8f8983",0,height-5,TILE,5);
-    rectangle(ctx,"#b1aaa3",0,height-5,TILE,1);
-    if (window) {
-      rectangle(ctx,"#827d78",1,10,TILE-2,height-24);
-      rectangle(ctx,"#a9c4d1",3,12,TILE-6,height-28);
-      rectangle(ctx,"#d0e0e4",3,12,TILE-6,6);
-      rectangle(ctx,"#84949d",TILE/2-1,12,2,height-28);
-      rectangle(ctx,"#eee8df",0,height-14,TILE,2);
+    if(side) for(let x=0;x<TILE;x+=8){
+      rectangle(ctx,"#62332985",x,0,1,height);
+      rectangle(ctx,"#f9bc804a",x+1,0,1,height);
+      rectangle(ctx,"#4e243525",x+5,8+x,1,16);
     }
-    if (picture) {
+    rectangle(ctx,"#61372f",0,height-5,TILE,5);
+    rectangle(ctx,"#ba7951",0,height-5,TILE,1);
+    if (window) {
+      rectangle(ctx,"#553434",1,10,TILE-2,height-24);
+      const sky=ctx.createLinearGradient(0,12,0,height-16);
+      sky.addColorStop(0,"#374461");
+      sky.addColorStop(1,"#9aa9bd");
+      ctx.fillStyle=sky;
+      ctx.fillRect(3,12,TILE-6,height-28);
+      for(let i=0;i<5;i++){
+        const y=height-22-(i*7)%13;
+        rectangle(ctx,"#46566b",3+i*5,y,5,height-16-y);
+        rectangle(ctx,i%2?"#fdcc81":"#a7bcca",4+i*5,y+2,2,2);
+      }
+      rectangle(ctx,"#714133",15,12,2,height-28);
+      rectangle(ctx,"#714133",3,26,TILE-6,2);
+      for(let y=12;y<20;y+=2)rectangle(ctx,"#c58e66",3,y,TILE-6,1);
+      rectangle(ctx,"#efbe8d",0,height-16,TILE,2);
+      rectangle(ctx,"#754338",0,height-14,TILE,3);
+      // Vaso de cerâmica no peitoril
+      rectangle(ctx,"#894237",6,height-20,7,5);
+      rectangle(ctx,"#e88852",5,height-21,9,2);
+      for(const [dx,dy] of [[5,3],[9,0],[12,4],[8,5]]){
+        rectangle(ctx,"#325544",dx,height-28+dy,3,5);
+        rectangle(ctx,"#86b858",dx,height-28+dy,2,2);
+      }
+    }
+    if (picture === 1 || picture === 2) {
       const y = Math.floor(height*.27);
       rectangle(ctx,"#958c80",5,y+2,23,19);
       rectangle(ctx,"#624336",4,y,23,19);
@@ -214,7 +269,19 @@ export function makeWallFaces(zones: Zone[], fixtures: {wallRow: number; x: numb
         rectangle(ctx,palette[3],7+col,y+3+hill,1,13-hill);
       }
     }
-    rectangle(ctx,"#faf5ec",0,0,TILE,1);
+    if(picture===3){
+      const cy=Math.floor(height*.44);
+      const glow=ctx.createRadialGradient(16,cy,2,16,cy,16);
+      glow.addColorStop(0,"#fffbb0"); glow.addColorStop(1,"#ff9e2900");
+      ctx.fillStyle=glow; ctx.fillRect(0,cy-16,32,32);
+      rectangle(ctx,"#70372b",12,cy-7,8,15);
+      rectangle(ctx,"#d27d38",13,cy-6,6,12);
+      rectangle(ctx,"#ffdc72",13,cy-5,6,9);
+      rectangle(ctx,"#fffcd7",14,cy-4,4,7);
+      rectangle(ctx,"#ffd67b",15,cy+6,2,2);
+    }
+    rectangle(ctx,"#734032",0,0,TILE,4);
+    rectangle(ctx,"#d9925f",0,1,TILE,1);
     panels.set(key,art);
     return art;
   }
@@ -223,8 +290,10 @@ export function makeWallFaces(zones: Zone[], fixtures: {wallRow: number; x: numb
     const key = [col,row,side].join("/");
     if (drawn.has(key)) return;
     drawn.add(key);
+    const glass = side && col>0 && col<BUILDING_RIGHT && row%12!==0 && row%12!==1;
+    const lamp = !window && !picture && side && !glass && row%4===1;
     faces.push({ x:(col+(side ? 1 : 0))*TILE, bottom:(row+(side ? 0 : 1))*TILE,
-      side, elevation, art:panel(height-elevation,side,window,picture) });
+      side, elevation, glass, lamp:lamp || picture===3, art:panel(height-elevation,side,window,lamp ? 3 : picture,glass) });
   }
   for (const zone of zones) {
     if (["jardim","jardim-sul","pomar","trilha"].includes(zone.id)) continue;
@@ -235,7 +304,7 @@ export function makeWallFaces(zones: Zone[], fixtures: {wallRow: number; x: numb
         if (!solid && (col<zone.x0 || col>zone.x1)) continue;
         const mounted = fixtures.some(s=>s.wallRow===row && col<s.x+s.w && col+1>s.x);
         const window = solid && !mounted && row===0 && (col-zone.x0)%4===0;
-        const picture = solid && !mounted && !window && (col-zone.x0)%5===1 ? 1+(col+row)%2 : 0;
+        const picture = solid && !mounted && !window && (col-zone.x0)%5===1 ? 1+(col+row)%2 : solid && !window && !mounted && (col-zone.x0)%5===3 ? 3 : 0;
         segment(col,row,false,height,window,picture,solid ? 0 : height-8);
       }
     }

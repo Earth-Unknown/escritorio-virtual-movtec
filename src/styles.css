@@ -1135,3 +1135,19 @@ button.daily-btn { background: var(--panel-2); border: 1px dashed #4b4483; }
 .pool-segs i { height: 8px; background: #08384d; border-radius: 2px; }
 .pool-segs i.on { background: #52e052; }
 .pool-stat button { font-size: 10px; padding: 2px 6px; }
+
+.preset-picker { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.preset-picker label { display:grid; gap:4px; }
+.preset-picker fieldset { grid-column:1/-1; min-width:0; }
+.preset-picker fieldset > div { display:grid; grid-template-columns:repeat(auto-fit,minmax(85px,1fr)); gap:6px; max-height:48vh; overflow:auto; padding:3px; }
+.preset-picker button { display:grid; justify-items:center; align-content:end; gap:3px; background:#f6e3bf; color:#493826; border:1px solid #a1835d; }
+.preset-picker button[aria-pressed=true] { background:#dbe8c8; outline:2px solid #466849; }
+
+.music-tabs { display:flex; gap:6px; padding:4px; background:#24181119; border-radius:12px; margin:8px 0; }
+.music-tabs button { flex:1; }
+.music-tabs button[aria-pressed=true], .spotify-panel a { background:#265640; color:#fff9e6; }
+.spotify-panel { display:grid; gap:12px; padding:12px 0; }
+.spotify-panel p { margin:0; line-height:1.5; }
+.spotify-panel input { display:block; width:100%; margin-top:6px; }
+.spotify-panel a { padding:10px; border-radius:9px; text-align:center; text-decoration:none; }
+.spotify-panel a:hover { background:#357457; }

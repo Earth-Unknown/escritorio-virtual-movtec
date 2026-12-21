@@ -68,6 +68,7 @@ export interface Avatar extends Point {
   bubble: { text: string; until: number } | null;
   gardening?: {action: import("./garden").GardenAction; started:number};
   waveUntil: number;
+  danceUntil?: number;
   order?: CafeOrder;
   sitting: boolean;
 }
