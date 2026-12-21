@@ -6,7 +6,11 @@ import type { MusicState } from "../office/types";
 const thumb = (id: string) => `https://i.ytimg.com/vi/${id}/default.jpg`;
 
 /** Tocando agora + fila das próximas + colar link (toca já se estiver vazio, senão entra na fila). */
-export function MusicModal({ music, onAdd, onSkip, onRemove, onStop, onClose }: {
+export function MusicModal({ inRoom, spotify, muted, resume, music, onAdd, onSkip, onRemove, onStop, onClose }: {
+  spotify: React.ReactNode;
+  inRoom: boolean;
+  muted: boolean;
+  resume: () => void;
   music: MusicState | null;
   onAdd: (url: string) => "playing" | "queued" | false;
   onSkip: () => void;
@@ -20,6 +24,7 @@ export function MusicModal({ music, onAdd, onSkip, onRemove, onStop, onClose }: 
   const [results, setResults] = useState<{ id: string; title: string; channel: string }[]>([]);
   const [searching, setSearching] = useState(false);
   const [noSearch, setNoSearch] = useState(false);
+  const [external, setExternal] = useState(muted || !inRoom);
   const playing = !!music?.videoId;
 
   // busca por nome (espera a pessoa parar de digitar)
@@ -66,6 +71,12 @@ export function MusicModal({ music, onAdd, onSkip, onRemove, onStop, onClose }: 
           <button className="x" onClick={onClose}>×</button>
         </div>
 
+        <div className="music-tabs">
+          <button disabled={!inRoom} title={inRoom ? "Fila da sala" : "Entre na sala de música para acessar a fila"} aria-pressed={!external} onClick={() => setExternal(false)}>Rádio e fila</button>
+          <button aria-pressed={external} onClick={() => setExternal(true)}>Spotify</button>
+        </div>
+        {muted && <button onClick={() => { resume(); setExternal(!inRoom); }}>Voltar a ouvir a sala</button>}
+        {external || !inRoom ? spotify : <>
         {playing ? (
           <div className="mz-hero" style={{ backgroundImage: `url(${hq(music!.videoId!)})` }}>
             <div className="mz-hero-in">
@@ -137,6 +148,7 @@ export function MusicModal({ music, onAdd, onSkip, onRemove, onStop, onClose }: 
             <button className="primary" disabled={!url.trim()} onClick={add}>{playing ? "＋ Fila" : "▶"}</button>
           </div>
         </details>
+        </>}
       </div>
     </div>
   );

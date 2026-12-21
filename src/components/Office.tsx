@@ -1,9 +1,10 @@
+import { SpotifyPanel } from "./SpotifyPanel";
 import { MOODS } from "../office/mood";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { OfficeEngine } from "../office/engine";
 import { DEFAULT_DAILY, DEFAULT_ONBOARDING, TEAMS } from "../config";
 import { BOARDS, zoneById } from "../office/world";
-import type { GardenAction, Seed } from "../office/garden";
+import type { FarmTool, Seed } from "../office/garden";
 import { MusicModal, LazerPlayer } from "./Music";
 
 /** Rádio lo-fi ao vivo: toca na Sala de Música sempre que ninguém colocou música própria. */
@@ -52,6 +53,7 @@ export function Office({ session }: { session: MediaSession }) {
   const [boardOpen, setBoardOpen] = useState<string | null>(null);
   const [, setBoardVersion] = useState(0);
   const [musicOpen, setMusicOpen] = useState(false);
+  const [radioMuted, setRadioMuted] = useState(false);
   const [radioIndex, setRadioIndex] = useState(0);
   const [rankOpen, setRankOpen] = useState(false);
   const [muralOpen, setMuralOpen] = useState(false);
@@ -62,7 +64,7 @@ export function Office({ session }: { session: MediaSession }) {
   const engineRef = useRef<OfficeEngine | null>(null);
   const [ui, setUi] = useState<OfficeUiState>(INITIAL_UI);
   const [gardenMessage,setGardenMessage]=useState("");
-  const [tool,setTool]=useState<GardenAction>("plantar");
+  const [tool,setTool]=useState<FarmTool>("plantar");
   const inGarden=["jardim","pomar","jardim-sul"].includes(ui.zoneId);
   const [seed,setSeed]=useState<Seed>("flor");
   useEffect(() => {
@@ -202,6 +204,7 @@ export function Office({ session }: { session: MediaSession }) {
             🎥 <span className="hide-sm">{ui.daily.title}</span> +
           </button>
         )}
+        <button className="mural-btn" title="Música e Spotify" onClick={() => setMusicOpen(true)}>🎵 <span className="hide-sm">Música</span></button>
         <button className="mural-btn" onClick={() => { setMuralBoard(MURALS.find((m) => m.id === session.profile.team)?.id ?? "mural"); setMuralOpen(true); }} title="Links e recados da equipe">
           📌 <span className="hide-sm">Links</span>{ui.mural.length > 0 && <small>{ui.mural.length}</small>}
         </button>
@@ -426,20 +429,21 @@ export function Office({ session }: { session: MediaSession }) {
           }} />}</div>}<div className="office-actions">
             {inGarden && <div className="garden-tools" role="group" aria-label="Ferramentas de cultivo">
               <label>Sementes <select aria-label="Semente" value={seed} onChange={e=>setSeed(e.target.value as Seed)}>
-                <option value="flor">Flor</option><option value="horta">Cenoura</option><option value="ervilha">Ervilha</option><option value="orquidea">Orquídea</option>
+                <option value="trigo">Trigo</option><option value="abobora">Abóbora</option><option value="milho">Milho</option><option value="flor">Flor</option><option value="horta">Cenoura</option><option value="ervilha">Ervilha</option><option value="orquidea">Orquídea</option>
                 <option value="bromelia">Bromélia</option><option value="macieira">Macieira</option><option value="laranjeira">Laranjeira</option><option value="arvore">Árvore</option>
               </select></label>
-              {([["plantar","🌱","Plantar"],["regar","💧","Regar"],["colher","🧺","Colher"]] as const).map(([action,icon,label]) =>
+              {([["cavar","⛏️","Cavar"],["plantar","🌱","Plantar"],["regar","💧","Regar"],["colher","🧺","Colher"],["flores","🌷","Flores"],["pedras","🪨","Pedras"],["retirar","🌿","Restaurar"]] as const).map(([action,icon,label]) =>
                 <button key={action} aria-pressed={tool===action} onClick={()=>setTool(action)}>
                   <span aria-hidden="true">{icon}</span>{label}
                 </button>)}
-              <span role="status">{gardenMessage || ({plantar:"Toque num lote vazio para semear.",regar:"Toque na muda para regar.",colher:"Toque na planta madura para colher."}[tool])}</span>
+              <span role="status">{gardenMessage || ({cavar:"Toque no gramado para abrir um canteiro.",flores:"Toque no gramado para montar um arranjo.",pedras:"Toque no gramado para fazer um caminho.",retirar:"Toque num terreno personalizado para restaurar a grama.",plantar:"Toque num lote vazio para semear.",regar:"Toque na muda para regar.",colher:"Toque na planta madura para colher."}[tool])}</span>
             </div>}
             {ui.interaction && <button onClick={() => engine()?.interact()}><kbd>E</kbd> {INTERACTIONS[ui.interaction]}</button>}
             <select aria-label="Locomoção" title="Como se deslocar" value={ui.ride??"pe"} onChange={e=>engine()?.setRide(e.target.value==="skate"?"skate":e.target.value==="patins"?"patins":undefined)}>
               <option value="pe">A pé</option><option value="skate">Skate</option><option value="patins">Patins</option>
             </select>
             <button aria-pressed={!!ui.runMode} onClick={() => engine()?.toggleRun()} title="Segure Shift para correr temporariamente">Correr</button>
+            <button onClick={() => engine()?.dance()} title="Dance por 8 segundos ou clique de novo para parar">🕺 Dançar</button>
             <button onClick={() => engine()?.wave()}><kbd>F</kbd> Acenar</button>
             <button aria-pressed={!!ui.edit?.on} onClick={() => engine()?.setEdit(!ui.edit?.on)} title="Mover mesas, mural e data center">✏️ Layout</button>
           </div>
@@ -490,7 +494,7 @@ export function Office({ session }: { session: MediaSession }) {
         )}
       </div>
 
-      {ui.zoneId === "musica" && !ui.powerOut && (ui.music?.videoId ? (
+      {ui.zoneId === "musica" && !ui.powerOut && !radioMuted && (ui.music?.videoId ? (
         <LazerPlayer music={ui.music} onOpen={() => setMusicOpen(true)}
           onSkip={() => engine()?.nextMusic()}
           onTogglePause={() => engine()?.toggleMusicPause()}
@@ -514,6 +518,10 @@ export function Office({ session }: { session: MediaSession }) {
       )}
       {musicOpen && (
         <MusicModal
+          inRoom={ui.zoneId === "musica"}
+          muted={radioMuted} resume={() => setRadioMuted(false)}
+          spotify={<SpotifyPanel messages={messages} user={session.profile.name}
+            listen={() => setRadioMuted(true)} share={text => engine()?.sendChat(text, "all")} />}
           music={ui.music}
           onAdd={(u) => engine()?.addMusic(u) ?? false}
           onSkip={() => engine()?.nextMusic()}
@@ -575,13 +583,13 @@ export function Office({ session }: { session: MediaSession }) {
       {editLook && (
         <div className="modal-bg" onClick={() => setEditLook(null)}>
           <div className="modal wardrobe-shell" role="dialog" aria-modal="true" aria-labelledby="wardrobe-title" onClick={(e) => e.stopPropagation()}>
-            <h3 id="wardrobe-title">Meu visual</h3>
+            <h3 id="wardrobe-title">Meu personagem</h3>
             <AvatarEditor profile={editLook} onChange={setEditLook} />
             <div className="modal-actions">
               <button onClick={() => setEditLook(null)}>Cancelar</button>
               <button
                 className="primary"
-                disabled={!editLook.name.trim()}
+                disabled={!editLook.name.trim() || !editLook.look.model}
                 onClick={() => {
                   const p = { ...editLook, name: editLook.name.trim() };
                   profileRef.current = p;
@@ -634,7 +642,7 @@ export function Office({ session }: { session: MediaSession }) {
         <button className={ui.muted || !ui.hasMic ? "off" : ""} onClick={() => engine()?.toggleMute()} aria-label={ui.muted || !ui.hasMic ? "Ativar microfone" : "Silenciar microfone"} title="Microfone">
           {ui.muted || !ui.hasMic ? "🔇" : "🎙️"}
         </button>
-        <button onClick={() => setEditLook({ ...profileRef.current })} title="Mudar meu visual">👕</button>
+        <button onClick={() => setEditLook({ ...profileRef.current })} title="Escolher personagem">👕</button>
         <button className={panel === "people" ? "active" : ""} onClick={() => openPanel("people")} title="Pessoas">
           👥 {ui.people.length || 1}
         </button>
